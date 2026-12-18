@@ -4,6 +4,7 @@
 
 use crate::audio::{AudioBitDepth, AudioChannels, Mp3Bitrate};
 use crate::document::{PdfImageFit, PdfOrientation, PdfPageSize};
+use crate::video::AudioContainerCodec;
 use serde::{Deserialize, Serialize};
 
 /// User-selected encoding options. `None` keeps the encoder's default.
@@ -33,6 +34,12 @@ pub struct ConversionOptions {
     pub video_frame_time_ms: u32,
     /// Optional width for video thumbnails. `0` keeps the source width.
     pub video_thumbnail_width: u32,
+    /// How an audio-only source's stream enters a video container. Only the
+    /// routes whose container does not play the source codec everywhere are
+    /// affected; every other route copies. Defaulted so settings saved before
+    /// this option existed still load.
+    #[serde(default)]
+    pub audio_container_codec: AudioContainerCodec,
 }
 
 impl Default for ConversionOptions {
@@ -55,6 +62,7 @@ impl Default for ConversionOptions {
             pdf_margin: Self::DEFAULT_PDF_MARGIN,
             video_frame_time_ms: 0,
             video_thumbnail_width: 0,
+            audio_container_codec: AudioContainerCodec::Auto,
         }
     }
 }
@@ -80,4 +88,22 @@ impl ConversionOptions {
     pub const MAX_PDF_MARGIN: u32 = 144;
     pub const MAX_VIDEO_FRAME_TIME_MS: u32 = 86_400_000;
     pub const MAX_VIDEO_THUMBNAIL_WIDTH: u32 = 4_096;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A settings blob written before the audio-container option existed must
+    /// still load, with the option at its default.
+    #[test]
+    fn settings_saved_before_the_audio_container_option_still_load() {
+        let saved = serde_json::to_value(ConversionOptions::default()).unwrap();
+        let mut saved = saved.as_object().unwrap().clone();
+        assert!(saved.remove("audio_container_codec").is_some());
+        let loaded: ConversionOptions =
+            serde_json::from_value(serde_json::Value::Object(saved)).unwrap();
+        assert_eq!(loaded, ConversionOptions::default());
+        assert_eq!(loaded.audio_container_codec, AudioContainerCodec::Auto);
+    }
 }

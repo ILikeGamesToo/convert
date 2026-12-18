@@ -35,6 +35,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     }
     // All three SVG targets write `.svg`, so the registry prints the `--format`
     // spelling that selects one of them.
+    assert!(stdout.contains("--audio-container"), "{stdout}");
     assert!(stdout.contains("svg-trace"), "{stdout}");
     assert!(stdout.contains("svg-page"), "{stdout}");
     // The registry rows stay three tab-separated fields, so tooling that reads

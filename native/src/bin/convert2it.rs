@@ -14,9 +14,10 @@ use std::{
 };
 
 use convert_to_it_native::{
-    convert_batch_with_video_config, native_format_registry, native_video_routes, AudioBitDepth,
-    AudioChannels, ConversionOptions, Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation,
-    PdfPageSize, VideoToolConfig, MAX_TRACE_DIMENSION, MAX_TRACE_PIXELS,
+    audio_container_path, convert_batch_with_video_config, native_format_registry,
+    native_video_routes, AudioBitDepth, AudioChannels, AudioContainerCodec, ConversionOptions,
+    Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation, PdfPageSize, VideoToolConfig,
+    MAX_TRACE_DIMENSION, MAX_TRACE_PIXELS,
 };
 
 const USAGE: &str = "\
@@ -48,6 +49,11 @@ Options:
       --pdf-margin <PT>
       --video-frame-ms <MS>   Frame timestamp for video thumbnails
       --thumbnail-width <PX>  Thumbnail width (0 = source width)
+      --audio-container <auto|copy|aac>
+                              Audio into a video container: auto encodes audio
+                              the container does not play everywhere (MP3 in
+                              MP4), copy keeps the original stream, aac always
+                              encodes (default: auto)
       --ffmpeg <PATH>         ffmpeg executable (default: PATH/CONVERT2IT_FFMPEG/FFMPEG)
   -h, --help
       --list-formats          Print the native input/output registry and exit
@@ -57,7 +63,8 @@ Use `--format files` to extract a ZIP, TAR, TAR.GZ, GZIP, RAR or 7z archive.
 Video (`mp4`/`webm`/`gif`) and thumbnails (`png`/`jpg`/`webp` from video)
 require ffmpeg on PATH, CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg. A pair whose
 codecs the target already takes is stream-copied; any other pair is re-encoded,
-and without ffmpeg there is no conversion.
+and without ffmpeg there is no conversion. An audio-only source into MP4 follows
+--audio-container; it is offered only where the choice changes the output.
 ";
 
 #[derive(Debug)]
@@ -121,9 +128,11 @@ fn print_format_registry() {
     println!(
         "Video: png/jpg/webp are frame thumbnails; mp4/webm copy the streams when the codecs \
          already fit and re-encode otherwise; gif is an animated 12 fps GIF. A GIF's frames \
-         become an MP4 instead of a single thumbnail, and mp3/m4a are copied into an MP4 \
-         container without re-encoding. avi/wmv/mpeg are always re-encoded; all require ffmpeg \
-         (PATH, CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg)."
+         become an MP4 instead of a single thumbnail. An audio-only source into MP4 follows \
+         --audio-container: auto (the default) encodes MP3 audio to AAC because MP4 players \
+         do not all take MP3, copy keeps the original stream, and AAC is already copied as it \
+         is. avi/wmv/mpeg are always re-encoded; all require ffmpeg (PATH, \
+         CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg)."
     );
     println!();
     println!(
@@ -174,8 +183,10 @@ fn print_video_routes() {
     println!(
         "Routing is automatic: a source whose codecs fit the target is stream-copied; any other \
          pair is re-encoded. The video and audio columns list the codecs the target copies \
-         without re-encoding. A GIF is encoded because an MP4 holds no frame of an image, and \
-         an audio-only source is copied because the MP4 container takes its codec as it is."
+         without re-encoding. A GIF is encoded because an MP4 holds no frame of an image. The \
+         mp3 row is the --audio-container auto route: auto encodes audio the container does not \
+         play everywhere, copy (--audio-container copy) keeps it as it is, and an m4a is copied \
+         under every value."
     );
 }
 
@@ -222,6 +233,16 @@ fn run(cli: Cli) -> Result<(), String> {
             .write_all(&file.bytes)
             .map_err(|error| format!("{}: {error}", destination.display()))?;
         println!("{}", destination.display());
+    }
+    // Say which audio path was taken, since the output is predictable only if
+    // the user is told what the setting actually did.
+    let audio = inputs.iter().find_map(|(path, _)| {
+        let name = path.file_name()?.to_string_lossy().to_ascii_lowercase();
+        let (_, extension) = name.rsplit_once('.')?;
+        audio_container_path(cli.target, extension, cli.options.audio_container_codec)
+    });
+    if let Some(path) = audio {
+        println!("Audio: {}", path.label());
     }
     Ok(())
 }
@@ -395,6 +416,14 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Option<Cli>, String>
                     return Err("thumbnail width is out of range".to_owned());
                 }
                 options.video_thumbnail_width = width;
+            }
+            "--audio-container" => {
+                options.audio_container_codec = match value()?.to_ascii_lowercase().as_str() {
+                    "auto" => AudioContainerCodec::Auto,
+                    "copy" => AudioContainerCodec::Copy,
+                    "aac" => AudioContainerCodec::Aac,
+                    other => return Err(format!("unknown audio container setting {other:?}")),
+                };
             }
             "--ffmpeg" => video = VideoToolConfig::with_ffmpeg(value()?),
             "--pdf-margin" => {
@@ -651,6 +680,26 @@ fn main() {
                 .target,
             OutputFormat::Gzip
         );
+    }
+
+    #[test]
+    fn parses_the_audio_container_setting() {
+        let default = parse(&["--format", "mp4", "song.mp3"]).unwrap().unwrap();
+        assert_eq!(
+            default.options.audio_container_codec,
+            AudioContainerCodec::Auto
+        );
+        for (token, expected) in [
+            ("auto", AudioContainerCodec::Auto),
+            ("copy", AudioContainerCodec::Copy),
+            ("aac", AudioContainerCodec::Aac),
+        ] {
+            let cli = parse(&["--format", "mp4", "--audio-container", token, "song.mp3"])
+                .unwrap()
+                .unwrap();
+            assert_eq!(cli.options.audio_container_codec, expected, "{token}");
+        }
+        assert!(parse(&["--format", "mp4", "--audio-container", "flac", "song.mp3"]).is_err());
     }
 
     #[test]
@@ -942,7 +991,6 @@ fn main() {
         let animated = std::fs::read(output.join("animation.mp4")).unwrap();
         assert_eq!(animated.get(4..8), Some(b"ftyp".as_slice()));
 
-        // The CLI wrote a copy of the MP3's audio, not a re-encode.
         let hash = |input: &Path| {
             let hashed = std::process::Command::new(&ffmpeg)
                 .args(["-v", "error", "-i"])
@@ -953,11 +1001,71 @@ fn main() {
             assert!(hashed.status.success());
             String::from_utf8_lossy(&hashed.stdout).trim().to_owned()
         };
-        assert_eq!(
+        let codec = |path: &Path| {
+            let probed = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-i"])
+                .arg(path)
+                .args(["-map", "0:a", "-c", "copy", "-f", "null", "-"])
+                .output()
+                .unwrap();
+            assert!(probed.status.success());
+            let details = std::process::Command::new(ffmpeg.with_file_name(if cfg!(windows) {
+                "ffprobe.exe"
+            } else {
+                "ffprobe"
+            }))
+            .args([
+                "-v",
+                "error",
+                "-select_streams",
+                "a",
+                "-show_entries",
+                "stream=codec_name",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+            ])
+            .arg(path)
+            .output();
+            match details {
+                Ok(details) if details.status.success() => {
+                    String::from_utf8_lossy(&details.stdout).trim().to_owned()
+                }
+                _ => "<no ffprobe>".to_owned(),
+            }
+        };
+
+        // The default (Auto) encodes MP3 audio into AAC, because MP4 players do
+        // not all take MP3.
+        assert_ne!(
             hash(&mp3),
             hash(&output.join("tone.mp4")),
-            "the CLI's MP4 does not carry the source audio intact"
+            "Auto should have re-encoded the MP3 stream"
         );
+        assert_eq!(codec(&output.join("tone.mp4")), "aac");
+
+        // --audio-container copy keeps the stream as it is.
+        let copied_output = directory.join("copied");
+        std::fs::create_dir_all(&copied_output).unwrap();
+        let cli = parse(&[
+            "--format",
+            "mp4",
+            "--audio-container",
+            "copy",
+            "--ffmpeg",
+            ffmpeg_text.as_str(),
+            "--output",
+            copied_output.to_string_lossy().as_ref(),
+            mp3.to_string_lossy().as_ref(),
+        ])
+        .unwrap()
+        .unwrap();
+        run(cli).unwrap();
+        assert_eq!(
+            hash(&mp3),
+            hash(&copied_output.join("tone.mp4")),
+            "the CLI's Copy setting does not carry the source audio intact"
+        );
+        assert_eq!(codec(&copied_output.join("tone.mp4")), "mp3");
 
         std::fs::remove_dir_all(&directory).unwrap();
     }

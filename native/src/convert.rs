@@ -225,13 +225,27 @@ pub fn convert_bytes_with_video_control(
         {
             return Err(unsupported(&extension, target));
         }
-        return convert_video(input_name, input, target, video, control);
+        return convert_video(
+            input_name,
+            input,
+            target,
+            video,
+            control,
+            options.audio_container_codec,
+        );
     }
 
     // A GIF from a video is an animation, not a single frame, so it goes to the
     // video encoder instead of the thumbnail path below.
     if target == OutputFormat::Gif && is_video_input_extension(&extension) {
-        return convert_video(input_name, input, target, video, control);
+        return convert_video(
+            input_name,
+            input,
+            target,
+            video,
+            control,
+            options.audio_container_codec,
+        );
     }
 
     if target.image_format().is_some() && is_video_input_extension(&extension) {

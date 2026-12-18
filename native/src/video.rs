@@ -17,6 +17,7 @@ use crate::format::OutputFormat;
 use crate::images::encode_image;
 use crate::options::ConversionOptions;
 use crate::shared::{file_extension, output_name};
+use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
@@ -129,7 +130,8 @@ pub enum VideoContainerSource {
     /// encoded into the container's video codec.
     Image,
     /// An audio-only stream. MP4 holds MP3 and AAC as they are, so the stream
-    /// is copied and nothing is re-encoded.
+    /// can be copied; whether it is, or is encoded to AAC, is the
+    /// [`AudioContainerCodec`] setting.
     Audio,
 }
 
@@ -147,6 +149,124 @@ pub fn video_container_source(
         _ => None,
     }
 }
+
+/// How an audio-only source's stream enters a video container.
+///
+/// An MP4 plays AAC everywhere; it also holds MP3 audio, which some players
+/// reject. This chooses between keeping the original stream and encoding it to
+/// something every player takes, and it is a per-conversion setting rather than
+/// a global preference because only a few routes have the choice at all.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum AudioContainerCodec {
+    /// Keep the stream when the container plays its codec everywhere, and
+    /// encode to AAC when it does not. The plays-everywhere default.
+    #[default]
+    Auto,
+    /// Copy the stream bit for bit, whatever the container makes of it.
+    Copy,
+    /// Encode to AAC, even where a copy would be legal.
+    Aac,
+}
+
+impl AudioContainerCodec {
+    pub const ALL: [Self; 3] = [Self::Auto, Self::Copy, Self::Aac];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto",
+            Self::Copy => "Copy the original",
+            Self::Aac => "AAC",
+        }
+    }
+
+    /// The name the CLI takes for this value.
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Copy => "copy",
+            Self::Aac => "aac",
+        }
+    }
+}
+
+/// The path an audio-only source actually took into the container, so a front
+/// end can say which one it was instead of leaving the user to guess.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AudioContainerPath {
+    /// The audio stream was copied as it is.
+    Copy,
+    /// The audio stream was encoded to AAC.
+    EncodeAac,
+}
+
+impl AudioContainerPath {
+    /// How the path reads in a status line.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Copy => "audio copied",
+            Self::EncodeAac => "audio re-encoded to AAC",
+        }
+    }
+}
+
+/// The audio codec a source extension carries, as the container target sees
+/// it. The extension is the contract the user chose, so a settings panel and
+/// the conversion reach the same answer without reading the file.
+fn source_audio_codec(extension: &str) -> Option<&'static str> {
+    match extension {
+        "mp3" => Some("mp3"),
+        "m4a" => Some("aac"),
+        _ => None,
+    }
+}
+
+/// Whether the container plays `codec` everywhere it plays the container at
+/// all. MP4 plays AAC; MP3 audio in an MP4 is legal but not universal, which is
+/// the pair the setting exists for.
+fn container_plays_audio_everywhere(target: OutputFormat, codec: &str) -> bool {
+    match target {
+        OutputFormat::Mp4 => codec == "aac",
+        _ => true,
+    }
+}
+
+/// The audio path a conversion takes, or `None` when the source is not audio
+/// going into a video container.
+///
+/// A codec the container plays everywhere is always copied: re-encoding it
+/// would lose quality and buy nothing, so the setting is inert there and the
+/// front ends do not offer it. Every other codec follows the setting, with
+/// `Auto` choosing the encode.
+pub fn audio_container_path(
+    target: OutputFormat,
+    extension: &str,
+    codec: AudioContainerCodec,
+) -> Option<AudioContainerPath> {
+    if video_container_source(target, extension) != Some(VideoContainerSource::Audio) {
+        return None;
+    }
+    let source_codec = source_audio_codec(extension)?;
+    if container_plays_audio_everywhere(target, source_codec) {
+        return Some(AudioContainerPath::Copy);
+    }
+    Some(match codec {
+        AudioContainerCodec::Copy => AudioContainerPath::Copy,
+        AudioContainerCodec::Auto | AudioContainerCodec::Aac => AudioContainerPath::EncodeAac,
+    })
+}
+
+/// Whether the audio setting changes anything for this source, so the GUI and
+/// the CLI offer it only where it applies.
+pub fn audio_container_setting_applies(target: OutputFormat, extension: &str) -> bool {
+    audio_container_path(target, extension, AudioContainerCodec::Copy)
+        != audio_container_path(target, extension, AudioContainerCodec::Aac)
+}
+
+/// Bitrate for an audio-only source encoded into a container. This is a whole
+/// audio file rather than a video's soundtrack, so it uses the app's own
+/// default audio bitrate instead of the 128 kbps the video encoder gives a
+/// soundtrack.
+pub(crate) const AUDIO_CONTAINER_AAC_BITRATE: &str = "192k";
 
 pub(crate) const REMUX_VIDEO_TO_MP4: &[&str] = &["h264", "hevc", "vp9", "av1"];
 
@@ -213,9 +333,13 @@ pub fn native_video_routes() -> Vec<VideoRouteInfo> {
             fallback: None,
         });
     }
+    // The MP3 row is the default route under `AudioContainerCodec::Auto`: an
+    // MP4 holds MP3, but not everywhere plays it, so the default re-encodes.
+    // `Copy` is the same pair without the encode, which no route list can show
+    // as two rows; the CLI footer says so.
     for (source_extension, route, audio_codecs) in [
         ("gif", VideoRoute::Transcode, &[][..]),
-        ("mp3", VideoRoute::Remux, REMUX_AUDIO_TO_MP4),
+        ("mp3", VideoRoute::Transcode, &[][..]),
         ("m4a", VideoRoute::Remux, REMUX_AUDIO_TO_MP4),
     ] {
         routes.push(VideoRouteInfo {
@@ -235,6 +359,8 @@ pub fn native_video_routes() -> Vec<VideoRouteInfo> {
 enum VideoPlan {
     /// The target container takes every source codec, so copy the streams.
     Remux,
+    /// Encode an audio-only source into the container's AAC.
+    EncodeAudio,
     /// Encode into the target container's codecs.
     Encode,
 }
@@ -245,21 +371,32 @@ pub(crate) fn convert_video(
     target: OutputFormat,
     video: &VideoToolConfig,
     control: Option<&mut VideoControl<'_>>,
+    codec: AudioContainerCodec,
 ) -> Result<Vec<ConvertedFile>, ConvertError> {
-    match plan_video(input, &file_extension(input_name), target) {
+    match plan_video(input, &file_extension(input_name), target, codec) {
         VideoPlan::Remux => remux_video(input_name, input, target, video),
+        VideoPlan::EncodeAudio => encode_audio_container(input_name, input, target, video, control),
         VideoPlan::Encode => encode_video(input_name, input, target, video, control),
     }
 }
 
-/// Chooses the route. An audio-only source is copied, because the target
-/// container holds its codec as it is and re-encoding would lose quality for
-/// nothing. A GIF is always encoded, and so is a container the native parser
-/// cannot read; a parsed container is copied only when every stream's codec is
-/// on the target's copy list.
-fn plan_video(input: &[u8], extension: &str, target: OutputFormat) -> VideoPlan {
-    if video_container_source(target, extension) == Some(VideoContainerSource::Audio) {
-        return VideoPlan::Remux;
+/// Chooses the route. An audio-only source follows the audio-container setting:
+/// copied when its codec is one the container plays everywhere, and encoded to
+/// AAC when the setting says so or the source codec is not universal. A GIF is
+/// always encoded, and so is a container the native parser cannot read; a
+/// parsed container is copied only when every stream's codec is on the target's
+/// copy list.
+fn plan_video(
+    input: &[u8],
+    extension: &str,
+    target: OutputFormat,
+    codec: AudioContainerCodec,
+) -> VideoPlan {
+    if let Some(path) = audio_container_path(target, extension, codec) {
+        return match path {
+            AudioContainerPath::Copy => VideoPlan::Remux,
+            AudioContainerPath::EncodeAac => VideoPlan::EncodeAudio,
+        };
     }
     let Some((video_allowed, audio_allowed)) = remux_codecs(target) else {
         return VideoPlan::Encode;
@@ -346,6 +483,64 @@ pub(crate) fn remux_video(
     }
     command.arg(output_path.path());
     run_ffmpeg(&mut command, &ffmpeg)?;
+
+    let bytes = std::fs::read(output_path.path()).map_err(|_| ConvertError::FfmpegEmptyOutput)?;
+    validate_video_output(&bytes, target)?;
+    Ok(vec![ConvertedFile {
+        name: output_name(input_name, target.extension()),
+        bytes,
+    }])
+}
+
+/// Encodes an audio-only source into the container's AAC. A cover picture, if
+/// the file has one, is still copied and still marked as an attached picture,
+/// so the album art survives the encode. The encode reports progress and
+/// honours cancellation like every other encode.
+fn encode_audio_container(
+    input_name: &str,
+    input: &[u8],
+    target: OutputFormat,
+    video: &VideoToolConfig,
+    control: Option<&mut VideoControl<'_>>,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let ffmpeg = resolve_ffmpeg(video)?;
+    let extension = file_extension(input_name);
+    let input_path = TempVideoPath::new(if extension.is_empty() {
+        "bin"
+    } else {
+        &extension
+    });
+    std::fs::write(input_path.path(), input)?;
+    let output_path = TempVideoPath::new(target.extension());
+
+    let mut command = ffmpeg_command(&ffmpeg);
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+        .args(progress_args(control.is_some()))
+        .arg("-i")
+        .arg(input_path.path())
+        .args([
+            "-map",
+            "0:a",
+            "-map",
+            "0:v:0?",
+            "-disposition:v:0",
+            "attached_pic",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            AUDIO_CONTAINER_AAC_BITRATE,
+        ]);
+    match target {
+        OutputFormat::Mp4 => {
+            command.args(["-movflags", "+faststart", "-f", "mp4"]);
+        }
+        _ => unreachable!("only MP4 accepts an audio-only source"),
+    }
+    command.arg(output_path.path());
+    run_encode(&mut command, &ffmpeg, control)?;
 
     let bytes = std::fs::read(output_path.path()).map_err(|_| ConvertError::FfmpegEmptyOutput)?;
     validate_video_output(&bytes, target)?;
@@ -1286,7 +1481,8 @@ mod tests {
             plan_video(
                 &video_testdata("sample-video.mp4"),
                 "mp4",
-                OutputFormat::Webm
+                OutputFormat::Webm,
+                AudioContainerCodec::Auto
             ),
             VideoPlan::Encode
         );
@@ -1294,7 +1490,8 @@ mod tests {
             plan_video(
                 &video_testdata("sample-vp9-opus.mp4"),
                 "mp4",
-                OutputFormat::Webm
+                OutputFormat::Webm,
+                AudioContainerCodec::Auto
             ),
             VideoPlan::Remux
         );
@@ -1429,6 +1626,35 @@ mod tests {
         assert_eq!(video_container_source(OutputFormat::Webm, "mp3"), None);
         assert_eq!(video_container_source(OutputFormat::Mp4, "flac"), None);
 
+        // The audio setting is offered for MP3 and inert for M4A, whose AAC is
+        // what the container plays everywhere.
+        assert!(audio_container_setting_applies(OutputFormat::Mp4, "mp3"));
+        assert!(!audio_container_setting_applies(OutputFormat::Mp4, "m4a"));
+        assert!(!audio_container_setting_applies(OutputFormat::Mp4, "gif"));
+        assert_eq!(
+            audio_container_path(OutputFormat::Mp4, "mp3", AudioContainerCodec::Auto),
+            Some(AudioContainerPath::EncodeAac)
+        );
+        assert_eq!(
+            audio_container_path(OutputFormat::Mp4, "mp3", AudioContainerCodec::Copy),
+            Some(AudioContainerPath::Copy)
+        );
+        assert_eq!(
+            audio_container_path(OutputFormat::Mp4, "mp3", AudioContainerCodec::Aac),
+            Some(AudioContainerPath::EncodeAac)
+        );
+        for codec in AudioContainerCodec::ALL {
+            assert_eq!(
+                audio_container_path(OutputFormat::Mp4, "m4a", codec),
+                Some(AudioContainerPath::Copy),
+                "an M4A's AAC must copy under {codec:?}"
+            );
+        }
+        assert_eq!(
+            audio_container_path(OutputFormat::Webm, "mp3", AudioContainerCodec::Auto),
+            None
+        );
+
         // A GIF is encoded: an MP4 holds no frame of an image.
         let result = convert_bytes_with_video_config(
             "clip.gif",
@@ -1446,28 +1672,50 @@ mod tests {
         assert!(args.contains("-movflags\n+faststart"), "{args}");
         assert!(!args.contains("copy"), "{args}");
 
-        // An audio source is copied, never re-encoded, and a cover picture
-        // stays an attached picture instead of becoming a video track.
-        for (input, output) in [("song.mp3", "song.mp4"), ("track.m4a", "track.mp4")] {
+        // An audio source follows the setting, and a cover picture stays an
+        // attached picture instead of becoming a video track.
+        for (input, output, codec, copy) in [
+            ("song.mp3", "song.mp4", AudioContainerCodec::Auto, false),
+            ("song.mp3", "song.mp4", AudioContainerCodec::Copy, true),
+            ("song.mp3", "song.mp4", AudioContainerCodec::Aac, false),
+            ("track.m4a", "track.mp4", AudioContainerCodec::Auto, true),
+            ("track.m4a", "track.mp4", AudioContainerCodec::Aac, true),
+        ] {
             let result = convert_bytes_with_video_config(
                 input,
                 b"\xff\xfb-the-stub-never-reads-this",
                 OutputFormat::Mp4,
-                ConversionOptions::default(),
+                ConversionOptions {
+                    audio_container_codec: codec,
+                    ..Default::default()
+                },
                 &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
             )
             .unwrap();
             assert_eq!(result[0].name, PathBuf::from(output));
             let args = std::fs::read_to_string(&log).unwrap();
-            assert!(args.contains("-c\ncopy"), "{input}: {args}");
-            assert!(args.contains("-map\n0:a"), "{input}: {args}");
-            assert!(args.contains("-map\n0:v:0?"), "{input}: {args}");
+            assert!(args.contains("-map\n0:a"), "{input} {codec:?}: {args}");
+            assert!(args.contains("-map\n0:v:0?"), "{input} {codec:?}: {args}");
             assert!(
                 args.contains("-disposition:v:0\nattached_pic"),
-                "{input}: {args}"
+                "{input} {codec:?}: {args}"
             );
-            assert!(args.contains("-f\nmp4"), "{input}: {args}");
-            assert!(!args.contains("libx264"), "{input}: {args}");
+            assert!(args.contains("-f\nmp4"), "{input} {codec:?}: {args}");
+            if copy {
+                assert!(
+                    args.contains("-c\ncopy") && !args.contains("-c:a\naac"),
+                    "{input} {codec:?} must copy: {args}"
+                );
+            } else {
+                assert!(
+                    args.contains("-c:a\naac") && args.contains("-b:a\n192k"),
+                    "{input} {codec:?} must encode: {args}"
+                );
+                assert!(
+                    args.contains("-c:v\ncopy") && !args.contains("libx264"),
+                    "{input} {codec:?}: the picture is still copied: {args}"
+                );
+            }
         }
         std::fs::remove_dir_all(&directory).unwrap();
     }
@@ -2011,6 +2259,26 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
+    /// How many attached pictures the output carries, so a cover that stayed
+    /// album art can be told from one that became a video track.
+    fn attached_picture_count(ffprobe: &Path, path: &Path) -> usize {
+        let output = std::process::Command::new(ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream_disposition=attached_pic",
+                "-of",
+                "default=noprint_wrappers=1",
+            ])
+            .arg(path)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&output.stdout)
+            .matches("attached_pic=1")
+            .count()
+    }
+
     #[test]
     fn real_ffmpeg_wraps_audio_and_encodes_a_gif_into_mp4() {
         let _lock = VIDEO_ENV_LOCK.lock().unwrap();
@@ -2025,11 +2293,70 @@ mod tests {
         let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
         let ffprobe = ffprobe_for(&ffmpeg);
 
-        // Audio, both with and without a cover picture. `metadata-tone.mp3`
-        // carries an ID3 APIC frame and `metadata-tone.m4a` a cover track, so
-        // the attached-picture handling is exercised on real files.
+        // An MP3: Auto and AAC encode the stream, Copy keeps it bit for bit.
+        // `metadata-tone.mp3` carries an ID3 APIC frame, so the cover picture
+        // has to survive both paths.
+        let mp3_name = "metadata-tone.mp3";
+        let mp3 = video_testdata(mp3_name);
+        let mp3_path = directory.join(mp3_name);
+        std::fs::write(&mp3_path, &mp3).unwrap();
+        let mp3_md5 = copied_audio_md5(&ffmpeg, &mp3_path);
+        for (codec, copy) in [
+            (AudioContainerCodec::Auto, false),
+            (AudioContainerCodec::Copy, true),
+            (AudioContainerCodec::Aac, false),
+        ] {
+            let converted = convert_bytes_with_video_config(
+                mp3_name,
+                &mp3,
+                OutputFormat::Mp4,
+                ConversionOptions {
+                    audio_container_codec: codec,
+                    ..Default::default()
+                },
+                &config,
+            )
+            .unwrap();
+            assert_eq!(converted[0].bytes.get(4..8), Some(b"ftyp".as_slice()));
+            let output_path = directory.join(format!("tone-{}.mp4", codec.token()));
+            std::fs::write(&output_path, &converted[0].bytes).unwrap();
+            let output_md5 = copied_audio_md5(&ffmpeg, &output_path);
+            if copy {
+                assert_eq!(
+                    mp3_md5, output_md5,
+                    "Copy must carry the MP3 stream as it is"
+                );
+            } else {
+                assert_ne!(mp3_md5, output_md5, "{codec:?} must re-encode the stream");
+            }
+            // The encoded file has to decode, not merely exist.
+            let decoded = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-i"])
+                .arg(&output_path)
+                .args(["-map", "0:a", "-f", "null", "-"])
+                .output()
+                .unwrap();
+            assert!(
+                decoded.status.success() && decoded.stderr.is_empty(),
+                "{codec:?} left an MP3-to-MP4 file that does not decode cleanly: {}",
+                String::from_utf8_lossy(&decoded.stderr)
+            );
+            if let Some(ffprobe) = ffprobe.as_ref() {
+                let probe = ffprobe_streams(ffprobe, &output_path);
+                let expected = if copy {
+                    "codec_name=mp3"
+                } else {
+                    "codec_name=aac"
+                };
+                assert!(probe.contains(expected), "{codec:?}: {probe}");
+                let attached = attached_picture_count(ffprobe, &output_path);
+                assert_eq!(attached, 1, "{codec:?} dropped the cover picture");
+            }
+        }
+
+        // An M4A already carries what MP4 plays everywhere, so every value of
+        // the setting copies it: bit-exact audio and never an AAC re-encode.
         for name in [
-            "metadata-tone.mp3",
             "metadata-tone.m4a",
             "sample-aac.m4a",
             // Six channels, so a downmix or an encoder slip cannot pass.
@@ -2038,52 +2365,49 @@ mod tests {
             let input = video_testdata(name);
             let source_path = directory.join(name);
             std::fs::write(&source_path, &input).unwrap();
-            let converted = convert_bytes_with_video_config(
-                name,
-                &input,
-                OutputFormat::Mp4,
-                ConversionOptions::default(),
-                &config,
-            )
-            .unwrap();
-            let output_name = format!("{}.mp4", &name[..name.rfind('.').unwrap()]);
-            assert_eq!(converted[0].name, PathBuf::from(&output_name));
-            assert_eq!(converted[0].bytes.get(4..8), Some(b"ftyp".as_slice()));
-            let output_path = directory.join(&output_name);
-            std::fs::write(&output_path, &converted[0].bytes).unwrap();
-            assert_eq!(
-                copied_audio_md5(&ffmpeg, &source_path),
-                copied_audio_md5(&ffmpeg, &output_path),
-                "{name}: the audio stream did not survive the remux intact"
-            );
-            if let Some(ffprobe) = ffprobe.as_ref() {
-                let probe = ffprobe_streams(ffprobe, &output_path);
-                assert!(
-                    probe.contains("codec_type=audio"),
-                    "{name} left no audio stream: {probe}"
+            let source_md5 = copied_audio_md5(&ffmpeg, &source_path);
+            for codec in AudioContainerCodec::ALL {
+                let converted = convert_bytes_with_video_config(
+                    name,
+                    &input,
+                    OutputFormat::Mp4,
+                    ConversionOptions {
+                        audio_container_codec: codec,
+                        ..Default::default()
+                    },
+                    &config,
+                )
+                .unwrap();
+                let output_name = format!(
+                    "{}-{}.mp4",
+                    &name[..name.rfind('.').unwrap()],
+                    codec.token()
                 );
-                // The cover picture is still album art, not a video track a
-                // player would draw.
-                let disposition = std::process::Command::new(ffprobe)
-                    .args([
-                        "-v",
-                        "error",
-                        "-show_entries",
-                        "stream_disposition=attached_pic",
-                        "-of",
-                        "default=noprint_wrappers=1",
-                    ])
-                    .arg(&output_path)
-                    .output()
-                    .unwrap();
-                let disposition = String::from_utf8_lossy(&disposition.stdout);
-                let attached = disposition.matches("attached_pic=1").count();
-                let expected = if name.starts_with("metadata-tone") {
-                    1
-                } else {
-                    0
-                };
-                assert_eq!(attached, expected, "{name}: {disposition}");
+                assert_eq!(
+                    converted[0].name,
+                    PathBuf::from(format!("{}.mp4", &name[..name.rfind('.').unwrap()]))
+                );
+                let output_path = directory.join(&output_name);
+                std::fs::write(&output_path, &converted[0].bytes).unwrap();
+                assert_eq!(
+                    source_md5,
+                    copied_audio_md5(&ffmpeg, &output_path),
+                    "{name} under {codec:?} did not copy the audio stream"
+                );
+                if let Some(ffprobe) = ffprobe.as_ref() {
+                    let probe = ffprobe_streams(ffprobe, &output_path);
+                    assert!(
+                        probe.contains("codec_name=aac"),
+                        "{name} {codec:?}: {probe}"
+                    );
+                    let attached = attached_picture_count(ffprobe, &output_path);
+                    let expected = if name.starts_with("metadata-tone") {
+                        1
+                    } else {
+                        0
+                    };
+                    assert_eq!(attached, expected, "{name} {codec:?}");
+                }
             }
         }
 

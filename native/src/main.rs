@@ -17,14 +17,16 @@ use std::{
 };
 
 use convert_to_it_native::{
-    audio_output_name, audio_tracks_from_path, convert_audio_file_to_writer_with_cancel,
-    convert_batch_with_options, convert_bytes_with_video_control,
+    audio_container_path, audio_container_setting_applies, audio_output_name,
+    audio_tracks_from_path, convert_audio_file_to_writer_with_cancel, convert_batch_with_options,
+    convert_bytes_with_video_control,
     icons::{self, FormatIcon},
     input_format,
     input_format::InputFormat,
-    planned_output_count, supported_input_extensions, AudioBitDepth, AudioChannels, AudioTrackInfo,
-    ConversionOptions, ConvertError, Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation,
-    PdfPageSize, VideoControl, VideoProgress, VideoToolConfig,
+    planned_output_count, supported_input_extensions, AudioBitDepth, AudioChannels,
+    AudioContainerCodec, AudioContainerPath, AudioTrackInfo, ConversionOptions, ConvertError,
+    Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation, PdfPageSize, VideoControl,
+    VideoProgress, VideoToolConfig,
 };
 use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, Stroke, Vec2};
 use input_format::{common_format, detect};
@@ -674,7 +676,8 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
         OutputFormat::Zip | OutputFormat::Cbz | OutputFormat::TarGz | OutputFormat::Gzip => {
             options.archive_compression.is_some()
         }
-        OutputFormat::Mp4 | OutputFormat::Webm => false,
+        OutputFormat::Mp4 => options.audio_container_codec != AudioContainerCodec::Auto,
+        OutputFormat::Webm => false,
         OutputFormat::Wav | OutputFormat::Flac => {
             options.audio_sample_rate.is_some()
                 || options.audio_channels.is_some()
@@ -983,7 +986,12 @@ fn number_setting(
     });
 }
 
-fn video_settings(ui: &mut egui::Ui, options: &mut ConversionOptions, target: OutputFormat) {
+fn video_settings(
+    ui: &mut egui::Ui,
+    options: &mut ConversionOptions,
+    target: OutputFormat,
+    audio_container: bool,
+) {
     settings_section_heading(ui, "Video", None);
     ui.add_space(10.0);
     if target == OutputFormat::Webm {
@@ -1027,12 +1035,50 @@ fn video_settings(ui: &mut egui::Ui, options: &mut ConversionOptions, target: Ou
             "px (0 = source)",
         );
     }
+    if audio_container {
+        ui.add_space(14.0);
+        audio_container_setting(ui, &mut options.audio_container_codec);
+    }
     ui.add_space(10.0);
     ui.label(
         RichText::new("Requires ffmpeg on PATH or CONVERT2IT_FFMPEG.")
             .size(11.0)
             .color(MUTED),
     );
+}
+
+/// The audio path for a source whose codec the container does not play
+/// everywhere. Offered only on the routes where the choice exists, so it cannot
+/// clutter a conversion that has no alternative.
+fn audio_container_setting(ui: &mut egui::Ui, codec: &mut AudioContainerCodec) {
+    ui.vertical(|ui| {
+        ui.label(
+            RichText::new("Source audio")
+                .size(12.8)
+                .strong()
+                .color(TEXT),
+        );
+        ui.label(
+            RichText::new("MP4 plays AAC everywhere; MP3 audio in it is not universal.")
+                .size(11.5)
+                .color(MUTED),
+        );
+        settings_input_frame(ui, |ui| {
+            egui::ComboBox::from_id_salt("audio-container-codec")
+                .selected_text(codec.label())
+                .width(ui.available_width())
+                .show_ui(ui, |ui| {
+                    for option in AudioContainerCodec::ALL {
+                        if ui
+                            .selectable_label(*codec == option, option.label())
+                            .clicked()
+                        {
+                            *codec = option;
+                        }
+                    }
+                });
+        });
+    });
 }
 
 fn audio_track_selection_label(options: &ConversionOptions, choices: &[AudioTrackInfo]) -> String {
@@ -1520,7 +1566,7 @@ impl ConvertApp {
         match target {
             OutputFormat::Jpeg => {
                 if self.effective_input_format() == Some(InputFormat::Video) {
-                    video_settings(ui, &mut self.conversion_options, OutputFormat::Jpeg);
+                    video_settings(ui, &mut self.conversion_options, OutputFormat::Jpeg, false);
                     ui.add_space(18.0);
                 }
                 settings_section_heading(
@@ -1543,7 +1589,7 @@ impl ConvertApp {
             }
             OutputFormat::Png => {
                 if self.effective_input_format() == Some(InputFormat::Video) {
-                    video_settings(ui, &mut self.conversion_options, OutputFormat::Png);
+                    video_settings(ui, &mut self.conversion_options, OutputFormat::Png, false);
                     ui.add_space(18.0);
                 }
                 settings_section_heading(ui, "Other", None);
@@ -1598,7 +1644,11 @@ impl ConvertApp {
                 }
             }
             OutputFormat::Mp4 | OutputFormat::Webm => {
-                video_settings(ui, &mut self.conversion_options, target);
+                let audio_container = self
+                    .effective_input_format()
+                    .and_then(InputFormat::canonical_extension)
+                    .is_some_and(|extension| audio_container_setting_applies(target, extension));
+                video_settings(ui, &mut self.conversion_options, target, audio_container);
             }
             OutputFormat::Pdf => {
                 settings_section_heading(ui, "Page", None);
@@ -1663,7 +1713,7 @@ impl ConvertApp {
             }
             _ if format_category(target) == FormatCategory::Image => {
                 if self.effective_input_format() == Some(InputFormat::Video) {
-                    video_settings(ui, &mut self.conversion_options, target);
+                    video_settings(ui, &mut self.conversion_options, target, false);
                     ui.add_space(18.0);
                 }
                 settings_section_heading(ui, "Image", None);
@@ -3705,7 +3755,7 @@ fn convert_to_directory(
             completed += 1;
             report(completed, format!("Saved {}", file.name.display()));
         }
-        return Ok(conversion_summary(&written));
+        return Ok(conversion_summary(&written, None));
     }
 
     // Convert and write one file at a time. A batch no longer keeps every
@@ -3837,7 +3887,14 @@ fn convert_to_directory(
         }
     }
 
-    Ok(conversion_summary(&written))
+    // Which audio path an audio-only source took, so the summary says it
+    // instead of leaving the user to inspect the output.
+    let audio = inputs.iter().find_map(|path| {
+        let name = path.file_name()?.to_string_lossy().to_ascii_lowercase();
+        let (_, extension) = name.rsplit_once('.')?;
+        audio_container_path(target, extension, options.audio_container_codec)
+    });
+    Ok(conversion_summary(&written, audio))
 }
 
 /// Position inside the file ffmpeg has encoded so far, as `m:ss`.
@@ -3846,7 +3903,7 @@ fn encode_time(elapsed: Duration) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-fn conversion_summary(written: &[PathBuf]) -> String {
+fn conversion_summary(written: &[PathBuf], audio: Option<AudioContainerPath>) -> String {
     let remaining = written.len().saturating_sub(3);
     let suffix = if remaining == 0 {
         String::new()
@@ -3854,14 +3911,17 @@ fn conversion_summary(written: &[PathBuf]) -> String {
         format!(", and {remaining} more")
     };
     format!(
-        "Created {} file(s): {}{suffix}",
+        "Created {} file(s): {}{suffix}{audio}",
         written.len(),
         written
             .iter()
             .take(3)
             .map(|path| path.display().to_string())
             .collect::<Vec<_>>()
-            .join(", ")
+            .join(", "),
+        audio = audio
+            .map(|path| format!(" ({})", path.label()))
+            .unwrap_or_default(),
     )
 }
 
@@ -4161,6 +4221,7 @@ fn main() {
             pdf_margin: 24,
             video_frame_time_ms: 1_250,
             video_thumbnail_width: 480,
+            audio_container_codec: AudioContainerCodec::Aac,
         }
     }
 
@@ -4709,6 +4770,21 @@ fn main() {
         no_language.index = 0;
         no_language.id = 1;
         assert_eq!(no_language.label(), "#1 · AC-3 · 5.1 · 48.0 kHz");
+    }
+
+    #[test]
+    fn audio_container_setting_is_a_non_default_setting() {
+        assert!(!target_has_applied_setting(
+            OutputFormat::Mp4,
+            &ConversionOptions::default()
+        ));
+        let copied = ConversionOptions {
+            audio_container_codec: AudioContainerCodec::Copy,
+            ..Default::default()
+        };
+        assert!(target_has_applied_setting(OutputFormat::Mp4, &copied));
+        assert!(!target_has_applied_setting(OutputFormat::Webm, &copied));
+        assert!(!target_has_applied_setting(OutputFormat::Mp3, &copied));
     }
 
     #[test]

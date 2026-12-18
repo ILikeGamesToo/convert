@@ -97,12 +97,39 @@ CLI, the converter and the route table all read it.
   images kind's frames are encoded to H.264 with the same settings as any other
   MP4 encode, at the source size, with the GIF's own per-frame delays. A GIF is
   read here and nowhere else in the video path; there is no GIF parser.
-- **MP3/M4A → MP4** copies: `-map 0:a -map 0:v:0? -c copy
-  -disposition:v:0 attached_pic`. The audio stream is carried bit for bit, and a
-  cover picture stays album art instead of becoming a one-frame video track. A
-  source with no picture exercises the optional map and nothing is added.
+- **MP3/M4A → MP4** maps `-map 0:a -map 0:v:0? -disposition:v:0 attached_pic`
+  and then follows the audio-container setting below. A cover picture stays
+  album art instead of becoming a one-frame video track, and a source with no
+  picture exercises the optional map and nothing is added.
 - Only MP4 is offered. A WebM target would need Opus or Vorbis audio and VP9
   frames, which is a re-encode of both, not a container job.
+
+### The audio-container setting
+
+`AudioContainerCodec` (`ConversionOptions::audio_container_codec`, default
+`Auto`) decides how an audio-only source's stream enters the container. It is a
+per-conversion setting rather than a global one because only a few routes have
+the choice at all.
+
+| value | MP3 → MP4 | M4A → MP4 |
+| --- | --- | --- |
+| `Auto` (default) | AAC encode at 192 kbps | copy |
+| `Copy` | copy, bit-exact | copy |
+| `Aac` | AAC encode | copy |
+
+The rule is the source codec against the container, not the source extension:
+`container_plays_audio_everywhere` answers whether the container plays a codec
+everywhere it plays the container at all, and MP4 answers yes only for AAC.
+Where it says yes the stream is always copied and the setting is inert, so the
+GUI and `--help` do not offer it (`audio_container_setting_applies` derives that
+from the same decision). Where it says no, `Auto` chooses the encode, because
+the default has to be the file that plays. 192 kbps rather than the video
+encoder's 128 kbps because this is a whole audio file, not a soundtrack.
+
+The path taken is reported: the GUI summary ends `(audio copied)` or
+`(audio re-encoded to AAC)`, and the CLI prints an `Audio: ...` footer after the
+written paths. `audio_container_path` is the same function both front ends and
+the converter use, so a status line cannot disagree with the file.
 
 ### Stream preservation
 
@@ -181,11 +208,17 @@ Coverage:
 - a GIF→MP4 conversion checked with `ffprobe` for H.264 at the source size and
   about one frame per source frame, and a real animation whose duration is
   kept;
-- MP3 and M4A into MP4 with the audio stream hashed before and after the
-  conversion, so a re-encode or a dropped stream cannot pass, plus the attached
-  picture asserted where the source has one and absent where it does not;
-- the stub argument pipeline for both new routes: libx264 for a GIF and
-  `-c copy` with the attached-picture map for audio;
+- MP3 into MP4 under Auto, Copy and AAC: the copied stream hashed and compared,
+  the encoded streams hashed and required to differ, `ffprobe` naming `aac` for
+  the encodes and `mp3` for the copy, the whole output decoded with ffmpeg so a
+  broken encode cannot pass, and the cover picture still attached;
+- an M4A (mono and 5.1) into MP4 under all three values, with the stream hash
+  identical every time and `codec_name=aac`, so the setting can never silently
+  re-encode audio the container plays everywhere;
+- the stub argument pipeline for both new routes: libx264 for a GIF, and for
+  audio either `-c copy` or `-c:a aac -b:a 192k`, both with the
+  attached-picture map; plus the GUI's non-default-setting dot, the CLI flag
+  parse, and the CLI end-to-end Auto-versus-Copy check;
 - `--list-video` listing the copy lists, the encode routes, each row's
   fallback, and the three new source rows.
 

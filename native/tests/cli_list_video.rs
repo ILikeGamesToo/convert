@@ -30,10 +30,9 @@ fn list_video_reports_copy_lists_and_encode_routes() {
     assert!(stdout.contains("mp4\tgif\ttranscode\t\t\tnone"), "{stdout}");
     // Non-video sources: a GIF is encoded, an audio-only stream is copied.
     assert!(stdout.contains("gif\tmp4\ttranscode\t\t\tnone"), "{stdout}");
-    assert!(
-        stdout.contains("mp3\tmp4\tremux\t\taac,opus,mp3,ac3,eac3\tnone"),
-        "{stdout}"
-    );
+    // The MP3 row is the default `--audio-container auto` route: the pair is
+    // legal but not universal, so the default encodes instead of copying.
+    assert!(stdout.contains("mp3\tmp4\ttranscode\t\t\tnone"), "{stdout}");
     assert!(
         stdout.contains("m4a\tmp4\tremux\t\taac,opus,mp3,ac3,eac3\tnone"),
         "{stdout}"
@@ -50,4 +49,5 @@ fn list_video_reports_copy_lists_and_encode_routes() {
     }
     assert!(stdout.contains("any other pair is re-encoded"), "{stdout}");
     assert!(stdout.contains("Routing is automatic"), "{stdout}");
+    assert!(stdout.contains("--audio-container"), "{stdout}");
 }
