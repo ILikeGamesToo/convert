@@ -93,7 +93,13 @@ jobs:
         shell: bash
         run: |
           cargo test 2>&1 | tee /tmp/rerun.log || true
-          message=$(tail -n 120 /tmp/rerun.log | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')
+          {
+            echo '### Test failures'
+            echo '```'
+            sed -n '/^failures:$/,$p' /tmp/rerun.log | head -120
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          message=$(sed -n '/^failures:$/,$p' /tmp/rerun.log | head -40 | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')
           echo "::error title=Test failures::$message"
 
       - name: Build release
