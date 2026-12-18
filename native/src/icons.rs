@@ -191,15 +191,39 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    fn opaque_colours(icon: FormatIcon) -> HashSet<(u8, u8, u8)> {
-        let pixels = icon.render(48).expect("the icon should rasterise");
+    /// Every colour the icon covers enough to see, un-premultiplied so an
+    /// edge pixel still reads as the colour it was filled with. Rasterisers
+    /// round coverage differently across platforms and compiler versions, so
+    /// the comparison that uses this allows a few units of slack; a fill that
+    /// was dropped, tinted or swapped for another is nowhere near.
+    fn drawn_colours(icon: FormatIcon) -> Vec<(u8, u8, u8)> {
+        let pixels = icon.render(64).expect("the icon should rasterise");
         pixels
             .as_chunks::<4>()
             .0
             .iter()
-            .filter(|pixel| pixel[3] == 255)
-            .map(|pixel| (pixel[0], pixel[1], pixel[2]))
+            .filter(|pixel| pixel[3] >= 160)
+            .map(|pixel| {
+                let coverage = f32::from(pixel[3]) / 255.0;
+                let channel = |value: u8| (f32::from(value) / coverage).round().min(255.0) as u8;
+                (channel(pixel[0]), channel(pixel[1]), channel(pixel[2]))
+            })
             .collect()
+    }
+
+    fn nearest(drawn: &[(u8, u8, u8)], fill: (u8, u8, u8)) -> (u8, u8, u8) {
+        *drawn
+            .iter()
+            .min_by_key(|colour| {
+                (0..3)
+                    .map(|index| {
+                        let channel = [colour.0, colour.1, colour.2][index] as i32;
+                        let target = [fill.0, fill.1, fill.2][index] as i32;
+                        (channel - target).abs()
+                    })
+                    .sum::<i32>()
+            })
+            .expect("the icon should draw something")
     }
 
     fn svg_fills(icon: FormatIcon) -> HashSet<(u8, u8, u8)> {
@@ -245,15 +269,26 @@ mod tests {
                 "{} has no literal fill to check",
                 icon.site_name()
             );
-            let drawn = opaque_colours(icon);
+            let drawn = drawn_colours(icon);
             for fill in fills {
+                let closest = nearest(&drawn, fill);
+                let distance: i32 = (0..3)
+                    .map(|index| {
+                        let channel = [closest.0, closest.1, closest.2][index] as i32;
+                        let target = [fill.0, fill.1, fill.2][index] as i32;
+                        (channel - target).abs()
+                    })
+                    .sum();
                 assert!(
-                    drawn.contains(&fill),
-                    "{} should draw #{:02x}{:02x}{:02x}",
+                    distance <= 8,
+                    "{} should draw #{:02x}{:02x}{:02x}, closest was #{:02x}{:02x}{:02x}",
                     icon.site_name(),
                     fill.0,
                     fill.1,
-                    fill.2
+                    fill.2,
+                    closest.0,
+                    closest.1,
+                    closest.2
                 );
             }
         }
