@@ -13,6 +13,7 @@ mod error;
 mod ffmpeg;
 mod fonts;
 mod format;
+pub mod icons;
 mod image_metadata;
 mod images;
 pub mod input_extensions;

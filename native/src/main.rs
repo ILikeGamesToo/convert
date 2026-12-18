@@ -2,6 +2,8 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use std::{
+    cell::RefCell,
+    collections::HashMap,
     fs::{self, File, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
@@ -16,10 +18,13 @@ use std::{
 
 use convert_to_it_native::{
     audio_output_name, audio_tracks_from_path, convert_audio_file_to_writer_with_cancel,
-    convert_batch_with_options, convert_bytes_with_video_control, input_format,
-    input_format::InputFormat, planned_output_count, supported_input_extensions, AudioBitDepth,
-    AudioChannels, AudioTrackInfo, ConversionOptions, ConvertError, Mp3Bitrate, OutputFormat,
-    PdfImageFit, PdfOrientation, PdfPageSize, VideoControl, VideoProgress, VideoToolConfig,
+    convert_batch_with_options, convert_bytes_with_video_control,
+    icons::{self, FormatIcon},
+    input_format,
+    input_format::InputFormat,
+    planned_output_count, supported_input_extensions, AudioBitDepth, AudioChannels, AudioTrackInfo,
+    ConversionOptions, ConvertError, Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation,
+    PdfPageSize, VideoControl, VideoProgress, VideoToolConfig,
 };
 use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, Stroke, Vec2};
 use input_format::{common_format, detect};
@@ -279,6 +284,60 @@ struct ConvertApp {
     show_settings: bool,
     show_conversion_settings: bool,
     show_help: bool,
+    format_icons: FormatIconTextures,
+}
+
+/// Rasterised format icons, kept per pixel size so a frame only pays for an
+/// icon once. egui owns the textures; dropping a handle releases one.
+#[derive(Default)]
+struct FormatIconTextures {
+    textures: RefCell<HashMap<(FormatIcon, u32), egui::TextureHandle>>,
+}
+
+impl FormatIconTextures {
+    fn paint(
+        &self,
+        ctx: &egui::Context,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        icon: FormatIcon,
+    ) {
+        let side = (rect.width() * ctx.pixels_per_point())
+            .round()
+            .clamp(8.0, 128.0) as u32;
+        let mut textures = self.textures.borrow_mut();
+        if let Some(texture) = textures.get(&(icon, side)) {
+            paint_format_icon_texture(painter, rect, texture);
+            return;
+        }
+        let Some(pixels) = icon.render(side) else {
+            return;
+        };
+        let image =
+            egui::ColorImage::from_rgba_premultiplied([side as usize, side as usize], &pixels);
+        let texture = ctx.load_texture(
+            format!("format-icon/{}/{side}", icon.site_name()),
+            image,
+            egui::TextureOptions::LINEAR,
+        );
+        paint_format_icon_texture(painter, rect, &texture);
+        textures.insert((icon, side), texture);
+    }
+}
+
+fn paint_format_icon_texture(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    texture: &egui::TextureHandle,
+) {
+    // The website draws these at 94% opacity: `.file-icon svg` in
+    // src/ui/components/FileIcon/index.css.
+    painter.image(
+        texture.id(),
+        rect,
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        Color32::from_white_alpha(240),
+    );
 }
 
 enum ConversionEvent {
@@ -2148,7 +2207,6 @@ impl ConvertApp {
                 } else {
                     source_format.extension_label().to_owned()
                 };
-                let source_is_image = source_format.is_image();
                 let row_height = 51.0;
                 let source_width = 148.0;
                 let output_width = 190.0;
@@ -2171,11 +2229,12 @@ impl ConvertApp {
                     egui::pos2(source.left() + 28.0, source.center().y),
                     Vec2::splat(18.0),
                 );
-                if source_is_image {
-                    paint_image_icon(painter, source_icon, GREEN);
-                } else {
-                    paint_file_icon(painter, source_icon, GREEN);
-                }
+                let source_icon_kind = match input_format {
+                    Some(format) => icons::for_input(format),
+                    None => FormatIcon::File,
+                };
+                self.format_icons
+                    .paint(ui.ctx(), painter, source_icon, source_icon_kind);
                 painter.text(
                     egui::pos2(source.left() + 48.0, source.center().y),
                     egui::Align2::LEFT_CENTER,
@@ -2493,7 +2552,8 @@ impl ConvertApp {
                                             ),
                                             egui::StrokeKind::Inside,
                                         );
-                                        paint_format_icon(
+                                        self.format_icons.paint(
+                                            ui.ctx(),
                                             ui.painter(),
                                             egui::Rect::from_min_size(
                                                 egui::pos2(
@@ -2502,7 +2562,7 @@ impl ConvertApp {
                                                 ),
                                                 Vec2::splat(18.0),
                                             ),
-                                            *format,
+                                            icons::for_output(*format),
                                         );
                                         ui.painter().text(
                                             egui::pos2(rect.left() + 40.0, rect.center().y - 7.0),
@@ -2616,14 +2676,9 @@ impl ConvertApp {
                     egui::pos2(badge.left() + 19.0, badge.center().y),
                     Vec2::splat(16.0),
                 );
-                if matches!(
-                    extension.as_str(),
-                    "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tif" | "tiff"
-                ) {
-                    paint_image_icon(&file_painter, icon_rect, GREEN);
-                } else {
-                    paint_file_icon(&file_painter, icon_rect, GREEN);
-                }
+                let icon = icons::for_extension(&extension).unwrap_or(FormatIcon::File);
+                self.format_icons
+                    .paint(ui.ctx(), &file_painter, icon_rect, icon);
 
                 let name = truncate_file_name(file_name(path), 18);
                 file_painter.text(
@@ -3503,34 +3558,6 @@ fn paint_audio_icon(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
     }
 }
 
-fn paint_format_icon(painter: &egui::Painter, rect: egui::Rect, format: OutputFormat) {
-    match format_category(format) {
-        FormatCategory::Image => paint_image_icon(painter, rect, GREEN),
-        FormatCategory::Document | FormatCategory::Text => paint_file_icon(painter, rect, GREEN),
-        FormatCategory::Data => {
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "{}",
-                FontId::proportional(10.0),
-                GREEN,
-            );
-        }
-        FormatCategory::Audio => paint_audio_icon(painter, rect, GREEN),
-        FormatCategory::Video => paint_image_icon(painter, rect, GREEN),
-        FormatCategory::Archive => paint_archive_icon(painter, rect, GREEN),
-        FormatCategory::Font => {
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "Aa",
-                FontId::proportional(11.0),
-                GREEN,
-            );
-        }
-    }
-}
-
 fn paint_file_icon(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
     let stroke = Stroke::new(1.5_f32, color);
     let page = egui::Rect::from_min_max(
@@ -3938,6 +3965,44 @@ mod tests {
     use std::sync::{Mutex, OnceLock};
 
     static VIDEO_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn format_icon_textures_upload_the_site_icon_at_the_row_size() {
+        let context = egui::Context::default();
+        let icons = FormatIconTextures::default();
+        let paint = |context: &egui::Context| {
+            egui::CentralPanel::default().show(context, |ui| {
+                icons.paint(
+                    context,
+                    ui.painter(),
+                    egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::splat(18.0)),
+                    FormatIcon::Table,
+                );
+            });
+        };
+        let uploaded = |output: &egui::FullOutput| {
+            output
+                .textures_delta
+                .set
+                .iter()
+                .filter_map(|(_, delta)| match &delta.image {
+                    egui::ImageData::Color(image) => Some(image.size),
+                    egui::ImageData::Font(_) => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let first = context.run(Default::default(), paint);
+        assert_eq!(
+            uploaded(&first),
+            vec![[18, 18]],
+            "the format icon should arrive as an 18 pixel texture"
+        );
+        let second = context.run(Default::default(), paint);
+        assert!(
+            uploaded(&second).is_empty(),
+            "a second frame should reuse the cached texture"
+        );
+    }
 
     fn ffmpeg_stub() -> &'static Path {
         static STUB: OnceLock<PathBuf> = OnceLock::new();
@@ -5160,7 +5225,7 @@ fn main() {
         app.input_formats = vec![InputFormat::Png, InputFormat::Text];
         assert_eq!(app.detected_input_label(), "Mixed formats");
 
-        app.input_formats = vec![InputFormat::Png];
+        app.input_formats = vec![InputFormat::Flac];
         assert_eq!(app.detected_input_label(), "PNG image");
     }
 
