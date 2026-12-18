@@ -88,5 +88,13 @@ jobs:
           # above. On the other two platforms a missing ffmpeg is a skip.
           CONVERT2IT_REQUIRE_FFMPEG: ${{ runner.os == 'Linux' && '1' || '' }}
 
+      - name: Report failing tests
+        if: failure() && runner.os == 'Linux'
+        shell: bash
+        run: |
+          cargo test 2>&1 | tee /tmp/rerun.log || true
+          message=$(tail -n 120 /tmp/rerun.log | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=Test failures::$message"
+
       - name: Build release
         run: cargo build --release
