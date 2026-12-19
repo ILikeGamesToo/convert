@@ -5225,7 +5225,7 @@ fn main() {
         app.input_formats = vec![InputFormat::Png, InputFormat::Text];
         assert_eq!(app.detected_input_label(), "Mixed formats");
 
-        app.input_formats = vec![InputFormat::Flac];
+        app.input_formats = vec![InputFormat::Png];
         assert_eq!(app.detected_input_label(), "PNG image");
     }
 
