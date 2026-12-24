@@ -10,7 +10,6 @@
 
 use crate::error::ConvertError;
 use crate::image_metadata::ImageMetadata;
-use crate::images::{MAX_IMAGE_ALLOC, MAX_IMAGE_DIMENSION};
 use crate::options::ConversionOptions;
 use image::{AnimationDecoder, ImageDecoder, ImageEncoder};
 use std::io::Cursor;
@@ -22,9 +21,9 @@ pub(crate) fn encode_gif(
     options: ConversionOptions,
 ) -> Result<Option<Vec<u8>>, ConvertError> {
     let mut decoder = image::codecs::gif::GifDecoder::new(Cursor::new(input))?;
-    decoder.set_limits(image_limits())?;
+    decoder.set_limits(super::animation_limits())?;
     let (width, height) = decoder.dimensions();
-    let loop_count = loop_count_u16(decoder.loop_count());
+    let loop_count = super::loop_count_u16(decoder.loop_count());
     encode_frames(
         width,
         height,
@@ -44,9 +43,9 @@ pub(crate) fn encode_webp(
     options: ConversionOptions,
 ) -> Result<Option<Vec<u8>>, ConvertError> {
     let mut decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(input))?;
-    decoder.set_limits(image_limits())?;
+    decoder.set_limits(super::animation_limits())?;
     let (width, height) = decoder.dimensions();
-    let loop_count = loop_count_u16(decoder.loop_count());
+    let loop_count = super::loop_count_u16(decoder.loop_count());
     encode_frames(
         width,
         height,
@@ -55,21 +54,6 @@ pub(crate) fn encode_webp(
         metadata,
         options,
     )
-}
-
-fn image_limits() -> image::Limits {
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
-    limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
-    limits.max_alloc = Some(MAX_IMAGE_ALLOC);
-    limits
-}
-
-fn loop_count_u16(loop_count: image::metadata::LoopCount) -> u16 {
-    match loop_count {
-        image::metadata::LoopCount::Infinite => 0,
-        image::metadata::LoopCount::Finite(count) => u16::try_from(count.get()).unwrap_or(u16::MAX),
-    }
 }
 
 fn encode_frames<I>(

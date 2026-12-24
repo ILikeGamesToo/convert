@@ -270,8 +270,23 @@ pub fn convert_bytes_with_video_control(
         if !is_image_input_extension(&extension) {
             return Err(unsupported(&extension, target));
         }
-        // WebP holds an animation, so an animated GIF or WebP keeps every
+        // GIF and WebP hold animations, so an animated GIF or WebP keeps every
         // frame and its timing instead of collapsing to the first frame.
+        if target == OutputFormat::Gif {
+            let animated = if crate::images::is_gif_bytes(input) {
+                crate::images::encode_animated_gif_from_gif(input)?
+            } else if crate::images::is_webp_bytes(input) {
+                crate::images::encode_animated_gif_from_webp(input)?
+            } else {
+                None
+            };
+            if let Some(bytes) = animated {
+                return Ok(vec![ConvertedFile {
+                    name: output_name(input_name, target.extension()),
+                    bytes,
+                }]);
+            }
+        }
         if target == OutputFormat::Webp {
             let animated = if crate::images::is_gif_bytes(input) {
                 crate::images::encode_animated_gif_to_webp(input, options)?

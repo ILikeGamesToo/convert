@@ -10,6 +10,7 @@ use image::ImageEncoder;
 use std::io::Cursor;
 
 pub(crate) mod avif;
+pub(crate) mod gif_anim;
 pub(crate) mod heic;
 pub(crate) mod webp_anim;
 
@@ -20,6 +21,24 @@ pub(crate) const MAX_SVG_PIXELS: u64 = 32_000_000;
 pub(crate) const MAX_IMAGE_DIMENSION: u32 = 32_768;
 
 pub(crate) const MAX_IMAGE_ALLOC: u64 = 512 * 1024 * 1024;
+
+/// Decoder limits shared by the animated-image paths.
+pub(crate) fn animation_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
+    limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
+    limits.max_alloc = Some(MAX_IMAGE_ALLOC);
+    limits
+}
+
+/// Maps the `image` crate's loop count to the 16-bit WebP/GIF loop field,
+/// where `0` means infinite.
+pub(crate) fn loop_count_u16(loop_count: image::metadata::LoopCount) -> u16 {
+    match loop_count {
+        image::metadata::LoopCount::Infinite => 0,
+        image::metadata::LoopCount::Finite(count) => u16::try_from(count.get()).unwrap_or(u16::MAX),
+    }
+}
 
 /// Whether the bytes start with a GIF signature.
 pub(crate) fn is_gif_bytes(input: &[u8]) -> bool {
@@ -48,6 +67,18 @@ pub(crate) fn encode_animated_webp_to_webp(
     options: ConversionOptions,
 ) -> Result<Option<Vec<u8>>, ConvertError> {
     webp_anim::encode_webp(input, metadata, options)
+}
+
+/// Encodes an animated GIF as an animated GIF, or returns `None` when the
+/// input has a single frame and the still-image path should handle it.
+pub(crate) fn encode_animated_gif_from_gif(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
+    gif_anim::encode_from_gif(input)
+}
+
+/// Encodes an animated WebP as an animated GIF, or returns `None` when the
+/// input has a single frame and the still-image path should handle it.
+pub(crate) fn encode_animated_gif_from_webp(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
+    gif_anim::encode_from_webp(input)
 }
 
 pub(crate) fn load_image(
@@ -1715,6 +1746,156 @@ mod tests {
             .map(|(_, payload)| *payload)
             .expect("ICCP chunk");
         assert_eq!(carried_icc, icc.as_slice());
+    }
+
+    #[test]
+    fn animated_gif_converts_to_an_animated_gif() {
+        use image::AnimationDecoder;
+
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Finite(3),
+            &[
+                (100, [255, 0, 0, 255]),
+                (200, [0, 255, 0, 255]),
+                (300, [0, 0, 255, 255]),
+            ],
+        );
+        let converted = convert_bytes("animated.gif", &gif, OutputFormat::Gif).unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("animated.gif"));
+        let bytes = &converted[0].bytes;
+        assert!(bytes.starts_with(b"GIF89a"));
+        let decoder = image::codecs::gif::GifDecoder::new(Cursor::new(bytes)).unwrap();
+        match decoder.loop_count() {
+            image::metadata::LoopCount::Finite(count) => assert_eq!(count.get(), 3),
+            image::metadata::LoopCount::Infinite => panic!("the finite loop count was lost"),
+        }
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 3);
+        for (frame, (delay, color)) in frames.iter().zip([
+            (100, [255, 0, 0, 255]),
+            (200, [0, 255, 0, 255]),
+            (300, [0, 0, 255, 255]),
+        ]) {
+            assert_eq!(frame.delay(), image::Delay::from_numer_denom_ms(delay, 1));
+            assert_eq!(frame.buffer().get_pixel(0, 0).0, color);
+        }
+
+        let infinite = test_gif(
+            image::codecs::gif::Repeat::Infinite,
+            &[(100, [255, 0, 0, 255]), (100, [0, 0, 255, 255])],
+        );
+        let converted = convert_bytes("animated.gif", &infinite, OutputFormat::Gif).unwrap();
+        let decoder =
+            image::codecs::gif::GifDecoder::new(Cursor::new(&converted[0].bytes)).unwrap();
+        assert!(matches!(
+            decoder.loop_count(),
+            image::metadata::LoopCount::Infinite
+        ));
+    }
+
+    #[test]
+    fn animated_webp_converts_to_an_animated_gif() {
+        use image::AnimationDecoder;
+
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Finite(2),
+            &[
+                (40, [255, 0, 0, 255]),
+                (60, [0, 255, 0, 255]),
+                (80, [0, 0, 255, 255]),
+            ],
+        );
+        let lossless_webp = convert_bytes_with_options(
+            "animated.gif",
+            &gif,
+            OutputFormat::Webp,
+            ConversionOptions {
+                webp_lossless: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let converted =
+            convert_bytes("animated.webp", &lossless_webp[0].bytes, OutputFormat::Gif).unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("animated.gif"));
+        assert!(converted[0].bytes.starts_with(b"GIF89a"));
+        let decoder =
+            image::codecs::gif::GifDecoder::new(Cursor::new(&converted[0].bytes)).unwrap();
+        match decoder.loop_count() {
+            image::metadata::LoopCount::Finite(count) => assert_eq!(count.get(), 2),
+            image::metadata::LoopCount::Infinite => panic!("the finite loop count was lost"),
+        }
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 3);
+        for (frame, (delay, color)) in frames.iter().zip([
+            (40, [255, 0, 0, 255]),
+            (60, [0, 255, 0, 255]),
+            (80, [0, 0, 255, 255]),
+        ]) {
+            assert_eq!(frame.delay(), image::Delay::from_numer_denom_ms(delay, 1));
+            assert_eq!(frame.buffer().get_pixel(0, 0).0, color);
+        }
+
+        // The default lossy WebP is also a valid animated GIF source.
+        let lossy_webp = convert_bytes("animated.gif", &gif, OutputFormat::Webp).unwrap();
+        let converted =
+            convert_bytes("animated.webp", &lossy_webp[0].bytes, OutputFormat::Gif).unwrap();
+        let decoder =
+            image::codecs::gif::GifDecoder::new(Cursor::new(&converted[0].bytes)).unwrap();
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 3);
+        for (frame, (delay, channel)) in frames.iter().zip([(40, 0usize), (60, 1), (80, 2)]) {
+            assert_eq!(frame.delay(), image::Delay::from_numer_denom_ms(delay, 1));
+            let pixel = frame.buffer().get_pixel(0, 0).0;
+            assert!(pixel[channel] > 200, "frame colour drifted: {pixel:?}");
+            for other in 0..3 {
+                if other != channel {
+                    assert!(pixel[other] < 60, "frame colour drifted: {pixel:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn animated_gif_keeps_transparency() {
+        use image::AnimationDecoder;
+
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Infinite,
+            &[(100, [255, 0, 0, 0]), (100, [0, 0, 255, 255])],
+        );
+        let converted = convert_bytes("animated.gif", &gif, OutputFormat::Gif).unwrap();
+        let decoder =
+            image::codecs::gif::GifDecoder::new(Cursor::new(&converted[0].bytes)).unwrap();
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].buffer().get_pixel(0, 0).0[3], 0);
+        assert_eq!(frames[1].buffer().get_pixel(0, 0).0, [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn single_frame_gif_keeps_its_delay_without_a_loop_extension() {
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Infinite,
+            &[(100, [255, 0, 0, 255])],
+        );
+        let converted = convert_bytes("still.gif", &gif, OutputFormat::Gif).unwrap();
+        assert!(converted[0].bytes.starts_with(b"GIF89a"));
+        assert!(
+            !converted[0]
+                .bytes
+                .windows(11)
+                .any(|window| window == b"NETSCAPE2.0"),
+            "a single-frame GIF gained a loop extension"
+        );
+        let decoder =
+            image::codecs::gif::GifDecoder::new(Cursor::new(&converted[0].bytes)).unwrap();
+        let frames = image::AnimationDecoder::into_frames(decoder)
+            .collect_frames()
+            .unwrap();
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].delay(), image::Delay::from_numer_denom_ms(100, 1));
+        assert_eq!(frames[0].buffer().get_pixel(0, 0).0, [255, 0, 0, 255]);
     }
 
     #[test]
