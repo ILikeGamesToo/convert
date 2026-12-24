@@ -137,6 +137,11 @@ visioncortex = "0.8.8"
 # here: the trace is handed the RGBA pixels the app already decoded.
 vtracer = "0.6.5"
 webbrowser = "1.2"
+# Lossy WebP output (VP8) with alpha, metadata and animation. `image`'s WebP
+# encoder is lossless-only; `webp-lossy` is pure safe Rust (MIT OR Apache-2.0)
+# with no C library. Its `vp8l` feature compresses the alpha channel through
+# `image-webp`, which `image` already pulls into the tree.
+webp-lossy = { version = "0.2", features = ["vp8l"] }
 # wuff decodes WOFF and WOFF2 (including the WOFF2 glyf transform) in pure Rust.
 wuff = "0.2"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }

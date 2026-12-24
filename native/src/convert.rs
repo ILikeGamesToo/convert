@@ -274,10 +274,10 @@ pub fn convert_bytes_with_video_control(
         // frame and its timing instead of collapsing to the first frame.
         if target == OutputFormat::Webp {
             let animated = if crate::images::is_gif_bytes(input) {
-                crate::images::encode_animated_gif_to_webp(input)?
+                crate::images::encode_animated_gif_to_webp(input, options)?
             } else if crate::images::is_webp_bytes(input) {
                 let metadata = image_metadata::extract(input);
-                crate::images::encode_animated_webp_to_webp(input, &metadata)?
+                crate::images::encode_animated_webp_to_webp(input, &metadata, options)?
             } else {
                 None
             };

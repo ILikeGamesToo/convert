@@ -33,8 +33,11 @@ pub(crate) fn is_webp_bytes(input: &[u8]) -> bool {
 
 /// Encodes an animated GIF as an animated WebP, or returns `None` when the GIF
 /// has a single frame and the still-image path should handle it.
-pub(crate) fn encode_animated_gif_to_webp(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
-    webp_anim::encode_gif(input)
+pub(crate) fn encode_animated_gif_to_webp(
+    input: &[u8],
+    options: ConversionOptions,
+) -> Result<Option<Vec<u8>>, ConvertError> {
+    webp_anim::encode_gif(input, options)
 }
 
 /// Encodes an animated WebP as an animated WebP, or returns `None` when the
@@ -42,8 +45,9 @@ pub(crate) fn encode_animated_gif_to_webp(input: &[u8]) -> Result<Option<Vec<u8>
 pub(crate) fn encode_animated_webp_to_webp(
     input: &[u8],
     metadata: &ImageMetadata,
+    options: ConversionOptions,
 ) -> Result<Option<Vec<u8>>, ConvertError> {
-    webp_anim::encode_webp(input, metadata)
+    webp_anim::encode_webp(input, metadata, options)
 }
 
 pub(crate) fn load_image(
@@ -384,13 +388,52 @@ pub(crate) fn encode_image_with_metadata(
         set_encoder_metadata(&mut encoder, metadata)?;
         image.write_with_encoder(encoder)?;
     } else if format == image::ImageFormat::WebP {
-        let mut encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut output);
-        set_encoder_metadata(&mut encoder, metadata)?;
-        image.write_with_encoder(encoder)?;
+        if options.webp_lossless {
+            let mut encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut output);
+            set_encoder_metadata(&mut encoder, metadata)?;
+            image.write_with_encoder(encoder)?;
+        } else {
+            return encode_lossy_webp(&image, options, metadata);
+        }
     } else {
         image.write_to(&mut output, format)?;
     }
     Ok(output.into_inner())
+}
+
+/// The lossy WebP encoder settings for the configured quality.
+pub(crate) fn webp_lossy_config(options: ConversionOptions) -> webp_lossy::Config {
+    let quality = options
+        .webp_quality
+        .unwrap_or(ConversionOptions::DEFAULT_WEBP_QUALITY)
+        .clamp(1, 100);
+    webp_lossy::Config::new(f32::from(quality))
+}
+
+/// Wraps a lossy WebP encoder error as a conversion error.
+pub(crate) fn webp_lossy_error(error: webp_lossy::EncodeError) -> ConvertError {
+    ConvertError::Image(image::ImageError::Encoding(
+        image::error::EncodingError::new(image::ImageFormat::WebP.into(), error.to_string()),
+    ))
+}
+
+/// Encodes a still image as a lossy VP8 WebP at the configured quality.
+fn encode_lossy_webp(
+    image: &image::DynamicImage,
+    options: ConversionOptions,
+    metadata: &ImageMetadata,
+) -> Result<Vec<u8>, ConvertError> {
+    let mut encoder = webp_lossy::Encoder::new(webp_lossy_config(options));
+    if let Some(icc) = &metadata.icc {
+        encoder.set_icc_profile(icc.clone());
+    }
+    if let Some(exif) = &metadata.exif {
+        encoder.set_exif(exif.clone());
+    }
+    let rgba = image.to_rgba8();
+    encoder
+        .encode_rgba(rgba.width(), rgba.height(), rgba.as_raw())
+        .map_err(webp_lossy_error)
 }
 
 /// Hands the encoder the blocks this target can carry. Every encoder used here
@@ -1322,6 +1365,7 @@ mod tests {
                 target,
                 ConversionOptions {
                     image_background: [1, 2, 3],
+                    webp_lossless: true,
                     ..Default::default()
                 },
             )
@@ -1441,12 +1485,68 @@ mod tests {
             .map(|(_, payload)| u32::from_le_bytes([payload[12], payload[13], payload[14], 0]))
             .collect();
         assert_eq!(durations, vec![100, 200, 300]);
+        let anmf = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"ANMF")
+            .map(|(_, payload)| payload)
+            .expect("ANMF chunk");
+        assert_eq!(
+            &anmf[16..20],
+            b"VP8 ",
+            "the default WebP animation is not lossy VP8"
+        );
 
         let decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).unwrap();
         match decoder.loop_count() {
             image::metadata::LoopCount::Finite(count) => assert_eq!(count.get(), 3),
             image::metadata::LoopCount::Infinite => panic!("the finite loop count was lost"),
         }
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 3);
+        for (frame, (delay, channel)) in frames.iter().zip([(100, 0usize), (200, 1), (300, 2)]) {
+            assert_eq!(frame.delay(), image::Delay::from_numer_denom_ms(delay, 1));
+            let pixel = frame.buffer().get_pixel(0, 0).0;
+            assert!(pixel[channel] > 200, "frame colour drifted: {pixel:?}");
+            for other in 0..3 {
+                if other != channel {
+                    assert!(pixel[other] < 60, "frame colour drifted: {pixel:?}");
+                }
+            }
+            assert_eq!(pixel[3], 255);
+        }
+    }
+
+    #[test]
+    fn animated_gif_lossless_keeps_exact_pixels() {
+        use image::AnimationDecoder;
+
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Finite(3),
+            &[
+                (100, [255, 0, 0, 255]),
+                (200, [0, 255, 0, 255]),
+                (300, [0, 0, 255, 255]),
+            ],
+        );
+        let options = ConversionOptions {
+            webp_lossless: true,
+            ..Default::default()
+        };
+        let converted =
+            convert_bytes_with_options("animated.gif", &gif, OutputFormat::Webp, options).unwrap();
+        let bytes = &converted[0].bytes;
+        let chunks = webp_chunks(bytes);
+        let anmf = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"ANMF")
+            .map(|(_, payload)| payload)
+            .expect("ANMF chunk");
+        assert_eq!(
+            &anmf[16..20],
+            b"VP8L",
+            "the lossless WebP animation is not VP8L"
+        );
+        let decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).unwrap();
         let frames = decoder.into_frames().collect_frames().unwrap();
         assert_eq!(frames.len(), 3);
         for (frame, (delay, color)) in frames.iter().zip([
@@ -1456,6 +1556,19 @@ mod tests {
         ]) {
             assert_eq!(frame.delay(), image::Delay::from_numer_denom_ms(delay, 1));
             assert_eq!(frame.buffer().get_pixel(0, 0).0, color);
+        }
+
+        // A lossless animated WebP round-trips through the same path.
+        let round_tripped =
+            convert_bytes_with_options("animated.webp", bytes, OutputFormat::Webp, options)
+                .unwrap();
+        let decoder =
+            image::codecs::webp::WebPDecoder::new(Cursor::new(&round_tripped[0].bytes)).unwrap();
+        let round_tripped_frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(round_tripped_frames.len(), 3);
+        for (frame, expected) in round_tripped_frames.iter().zip(frames.iter()) {
+            assert_eq!(frame.delay(), expected.delay());
+            assert_eq!(frame.buffer().as_raw(), expected.buffer().as_raw());
         }
     }
 
@@ -1492,11 +1605,26 @@ mod tests {
             .map(|(_, payload)| payload[0])
             .expect("VP8X chunk");
         assert_eq!(flags & 0x10, 0x10, "the alpha flag is not set");
+        let anmf = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"ANMF")
+            .map(|(_, payload)| payload)
+            .expect("ANMF chunk");
+        assert_eq!(
+            &anmf[16..20],
+            b"ALPH",
+            "the transparent frame has no ALPH chunk"
+        );
         let decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).unwrap();
         let frames = decoder.into_frames().collect_frames().unwrap();
         assert_eq!(frames.len(), 2);
         assert_eq!(frames[0].buffer().get_pixel(0, 0).0[3], 0);
-        assert_eq!(frames[1].buffer().get_pixel(0, 0).0, [0, 0, 255, 255]);
+        let opaque = frames[1].buffer().get_pixel(0, 0).0;
+        assert_eq!(opaque[3], 255);
+        assert!(
+            opaque[2] > 200 && opaque[0] < 60 && opaque[1] < 60,
+            "{opaque:?}"
+        );
     }
 
     #[test]
@@ -1532,13 +1660,15 @@ mod tests {
         let decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).unwrap();
         let frames = decoder.into_frames().collect_frames().unwrap();
         assert_eq!(frames.len(), 3);
-        for (frame, (delay, color)) in frames.iter().zip([
-            (40, [255, 0, 0, 255]),
-            (60, [0, 255, 0, 255]),
-            (80, [0, 0, 255, 255]),
-        ]) {
+        for (frame, (delay, channel)) in frames.iter().zip([(40, 0usize), (60, 1), (80, 2)]) {
             assert_eq!(frame.delay(), image::Delay::from_numer_denom_ms(delay, 1));
-            assert_eq!(frame.buffer().get_pixel(0, 0).0, color);
+            let pixel = frame.buffer().get_pixel(0, 0).0;
+            assert!(pixel[channel] > 200, "frame colour drifted: {pixel:?}");
+            for other in 0..3 {
+                if other != channel {
+                    assert!(pixel[other] < 60, "frame colour drifted: {pixel:?}");
+                }
+            }
         }
     }
 
@@ -1601,7 +1731,155 @@ mod tests {
             !webp_chunks(bytes).iter().any(|(kind, _)| *kind == b"ANIM"),
             "a single-frame GIF became an animation"
         );
+        let chunks = webp_chunks(bytes);
+        assert_eq!(chunks[0].0, b"VP8 ", "the default still WebP is not lossy");
         let decoded = image::load_from_memory_with_format(bytes, image::ImageFormat::WebP).unwrap();
+        let pixel = decoded.to_rgba8().get_pixel(0, 0).0;
+        assert!(
+            pixel[0] > 200 && pixel[1] < 60 && pixel[2] < 60,
+            "{pixel:?}"
+        );
+
+        let lossless = convert_bytes_with_options(
+            "still.gif",
+            &gif,
+            OutputFormat::Webp,
+            ConversionOptions {
+                webp_lossless: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let chunks = webp_chunks(&lossless[0].bytes);
+        assert_eq!(chunks[0].0, b"VP8L", "the lossless still WebP is not VP8L");
+        let decoded =
+            image::load_from_memory_with_format(&lossless[0].bytes, image::ImageFormat::WebP)
+                .unwrap();
         assert_eq!(decoded.to_rgba8().get_pixel(0, 0).0, [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn webp_is_lossy_by_default_and_quality_controls_size() {
+        let mut pixels = image::RgbImage::new(128, 128);
+        let mut state = 0x1234_5678u32;
+        for pixel in pixels.pixels_mut() {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            *pixel = image::Rgb([(state >> 16) as u8, (state >> 8) as u8, state as u8]);
+        }
+        let mut input = Vec::new();
+        image::DynamicImage::ImageRgb8(pixels)
+            .write_to(&mut Cursor::new(&mut input), image::ImageFormat::Png)
+            .unwrap();
+        let default = convert_bytes("sample.png", &input, OutputFormat::Webp).unwrap();
+        let default_chunks = webp_chunks(&default[0].bytes);
+        assert!(
+            default_chunks.iter().any(|(kind, _)| *kind == b"VP8 "),
+            "the default WebP output is not lossy VP8"
+        );
+        assert!(
+            !default_chunks.iter().any(|(kind, _)| *kind == b"VP8L"),
+            "the default WebP output is lossless"
+        );
+        let explicit_default = convert_bytes_with_options(
+            "sample.png",
+            &input,
+            OutputFormat::Webp,
+            ConversionOptions {
+                webp_quality: Some(ConversionOptions::DEFAULT_WEBP_QUALITY),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(default[0].bytes, explicit_default[0].bytes);
+
+        let lossless = convert_bytes_with_options(
+            "sample.png",
+            &input,
+            OutputFormat::Webp,
+            ConversionOptions {
+                webp_lossless: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(
+            webp_chunks(&lossless[0].bytes)
+                .iter()
+                .any(|(kind, _)| *kind == b"VP8L"),
+            "the lossless toggle did not write VP8L"
+        );
+        assert!(
+            default[0].bytes.len() < lossless[0].bytes.len(),
+            "lossy output ({} B) is not smaller than lossless ({} B)",
+            default[0].bytes.len(),
+            lossless[0].bytes.len()
+        );
+
+        let low = convert_bytes_with_options(
+            "sample.png",
+            &input,
+            OutputFormat::Webp,
+            ConversionOptions {
+                webp_quality: Some(10),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let high = convert_bytes_with_options(
+            "sample.png",
+            &input,
+            OutputFormat::Webp,
+            ConversionOptions {
+                webp_quality: Some(95),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(
+            low[0].bytes.len() < high[0].bytes.len(),
+            "quality 10 ({} B) is not smaller than quality 95 ({} B)",
+            low[0].bytes.len(),
+            high[0].bytes.len()
+        );
+        let decoded =
+            image::load_from_memory_with_format(&default[0].bytes, image::ImageFormat::WebP)
+                .unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (128, 128));
+    }
+
+    #[test]
+    fn lossy_webp_keeps_the_alpha_channel() {
+        let pixels = [
+            image::Rgba([255, 0, 0, 0]),
+            image::Rgba([200, 100, 50, 128]),
+            image::Rgba([10, 200, 30, 255]),
+        ];
+        let mut rgba = image::RgbaImage::new(3, 1);
+        for (x, pixel) in pixels.iter().enumerate() {
+            rgba.put_pixel(x as u32, 0, *pixel);
+        }
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(rgba)
+            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let converted = convert_bytes("alpha.png", &png, OutputFormat::Webp).unwrap();
+        let chunks = webp_chunks(&converted[0].bytes);
+        let flags = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"VP8X")
+            .map(|(_, payload)| payload[0])
+            .expect("VP8X chunk");
+        assert_eq!(flags & 0x10, 0x10, "the alpha flag is not set");
+        assert!(
+            chunks.iter().any(|(kind, _)| *kind == b"ALPH"),
+            "the lossy WebP has no ALPH chunk"
+        );
+        let decoded =
+            image::load_from_memory_with_format(&converted[0].bytes, image::ImageFormat::WebP)
+                .unwrap()
+                .to_rgba8();
+        for (x, expected) in pixels.iter().enumerate() {
+            assert_eq!(decoded.get_pixel(x as u32, 0).0[3], expected[3]);
+        }
     }
 }

@@ -673,6 +673,13 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
                 || options.video_frame_time_ms > 0
                 || options.video_thumbnail_width > 0
         }
+        OutputFormat::Webp => {
+            options.webp_quality.is_some()
+                || options.webp_lossless
+                || image_changed
+                || options.video_frame_time_ms > 0
+                || options.video_thumbnail_width > 0
+        }
         OutputFormat::Zip | OutputFormat::Cbz | OutputFormat::TarGz | OutputFormat::Gzip => {
             options.archive_compression.is_some()
         }
@@ -1601,6 +1608,42 @@ impl ConvertApp {
                     1..=9,
                     ConversionOptions::DEFAULT_COMPRESSION_LEVEL,
                 );
+                ui.add_space(18.0);
+                settings_section_heading(ui, "Image", None);
+                ui.add_space(10.0);
+                image_settings(ui, &mut self.conversion_options, false);
+            }
+            OutputFormat::Webp => {
+                if self.effective_input_format() == Some(InputFormat::Video) {
+                    video_settings(ui, &mut self.conversion_options, OutputFormat::Webp, false);
+                    ui.add_space(18.0);
+                }
+                settings_section_heading(
+                    ui,
+                    "Quality",
+                    Some("Lossy by default; 1 is the smallest file, 100 the best quality."),
+                );
+                ui.add_space(10.0);
+                ui.checkbox(
+                    &mut self.conversion_options.webp_lossless,
+                    RichText::new("Lossless").size(12.8).color(TEXT),
+                );
+                if self.conversion_options.webp_lossless {
+                    ui.label(
+                        RichText::new("Lossless keeps every pixel exact and ignores the quality.")
+                            .size(11.5)
+                            .color(MUTED),
+                    );
+                } else {
+                    ui.add_space(10.0);
+                    optional_setting(
+                        ui,
+                        "Quality",
+                        &mut self.conversion_options.webp_quality,
+                        1..=100,
+                        ConversionOptions::DEFAULT_WEBP_QUALITY,
+                    );
+                }
                 ui.add_space(18.0);
                 settings_section_heading(ui, "Image", None);
                 ui.add_space(10.0);
@@ -4206,6 +4249,8 @@ fn main() {
         ConversionOptions {
             jpeg_quality: Some(91),
             png_compression: Some(8),
+            webp_quality: Some(90),
+            webp_lossless: true,
             archive_compression: Some(2),
             audio_sample_rate: Some(48_000),
             audio_channels: Some(AudioChannels::Stereo),
@@ -4864,6 +4909,79 @@ fn main() {
                 ..Default::default()
             }
         ));
+    }
+
+    #[test]
+    fn webp_settings_panel_offers_lossless_and_quality() {
+        fn texts(output: &egui::FullOutput) -> Vec<String> {
+            output
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect()
+        }
+
+        let context = egui::Context::default();
+        let mut app = ConvertApp {
+            target: Some(OutputFormat::Webp),
+            ..Default::default()
+        };
+        let render = |app: &mut ConvertApp| {
+            context.run(Default::default(), |context| {
+                egui::CentralPanel::default().show(context, |ui| {
+                    app.conversion_settings_body(ui);
+                });
+            })
+        };
+        let rendered = texts(&render(&mut app));
+        assert!(
+            rendered.iter().any(|text| text == "Lossless"),
+            "the WebP panel has no lossless toggle: {rendered:?}"
+        );
+        assert!(
+            rendered.iter().any(|text| text == "Quality"),
+            "the WebP panel has no quality control: {rendered:?}"
+        );
+        assert!(
+            rendered.iter().any(|text| text == "Auto"),
+            "the WebP quality control has no default: {rendered:?}"
+        );
+
+        app.conversion_options.webp_lossless = true;
+        let rendered = texts(&render(&mut app));
+        assert!(
+            rendered
+                .iter()
+                .any(|text| text.contains("ignores the quality")),
+            "the lossless toggle does not explain that quality is ignored: {rendered:?}"
+        );
+        assert!(
+            !rendered.iter().any(|text| text == "Auto"),
+            "the quality control is still shown in lossless mode: {rendered:?}"
+        );
+    }
+
+    #[test]
+    fn webp_quality_and_lossless_are_non_default_settings() {
+        assert!(!target_has_applied_setting(
+            OutputFormat::Webp,
+            &ConversionOptions::default()
+        ));
+        let quality = ConversionOptions {
+            webp_quality: Some(80),
+            ..Default::default()
+        };
+        assert!(target_has_applied_setting(OutputFormat::Webp, &quality));
+        assert!(!target_has_applied_setting(OutputFormat::Png, &quality));
+        let lossless = ConversionOptions {
+            webp_lossless: true,
+            ..Default::default()
+        };
+        assert!(target_has_applied_setting(OutputFormat::Webp, &lossless));
+        assert!(!target_has_applied_setting(OutputFormat::Png, &lossless));
     }
 
     #[test]

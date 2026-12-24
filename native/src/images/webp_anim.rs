@@ -4,19 +4,23 @@
 //!
 //! `image`'s WebP encoder writes one still frame, so an animated GIF or WebP
 //! converted through the still-image path kept only its first frame. This
-//! module decodes every frame, encodes each one as a lossless VP8L image and
-//! wraps them in the RIFF `VP8X`/`ANIM`/`ANMF` container, preserving the
-//! per-frame delays, the loop count and any EXIF/ICC blocks.
+//! module decodes every frame, encodes each one as a lossy VP8 or lossless
+//! VP8L image and wraps them in the RIFF `VP8X`/`ANIM`/`ANMF` container,
+//! preserving the per-frame delays, the loop count and any EXIF/ICC blocks.
 
 use crate::error::ConvertError;
 use crate::image_metadata::ImageMetadata;
 use crate::images::{MAX_IMAGE_ALLOC, MAX_IMAGE_DIMENSION};
+use crate::options::ConversionOptions;
 use image::{AnimationDecoder, ImageDecoder, ImageEncoder};
 use std::io::Cursor;
 
 /// Encodes an animated GIF as an animated WebP. Returns `None` when the GIF
 /// holds a single frame, leaving it to the still-image path.
-pub(crate) fn encode_gif(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
+pub(crate) fn encode_gif(
+    input: &[u8],
+    options: ConversionOptions,
+) -> Result<Option<Vec<u8>>, ConvertError> {
     let mut decoder = image::codecs::gif::GifDecoder::new(Cursor::new(input))?;
     decoder.set_limits(image_limits())?;
     let (width, height) = decoder.dimensions();
@@ -27,6 +31,7 @@ pub(crate) fn encode_gif(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> 
         loop_count,
         decoder.into_frames(),
         &ImageMetadata::default(),
+        options,
     )
 }
 
@@ -36,12 +41,20 @@ pub(crate) fn encode_gif(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> 
 pub(crate) fn encode_webp(
     input: &[u8],
     metadata: &ImageMetadata,
+    options: ConversionOptions,
 ) -> Result<Option<Vec<u8>>, ConvertError> {
     let mut decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(input))?;
     decoder.set_limits(image_limits())?;
     let (width, height) = decoder.dimensions();
     let loop_count = loop_count_u16(decoder.loop_count());
-    encode_frames(width, height, loop_count, decoder.into_frames(), metadata)
+    encode_frames(
+        width,
+        height,
+        loop_count,
+        decoder.into_frames(),
+        metadata,
+        options,
+    )
 }
 
 fn image_limits() -> image::Limits {
@@ -65,6 +78,7 @@ fn encode_frames<I>(
     loop_count: u16,
     mut frames: I,
     metadata: &ImageMetadata,
+    options: ConversionOptions,
 ) -> Result<Option<Vec<u8>>, ConvertError>
 where
     I: Iterator<Item = image::ImageResult<image::Frame>>,
@@ -103,15 +117,15 @@ where
     for frame in [Ok(first), Ok(second)].into_iter().chain(frames) {
         let frame = frame?;
         has_alpha |= frame.buffer().pixels().any(|pixel| pixel[3] != 255);
-        let image_chunk = encode_frame(frame.buffer())?;
-        let mut anmf = Vec::with_capacity(16 + image_chunk.len());
+        let image_chunks = encode_frame(frame.buffer(), options)?;
+        let mut anmf = Vec::with_capacity(16 + image_chunks.len());
         anmf.extend_from_slice(&[0, 0, 0]);
         anmf.extend_from_slice(&[0, 0, 0]);
         push_u24_le(&mut anmf, width - 1);
         push_u24_le(&mut anmf, height - 1);
         push_u24_le(&mut anmf, delay_ms(frame.delay()));
         anmf.push(0x02);
-        anmf.extend_from_slice(&image_chunk);
+        anmf.extend_from_slice(&image_chunks);
         push_chunk(&mut body, b"ANMF", &anmf);
     }
 
@@ -148,22 +162,36 @@ where
     Ok(Some(output))
 }
 
-fn encode_frame(frame: &image::RgbaImage) -> Result<Vec<u8>, ConvertError> {
-    let mut output = Cursor::new(Vec::new());
-    let encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut output);
-    encoder.write_image(
-        frame.as_raw(),
-        frame.width(),
-        frame.height(),
-        image::ExtendedColorType::Rgba8,
-    )?;
-    let encoded = output.into_inner();
-    webp_image_chunk(&encoded).map(|chunk| chunk.to_vec())
+fn encode_frame(
+    frame: &image::RgbaImage,
+    options: ConversionOptions,
+) -> Result<Vec<u8>, ConvertError> {
+    let encoded = if options.webp_lossless {
+        let mut output = Cursor::new(Vec::new());
+        let encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut output);
+        encoder.write_image(
+            frame.as_raw(),
+            frame.width(),
+            frame.height(),
+            image::ExtendedColorType::Rgba8,
+        )?;
+        output.into_inner()
+    } else {
+        webp_lossy::Encoder::new(super::webp_lossy_config(options))
+            .encode_rgba(frame.width(), frame.height(), frame.as_raw())
+            .map_err(super::webp_lossy_error)?
+    };
+    let mut chunks = Vec::new();
+    for chunk in webp_image_chunks(&encoded)? {
+        chunks.extend_from_slice(chunk);
+    }
+    Ok(chunks)
 }
 
-/// Returns the complete `VP8L` or `VP8 ` chunk (header, payload and padding)
-/// from a still WebP file, ready to be placed inside an `ANMF` chunk.
-fn webp_image_chunk(webp: &[u8]) -> Result<&[u8], ConvertError> {
+/// Returns the complete image chunks (`ALPH`, `VP8 ` or `VP8L`, with headers
+/// and padding) from a still WebP file, ready to be placed inside an `ANMF`
+/// chunk.
+fn webp_image_chunks(webp: &[u8]) -> Result<Vec<&[u8]>, ConvertError> {
     let invalid = || {
         ConvertError::Image(image::ImageError::Encoding(
             image::error::EncodingError::new(
@@ -175,6 +203,7 @@ fn webp_image_chunk(webp: &[u8]) -> Result<&[u8], ConvertError> {
     if webp.len() < 12 || &webp[0..4] != b"RIFF" || &webp[8..12] != b"WEBP" {
         return Err(invalid());
     }
+    let mut chunks = Vec::new();
     let mut position = 12;
     while position + 8 <= webp.len() {
         let kind = &webp[position..position + 4];
@@ -190,13 +219,16 @@ fn webp_image_chunk(webp: &[u8]) -> Result<&[u8], ConvertError> {
         if end > webp.len() {
             return Err(invalid());
         }
-        if kind == b"VP8L" || kind == b"VP8 " {
-            let padded_end = end + (size & 1);
-            return webp.get(position..padded_end).ok_or_else(invalid);
+        let padded_end = end + (size & 1);
+        if kind == b"ALPH" || kind == b"VP8 " || kind == b"VP8L" {
+            chunks.push(webp.get(position..padded_end).ok_or_else(invalid)?);
         }
-        position = end + (size & 1);
+        position = padded_end;
     }
-    Err(invalid())
+    if chunks.is_empty() {
+        return Err(invalid());
+    }
+    Ok(chunks)
 }
 
 fn delay_ms(delay: image::Delay) -> u32 {

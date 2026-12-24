@@ -34,6 +34,8 @@ Options:
       --overwrite             Replace existing output files
       --jpeg-quality <1-100>
       --png-compression <1-9>
+      --webp-quality <1-100>  Lossy WebP quality (default: 75)
+      --webp-lossless         Encode WebP losslessly instead of lossy VP8
       --archive-compression <1-9>
       --audio-sample-rate <HZ>
       --audio-channels <mono|stereo>
@@ -309,6 +311,14 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Option<Cli>, String>
             "--png-compression" => {
                 options.png_compression = Some(parse_level(value()?, "PNG compression")?);
             }
+            "--webp-quality" => {
+                let quality = parse_u8(value()?, "WebP quality")?;
+                if !(1..=100).contains(&quality) {
+                    return Err("WebP quality must be between 1 and 100".to_owned());
+                }
+                options.webp_quality = Some(quality);
+            }
+            "--webp-lossless" => options.webp_lossless = true,
             "--archive-compression" => {
                 options.archive_compression = Some(parse_level(value()?, "archive compression")?);
             }
@@ -664,6 +674,114 @@ fn main() {
             cli.inputs,
             [PathBuf::from("one.wav"), PathBuf::from("two.wav")]
         );
+    }
+
+    #[test]
+    fn parses_webp_quality_and_lossless() {
+        let default = parse(&["--format", "webp", "photo.png"]).unwrap().unwrap();
+        assert_eq!(default.options.webp_quality, None);
+        assert!(!default.options.webp_lossless);
+        let cli = parse(&[
+            "--format",
+            "webp",
+            "--webp-quality",
+            "90",
+            "--webp-lossless",
+            "photo.png",
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(cli.options.webp_quality, Some(90));
+        assert!(cli.options.webp_lossless);
+        assert!(parse(&["--format", "webp", "--webp-quality", "0", "photo.png"]).is_err());
+        assert!(parse(&["--format", "webp", "--webp-quality", "101", "photo.png"]).is_err());
+    }
+
+    #[test]
+    fn cli_webp_is_lossy_by_default_with_a_lossless_toggle() {
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-cli-webp-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let input = directory.join("noise.png");
+        let mut pixels = image::RgbImage::new(64, 64);
+        let mut state = 0x9e37_79b9u32;
+        for pixel in pixels.pixels_mut() {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            *pixel = image::Rgb([(state >> 16) as u8, (state >> 8) as u8, state as u8]);
+        }
+        image::DynamicImage::ImageRgb8(pixels)
+            .write_to(
+                &mut std::fs::File::create(&input).unwrap(),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        let output = directory.join("out");
+        std::fs::create_dir_all(&output).unwrap();
+        let input_text = input.to_string_lossy().into_owned();
+        let output_text = output.to_string_lossy().into_owned();
+
+        let default = parse(&[
+            "--format",
+            "webp",
+            "--overwrite",
+            "--output",
+            output_text.as_str(),
+            input_text.as_str(),
+        ])
+        .unwrap()
+        .unwrap();
+        run(default).unwrap();
+        let lossy = std::fs::read(output.join("noise.webp")).unwrap();
+        assert!(lossy.windows(4).any(|window| window == b"VP8 "));
+        assert!(!lossy.windows(4).any(|window| window == b"VP8L"));
+
+        let lossless = parse(&[
+            "--format",
+            "webp",
+            "--webp-lossless",
+            "--overwrite",
+            "--output",
+            output_text.as_str(),
+            input_text.as_str(),
+        ])
+        .unwrap()
+        .unwrap();
+        run(lossless).unwrap();
+        let lossless_bytes = std::fs::read(output.join("noise.webp")).unwrap();
+        assert!(lossless_bytes.windows(4).any(|window| window == b"VP8L"));
+        assert!(lossy.len() < lossless_bytes.len());
+
+        let low = parse(&[
+            "--format",
+            "webp",
+            "--webp-quality",
+            "10",
+            "--overwrite",
+            "--output",
+            output_text.as_str(),
+            input_text.as_str(),
+        ])
+        .unwrap()
+        .unwrap();
+        run(low).unwrap();
+        let low_bytes = std::fs::read(output.join("noise.webp")).unwrap();
+        let high = parse(&[
+            "--format",
+            "webp",
+            "--webp-quality",
+            "95",
+            "--overwrite",
+            "--output",
+            output_text.as_str(),
+            input_text.as_str(),
+        ])
+        .unwrap()
+        .unwrap();
+        run(high).unwrap();
+        let high_bytes = std::fs::read(output.join("noise.webp")).unwrap();
+        assert!(low_bytes.len() < high_bytes.len());
+
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

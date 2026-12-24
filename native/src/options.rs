@@ -12,6 +12,12 @@ use serde::{Deserialize, Serialize};
 pub struct ConversionOptions {
     pub jpeg_quality: Option<u8>,
     pub png_compression: Option<u8>,
+    /// Quality for lossy WebP output (1-100). `None` uses the default.
+    #[serde(default)]
+    pub webp_quality: Option<u8>,
+    /// Encode WebP losslessly instead of the default lossy VP8.
+    #[serde(default)]
+    pub webp_lossless: bool,
     pub archive_compression: Option<u8>,
     pub audio_sample_rate: Option<u32>,
     pub audio_channels: Option<AudioChannels>,
@@ -47,6 +53,8 @@ impl Default for ConversionOptions {
         Self {
             jpeg_quality: None,
             png_compression: None,
+            webp_quality: None,
+            webp_lossless: false,
             archive_compression: None,
             audio_sample_rate: None,
             audio_channels: None,
@@ -69,6 +77,7 @@ impl Default for ConversionOptions {
 
 impl ConversionOptions {
     pub const DEFAULT_JPEG_QUALITY: u8 = 75;
+    pub const DEFAULT_WEBP_QUALITY: u8 = 75;
     pub const DEFAULT_COMPRESSION_LEVEL: u8 = 6;
     pub const DEFAULT_AUDIO_SAMPLE_RATE: u32 = 44_100;
     pub const DEFAULT_MP3_BITRATE: Mp3Bitrate = Mp3Bitrate::Kbps192;
@@ -105,5 +114,18 @@ mod tests {
             serde_json::from_value(serde_json::Value::Object(saved)).unwrap();
         assert_eq!(loaded, ConversionOptions::default());
         assert_eq!(loaded.audio_container_codec, AudioContainerCodec::Auto);
+    }
+
+    #[test]
+    fn settings_saved_before_the_webp_options_still_load() {
+        let saved = serde_json::to_value(ConversionOptions::default()).unwrap();
+        let mut saved = saved.as_object().unwrap().clone();
+        assert!(saved.remove("webp_quality").is_some());
+        assert!(saved.remove("webp_lossless").is_some());
+        let loaded: ConversionOptions =
+            serde_json::from_value(serde_json::Value::Object(saved)).unwrap();
+        assert_eq!(loaded, ConversionOptions::default());
+        assert_eq!(loaded.webp_quality, None);
+        assert!(!loaded.webp_lossless);
     }
 }
