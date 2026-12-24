@@ -11,6 +11,7 @@ use std::io::Cursor;
 
 pub(crate) mod avif;
 pub(crate) mod heic;
+pub(crate) mod webp_anim;
 
 pub(crate) const MAX_SVG_DIMENSION: u32 = 8_192;
 
@@ -19,6 +20,31 @@ pub(crate) const MAX_SVG_PIXELS: u64 = 32_000_000;
 pub(crate) const MAX_IMAGE_DIMENSION: u32 = 32_768;
 
 pub(crate) const MAX_IMAGE_ALLOC: u64 = 512 * 1024 * 1024;
+
+/// Whether the bytes start with a GIF signature.
+pub(crate) fn is_gif_bytes(input: &[u8]) -> bool {
+    input.starts_with(b"GIF87a") || input.starts_with(b"GIF89a")
+}
+
+/// Whether the bytes start with a WebP RIFF container.
+pub(crate) fn is_webp_bytes(input: &[u8]) -> bool {
+    input.starts_with(b"RIFF") && input.get(8..12) == Some(b"WEBP")
+}
+
+/// Encodes an animated GIF as an animated WebP, or returns `None` when the GIF
+/// has a single frame and the still-image path should handle it.
+pub(crate) fn encode_animated_gif_to_webp(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
+    webp_anim::encode_gif(input)
+}
+
+/// Encodes an animated WebP as an animated WebP, or returns `None` when the
+/// input has a single frame and the still-image path should handle it.
+pub(crate) fn encode_animated_webp_to_webp(
+    input: &[u8],
+    metadata: &ImageMetadata,
+) -> Result<Option<Vec<u8>>, ConvertError> {
+    webp_anim::encode_webp(input, metadata)
+}
 
 pub(crate) fn load_image(
     input: &[u8],
@@ -1343,5 +1369,239 @@ mod tests {
             pixel[0] > 200 && pixel[2] < 60,
             "the first GIF frame was not retained: {pixel:?}"
         );
+    }
+
+    fn test_gif(repeat: image::codecs::gif::Repeat, frames: &[(u32, [u8; 4])]) -> Vec<u8> {
+        use image::codecs::gif::GifEncoder;
+
+        let mut gif = Vec::new();
+        let mut encoder = GifEncoder::new(&mut gif);
+        encoder.set_repeat(repeat).unwrap();
+        encoder
+            .encode_frames(frames.iter().map(|(delay, color)| {
+                image::Frame::from_parts(
+                    image::RgbaImage::from_pixel(2, 2, image::Rgba(*color)),
+                    0,
+                    0,
+                    image::Delay::from_numer_denom_ms(*delay, 1),
+                )
+            }))
+            .unwrap();
+        drop(encoder);
+        gif
+    }
+
+    fn webp_chunks(bytes: &[u8]) -> Vec<(&[u8; 4], &[u8])> {
+        let mut chunks = Vec::new();
+        let mut position = 12;
+        while position + 8 <= bytes.len() {
+            let kind = bytes[position..position + 4].try_into().unwrap();
+            let size =
+                u32::from_le_bytes(bytes[position + 4..position + 8].try_into().unwrap()) as usize;
+            chunks.push((kind, &bytes[position + 8..position + 8 + size]));
+            position += 8 + size + (size & 1);
+        }
+        chunks
+    }
+
+    #[test]
+    fn animated_gif_converts_to_an_animated_webp() {
+        use image::AnimationDecoder;
+
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Finite(3),
+            &[
+                (100, [255, 0, 0, 255]),
+                (200, [0, 255, 0, 255]),
+                (300, [0, 0, 255, 255]),
+            ],
+        );
+        let converted = convert_bytes("animated.gif", &gif, OutputFormat::Webp).unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("animated.webp"));
+        let bytes = &converted[0].bytes;
+        assert!(bytes.starts_with(b"RIFF"));
+        assert_eq!(&bytes[8..12], b"WEBP".as_slice());
+
+        let chunks = webp_chunks(bytes);
+        let flags = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"VP8X")
+            .map(|(_, payload)| payload[0])
+            .expect("VP8X chunk");
+        assert_eq!(flags & 0x02, 0x02, "the animation flag is not set");
+        let anim = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"ANIM")
+            .map(|(_, payload)| payload)
+            .expect("ANIM chunk");
+        assert_eq!(u16::from_le_bytes(anim[4..6].try_into().unwrap()), 3);
+        let durations: Vec<u32> = chunks
+            .iter()
+            .filter(|(kind, _)| *kind == b"ANMF")
+            .map(|(_, payload)| u32::from_le_bytes([payload[12], payload[13], payload[14], 0]))
+            .collect();
+        assert_eq!(durations, vec![100, 200, 300]);
+
+        let decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).unwrap();
+        match decoder.loop_count() {
+            image::metadata::LoopCount::Finite(count) => assert_eq!(count.get(), 3),
+            image::metadata::LoopCount::Infinite => panic!("the finite loop count was lost"),
+        }
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 3);
+        for (frame, (delay, color)) in frames.iter().zip([
+            (100, [255, 0, 0, 255]),
+            (200, [0, 255, 0, 255]),
+            (300, [0, 0, 255, 255]),
+        ]) {
+            assert_eq!(frame.delay(), image::Delay::from_numer_denom_ms(delay, 1));
+            assert_eq!(frame.buffer().get_pixel(0, 0).0, color);
+        }
+    }
+
+    #[test]
+    fn animated_gif_infinite_loop_becomes_webp_loop_zero() {
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Infinite,
+            &[(100, [255, 0, 0, 255]), (100, [0, 0, 255, 255])],
+        );
+        let converted = convert_bytes("animated.gif", &gif, OutputFormat::Webp).unwrap();
+        let chunks = webp_chunks(&converted[0].bytes);
+        let anim = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"ANIM")
+            .map(|(_, payload)| payload)
+            .expect("ANIM chunk");
+        assert_eq!(u16::from_le_bytes(anim[4..6].try_into().unwrap()), 0);
+    }
+
+    #[test]
+    fn animated_webp_keeps_transparency() {
+        use image::AnimationDecoder;
+
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Infinite,
+            &[(100, [255, 0, 0, 0]), (100, [0, 0, 255, 255])],
+        );
+        let converted = convert_bytes("animated.gif", &gif, OutputFormat::Webp).unwrap();
+        let bytes = &converted[0].bytes;
+        let chunks = webp_chunks(bytes);
+        let flags = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"VP8X")
+            .map(|(_, payload)| payload[0])
+            .expect("VP8X chunk");
+        assert_eq!(flags & 0x10, 0x10, "the alpha flag is not set");
+        let decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).unwrap();
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].buffer().get_pixel(0, 0).0[3], 0);
+        assert_eq!(frames[1].buffer().get_pixel(0, 0).0, [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn animated_webp_keeps_its_animation() {
+        use image::AnimationDecoder;
+
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Finite(2),
+            &[
+                (40, [255, 0, 0, 255]),
+                (60, [0, 255, 0, 255]),
+                (80, [0, 0, 255, 255]),
+            ],
+        );
+        let first = convert_bytes("animated.gif", &gif, OutputFormat::Webp).unwrap();
+        let second = convert_bytes("animated.webp", &first[0].bytes, OutputFormat::Webp).unwrap();
+        assert_eq!(second[0].name, PathBuf::from("animated.webp"));
+        let bytes = &second[0].bytes;
+        let chunks = webp_chunks(bytes);
+        let anim = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"ANIM")
+            .map(|(_, payload)| payload)
+            .expect("ANIM chunk");
+        assert_eq!(u16::from_le_bytes(anim[4..6].try_into().unwrap()), 2);
+        let durations: Vec<u32> = chunks
+            .iter()
+            .filter(|(kind, _)| *kind == b"ANMF")
+            .map(|(_, payload)| u32::from_le_bytes([payload[12], payload[13], payload[14], 0]))
+            .collect();
+        assert_eq!(durations, vec![40, 60, 80]);
+
+        let decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).unwrap();
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 3);
+        for (frame, (delay, color)) in frames.iter().zip([
+            (40, [255, 0, 0, 255]),
+            (60, [0, 255, 0, 255]),
+            (80, [0, 0, 255, 255]),
+        ]) {
+            assert_eq!(frame.delay(), image::Delay::from_numer_denom_ms(delay, 1));
+            assert_eq!(frame.buffer().get_pixel(0, 0).0, color);
+        }
+    }
+
+    #[test]
+    fn animated_webp_keeps_its_metadata_blocks() {
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Infinite,
+            &[(100, [255, 0, 0, 255]), (100, [0, 0, 255, 255])],
+        );
+        let first = convert_bytes("animated.gif", &gif, OutputFormat::Webp).unwrap();
+        let exif = b"II*\0\x08\0\0\0\0\0\0\0\0\0".to_vec();
+        let icc = b"\0\0\0\x0cADBE\x02\x10\0\0mntrRGB XYZ ".to_vec();
+        let mut with_metadata = first[0].bytes.clone();
+        for (kind, payload) in [(b"EXIF", &exif), (b"ICCP", &icc)] {
+            with_metadata.extend_from_slice(kind);
+            with_metadata.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+            with_metadata.extend_from_slice(payload);
+            if payload.len() & 1 == 1 {
+                with_metadata.push(0);
+            }
+        }
+        let riff_size = (with_metadata.len() - 8) as u32;
+        with_metadata[4..8].copy_from_slice(&riff_size.to_le_bytes());
+        with_metadata[20] |= 0x08 | 0x20;
+
+        let second = convert_bytes("animated.webp", &with_metadata, OutputFormat::Webp).unwrap();
+        let chunks = webp_chunks(&second[0].bytes);
+        let flags = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"VP8X")
+            .map(|(_, payload)| payload[0])
+            .expect("VP8X chunk");
+        assert_eq!(flags & 0x08, 0x08, "the EXIF flag is not set");
+        assert_eq!(flags & 0x20, 0x20, "the ICC flag is not set");
+        let carried_exif = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"EXIF")
+            .map(|(_, payload)| *payload)
+            .expect("EXIF chunk");
+        assert_eq!(carried_exif, exif.as_slice());
+        let carried_icc = chunks
+            .iter()
+            .find(|(kind, _)| *kind == b"ICCP")
+            .map(|(_, payload)| *payload)
+            .expect("ICCP chunk");
+        assert_eq!(carried_icc, icc.as_slice());
+    }
+
+    #[test]
+    fn single_frame_gif_converts_to_a_still_webp() {
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Infinite,
+            &[(100, [255, 0, 0, 255])],
+        );
+        let converted = convert_bytes("still.gif", &gif, OutputFormat::Webp).unwrap();
+        let bytes = &converted[0].bytes;
+        assert!(bytes.starts_with(b"RIFF"));
+        assert_eq!(&bytes[8..12], b"WEBP".as_slice());
+        assert!(
+            !webp_chunks(bytes).iter().any(|(kind, _)| *kind == b"ANIM"),
+            "a single-frame GIF became an animation"
+        );
+        let decoded = image::load_from_memory_with_format(bytes, image::ImageFormat::WebP).unwrap();
+        assert_eq!(decoded.to_rgba8().get_pixel(0, 0).0, [255, 0, 0, 255]);
     }
 }
