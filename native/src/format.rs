@@ -117,10 +117,12 @@ pub enum OutputFormat {
     Ai,
     /// Encapsulated PostScript with a raster RGB image.
     Eps,
+    /// LaTeX source document.
+    Latex,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 69] = [
+    pub const ALL: [Self; 70] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -190,6 +192,7 @@ impl OutputFormat {
         Self::Xlsx,
         Self::Ai,
         Self::Eps,
+        Self::Latex,
     ];
 
     pub fn label(self) -> &'static str {
@@ -263,6 +266,7 @@ impl OutputFormat {
             Self::Xlsx => "Excel workbook",
             Self::Ai => "Adobe Illustrator (PDF-compatible)",
             Self::Eps => "Encapsulated PostScript",
+            Self::Latex => "LaTeX document",
         }
     }
 
@@ -419,6 +423,7 @@ impl OutputFormat {
             Self::Xlsx => "xlsx",
             Self::Ai => "ai",
             Self::Eps => "eps",
+            Self::Latex => "tex",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -439,6 +444,7 @@ impl OutputFormat {
             "aif" => "aiff",
             "adts" => "aac",
             "matroska" => "mkv",
+            "latex" | "ltx" => "tex",
             "yml" => "yaml",
             "tgz" => "tar.gz",
             "gzip" => "gz",
@@ -611,6 +617,16 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
                     || extension == "txt"
+            }
+            Self::Latex => {
+                is_pdf_extension(&extension)
+                    || is_data_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_epub_extension(&extension)
+                    || is_rtf_extension(&extension)
+                    || is_latex_extension(&extension)
             }
             Self::Epub => {
                 extension == "txt"
