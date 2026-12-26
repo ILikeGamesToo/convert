@@ -298,6 +298,29 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
+    if target.is_video_target() && matches!(extension.as_str(), "svg" | "svgz") {
+        let png = convert_bytes_with_video_control(
+            input_name,
+            input,
+            OutputFormat::Png,
+            options,
+            video,
+            control.as_deref_mut(),
+        )?;
+        let stem = Path::new(input_name)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "converted".to_owned());
+        return convert_video(
+            &format!("{stem}.png"),
+            &png[0].bytes,
+            target,
+            video,
+            control,
+            options.audio_container_codec,
+        );
+    }
+
     if target.is_video_target()
         && !is_video_input_extension(&extension)
         && video_container_source(target, &extension).is_none()

@@ -156,7 +156,7 @@ fn print_format_registry() {
          codecs already fit and re-encode otherwise; avi is re-encoded to MPEG-4 Part 2 video and \
          MP3 audio; gif is an animated 12 fps GIF and apng an animated 12 fps APNG. A GIF's \
          frames become a video container instead of a single thumbnail, raster images \
-         (png/jpg/webp/gif/bmp/tiff/tga/apng) fill mp4/webm/mov/avi/mkv through ffmpeg, and \
+         (png/jpg/webp/gif/bmp/tiff/tga/apng/svg) fill mp4/webm/mov/avi/mkv through ffmpeg, and \
          PDF/DOCX/PPTX/XLSX/HTML/Markdown/EPUB/TXT and tabular data pages become a video at one \
          second per page, and a video becomes a one-page PDF or one-slide PPTX holding its first \
          frame. An audio-only source into MP4 follows --audio-container: auto (the \
