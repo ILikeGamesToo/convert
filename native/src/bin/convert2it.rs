@@ -183,8 +183,10 @@ fn print_format_registry() {
          paragraphs, list items, tables and inline PNG pictures); PDF keeps the page-image path. \
          RTF is read into paragraphs, headings, inline formatting and simple tables and rendered \
          through the same HTML, PDF, DOCX, XLSX, EPUB, Markdown and text paths. DOCX, PPTX, XLSX, \
-         HTML, Markdown, text, RTF and EPUB also become a page-image PPTX by rendering to PDF and \
-         turning each page into a PNG slide."
+         HTML, Markdown, text, RTF, LaTeX and EPUB also become a page-image PPTX by rendering to \
+         PDF and turning each page into a PNG slide. LaTeX is read as a structural subset: \
+         headings, inline formatting, list items, tabular tables and verbatim blocks; it is not a \
+         TeX engine."
     );
     println!();
     println!(
