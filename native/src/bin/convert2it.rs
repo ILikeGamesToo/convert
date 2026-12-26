@@ -145,14 +145,16 @@ fn print_format_registry() {
     );
     println!();
     println!(
-        "Video: png/jpg/webp are frame thumbnails; mp4/webm/mov copy the streams when the codecs \
-         already fit and re-encode otherwise; avi is re-encoded to MPEG-4 Part 2 video and MP3 \
-         audio; gif is an animated 12 fps GIF. A GIF's frames become an MP4 instead of a single \
-         thumbnail. An audio-only source into MP4 follows --audio-container: auto (the default) \
-         encodes MP3 audio to AAC because MP4 players do not all take MP3, copy keeps the original \
-         stream, and AAC is already copied as it is. m4a and aac encode the first audio track to \
-         AAC at 192 kbps through ffmpeg. avi/wmv/mpeg and raw AV1 (av1/ivf/obu) are always \
-         re-encoded; all require ffmpeg (PATH, CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg)."
+        "Video: png/jpg/webp are frame thumbnails; mp4/webm/mov/mkv copy the streams when the \
+         codecs already fit and re-encode otherwise; avi is re-encoded to MPEG-4 Part 2 video and \
+         MP3 audio; gif is an animated 12 fps GIF. A GIF's frames become an MP4 or MKV instead of a \
+         single thumbnail. An audio-only source into MP4 follows --audio-container: auto (the \
+         default) encodes MP3 audio to AAC because MP4 players do not all take MP3, copy keeps the \
+         original stream, and AAC is already copied as it is; MP3 and M4A also fill MKV. m4a and \
+         aac encode the first audio track to AAC at 192 kbps through ffmpeg. avi/wmv/mpeg, the \
+         ffmpeg-only containers (ts/mts/m2ts, flv/f4v, 3gp/3g2, hevc, vob, ogv, mxf, asf, wtv, bik, \
+         mvi, m2v, mod) and raw AV1 (av1/ivf/obu) are always re-encoded; all require ffmpeg (PATH, \
+         CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg)."
     );
     println!();
     println!(
