@@ -17,7 +17,7 @@ The same data is available from the library as `native_format_registry()`.
 
 | Area | Inputs | Native outputs | Notes |
 | --- | --- | --- | --- |
-| Raster images | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, DDS, SVG, AVIF, HEIC/HEIF, JPEG XL | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PBM/PGM/PPM/PAM, TGA, QOI, HDR, Farbfeld, PDF, SVG trace, MP4 (from GIF), JPEG XL | SVG input is rasterized with a size/pixel limit, and every raster input can also be traced to a new SVG with its own limits; see [Vector tracing](#vector-tracing). DDS is input-only. AVIF and HEIC are decoded in-process by pure-Rust crates, with no external tool and no C library to install. EXIF and ICC profiles are carried between the targets that store them; see [Metadata](#metadata). A GIF is also an animation, so it fills an MP4 container: its frames are re-encoded to H.264 with the source size and frame timing kept. WebP output is lossy VP8 at quality 75 by default, with a per-conversion quality setting (1-100) and a lossless toggle; an animated GIF or WebP converted to WebP keeps every frame, its per-frame delays, its loop count and its EXIF/ICC blocks, and a single-frame source still produces a still WebP. Animated GIF and WebP converted to GIF keep every frame, per-frame delays (rounded to GIF's 10 ms centiseconds) and loop count; GIF output is palette-based (256 colours per frame, 1-bit alpha) and has no quality or lossless setting, matching the website's GIF writer. APNG is read and written in pure Rust; see [Animated images](#animated-images). |
+| Raster images | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, DDS, SVG, AVIF, HEIC/HEIF, JPEG XL | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PBM/PGM/PPM/PAM, TGA, QOI, HDR, Farbfeld, PDF, SVG trace, MP4 (from GIF), JPEG XL, AVIF | SVG input is rasterized with a size/pixel limit, and every raster input can also be traced to a new SVG with its own limits; see [Vector tracing](#vector-tracing). DDS is input-only. AVIF and HEIC are decoded in-process by pure-Rust crates, with no external tool and no C library to install; AVIF is also encoded in-process (still and animated), while HEIC is input-only. EXIF and ICC profiles are carried between the targets that store them; see [Metadata](#metadata). A GIF is also an animation, so it fills an MP4 container: its frames are re-encoded to H.264 with the source size and frame timing kept. WebP output is lossy VP8 at quality 75 by default, with a per-conversion quality setting (1-100) and a lossless toggle; an animated GIF or WebP converted to WebP keeps every frame, its per-frame delays, its loop count and its EXIF/ICC blocks, and a single-frame source still produces a still WebP. Animated GIF and WebP converted to GIF keep every frame, per-frame delays (rounded to GIF's 10 ms centiseconds) and loop count; GIF output is palette-based (256 colours per frame, 1-bit alpha) and has no quality or lossless setting, matching the website's GIF writer. APNG is read and written in pure Rust; see [Animated images](#animated-images). |
 | Text and data | TXT, CSV, JSON, YAML, TOML | PDF, text encodings, CSV, JSON, YAML, TOML | CSV/JSON/YAML/TOML conversions use the same tabular rules as the web handlers. |
 | Office documents | DOCX, XLSX/XLS, PPTX, ODT, ODS | Text and the text encodings, CSV, JSON | Content is extracted, never rendered. A document becomes Markdown-shaped text with its headings, lists and tables in reading order, a presentation becomes its slides' text in presentation order, and a workbook becomes one CSV per sheet or one JSON document. The container's own parts decide which format a file is, before its extension does. See [Office documents as data](#office-documents-as-data). |
 | PDF | PDF | PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, SVG pages, text encodings | Text extraction uses `pdf-extract`. Pages rasterise in-process through `hayro` or vectorise through `hayro-svg`, one file per page; see [PDF rasterisation](#pdf-rasterisation) and [PDF page SVGs](#pdf-page-svgs) for the scale, the naming and the limits. |
@@ -61,11 +61,19 @@ assembly with NASM, which would be a build-time tool outside Rust. 8-bit content
 decodes to RGBA8 and 10/12-bit content to RGBA16, which the outputs that can
 carry it (PNG, TIFF, Farbfeld) keep. Alpha auxiliary items, `grid` tile assembly,
 the `clap`/`irot`/`imir` transformative properties and the AVIF `Exif` item
-(including orientation) are handled. What is not: an AVIF whose first `colr` is
-an ICC profile instead of CICP `nclx` colour is refused with a typed error
-rather than decoded with the wrong colours, because CICP colour is what the
-decoder converts; chroma is upsampled nearest-neighbour for 4:2:0/4:2:2
-sources; an image *sequence* (`avis`) contributes its primary still only.
+(including orientation) are handled. Still AVIF is encoded in pure Rust by
+`gamut-avif`'s `AvifEncoder` (lossless; 8-bit inputs as RGBA8, 16-bit inputs as
+RGBA16 coded at 12-bit; EXIF and an ICC profile are carried when the source has
+them). An image *sequence* (`avis`) is decoded from its `moov` track in pure
+Rust: each AV1 sample is fed to `rav1d`, the planes are converted with
+`gamut-color`, the per-frame delays come from `stts` and the loop count from
+`elst`/`tkhd`; an alpha auxiliary track (`auxv` with `tref`/`auxl`) is decoded
+and merged. What is not: an AVIF whose first `colr` is an ICC profile instead of
+CICP `nclx` colour is refused with a typed error rather than decoded with the
+wrong colours, because CICP colour is what the decoder converts; chroma is
+upsampled nearest-neighbour for 4:2:0/4:2:2 sources; an image sequence's
+track-level `clap`/`irot`/`imir` transforms and `prem` premultiplied alpha are
+not applied.
 
 **HEIC/HEIF** — `heifer` decodes the container and the HEVC codestream, HEVC
 included, in pure Rust and with no `unsafe`. 8-bit content decodes to RGBA8 and
@@ -117,6 +125,20 @@ extension, so an APNG named `.png` is still recognised as APNG.
   owner. An animated JXL converted to JXL keeps its source bytes unchanged;
   any other animated source written as JXL produces a still JXL of its first
   frame. 16-bit JXL is decoded to 8-bit RGBA.
+
+- **AVIF** — decoded and encoded in pure Rust. An `avis` sequence's `moov`
+  track is read directly: `stts` gives each frame's delay, `stsc`/`stsz`/`stco`
+  locate the AV1 samples, `rav1d` decodes them, `gamut-color` converts the
+  planes, and `elst`/`tkhd` give the loop count (no edit list or an indefinite
+  duration means loop forever; a non-repeating edit list plays once; a repeating
+  one plays `ceil(track_duration / segment_duration)` times). An alpha auxiliary
+  track is decoded and merged. Writing an animation encodes every frame as a
+  lossless AV1 intra frame with `gamut-avif` and muxes the samples into an
+  `avis` file with an `av1C` sample entry, `stts` delays and an `elst` loop
+  count; when any frame has transparency, an `auxv` alpha track with `auxi` and
+  `tref`/`auxl` is written too. The output is intra-only (no inter-frame
+  prediction), so it is larger than an encoder that uses AV1 inter frames, and
+  animation frames are 8-bit RGBA.
 
 ## PDF rasterisation
 

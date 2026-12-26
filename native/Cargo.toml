@@ -33,6 +33,10 @@ flate2 = "1"
 # tool outside Rust, so the portable Rust paths are used; `heifer` is built
 # without its default `encoder` feature because only decoding is needed.
 gamut-avif = "2.0.0"
+# AVIF sequence frames are decoded to planar YCbCr by `rav1d` and converted
+# with the same H.273 de-matrixing the still decoder uses. `gamut-color` is
+# already in the tree through `gamut-avif`.
+gamut-color = "3.0.0"
 gamut-core = "3.0.0"
 # PDF page rasterisation. `hayro` is a pure-Rust PDF interpreter and CPU
 # rasteriser (Apache-2.0 OR MIT) whose default features bundle permissively

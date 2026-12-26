@@ -300,6 +300,14 @@ pub fn convert_bytes_with_video_control(
                         bytes,
                     }]);
                 }
+                OutputFormat::Avif if animation.is_animated() => {
+                    let bytes =
+                        crate::images::encode_animation_avif(&animation, &metadata, options)?;
+                    return Ok(vec![ConvertedFile {
+                        name: output_name(input_name, target.extension()),
+                        bytes,
+                    }]);
+                }
                 // The JXL encoder is still-only, so an animated JXL keeps its
                 // source bytes rather than losing its frames; any other
                 // animated source falls through to the still encoder.

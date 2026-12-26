@@ -1117,6 +1117,7 @@ dependencies = [
  "flacenc",
  "flate2",
  "gamut-avif",
+ "gamut-color",
  "gamut-core",
  "gamut-isobmff",
  "hayro",

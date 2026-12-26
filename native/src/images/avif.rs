@@ -9,11 +9,17 @@
 //! pure-Rust port of `dav1d`, through the `Av1StillDecoder` hook.
 
 use crate::error::ConvertError;
+use crate::image_metadata::ImageMetadata;
+use crate::images::anim::Animation;
 use crate::images::{MAX_IMAGE_ALLOC, MAX_IMAGE_DIMENSION};
+use crate::options::ConversionOptions;
 use gamut_avif::{
-    Av1Config, Av1StillDecoder, AvifContainer, ChromaFormat, DecodeLimits, DecodedFrame,
+    Av1Config, Av1StillDecoder, AvifContainer, AvifEncoder, ChromaFormat, DecodeLimits,
+    DecodedFrame, Speed,
 };
-use gamut_core::{Error as GamutError, Result as GamutResult};
+use gamut_core::{
+    Dimensions, EncodeImage, Error as GamutError, ImageRef, Result as GamutResult, Rgba16, Rgba8,
+};
 use rav1d::include::dav1d::data::Dav1dData;
 use rav1d::include::dav1d::dav1d::{Dav1dContext, Dav1dSettings};
 use rav1d::include::dav1d::headers::{
@@ -27,6 +33,7 @@ use rav1d::src::lib::{
 };
 use rav1d::Dav1dResult;
 use std::mem::MaybeUninit;
+use std::num::NonZeroUsize;
 use std::ptr::NonNull;
 
 /// Decodes an AVIF file to RGBA.
@@ -67,6 +74,85 @@ pub(crate) fn decode(input: &[u8]) -> Result<image::DynamicImage, ConvertError> 
     let buffer = image::RgbaImage::from_raw(width, height, decoded.into_samples())
         .ok_or_else(mismatched_buffer)?;
     Ok(image::DynamicImage::ImageRgba8(buffer))
+}
+
+/// Decodes an AVIF image sequence (`avis`) into its frames, delays and loop
+/// count. Returns `None` for a still AVIF, which the still path handles.
+pub(crate) fn decode_animation(input: &[u8]) -> Result<Option<Animation>, ConvertError> {
+    super::avif_anim::decode(input)
+}
+
+/// Encodes an animation as an AVIF image sequence. Every frame is coded as an
+/// AV1 intra frame and muxed into an `avis` track in pure Rust.
+pub(crate) fn encode_animation(
+    animation: &Animation,
+    metadata: &ImageMetadata,
+    options: ConversionOptions,
+) -> Result<Vec<u8>, ConvertError> {
+    super::avif_anim::encode(animation, metadata, options)
+}
+
+/// Encodes a still image as a lossless AVIF in pure Rust.
+///
+/// 8-bit inputs are coded as RGBA8 (opaque alpha is dropped by the encoder);
+/// 16-bit inputs keep their depth as RGBA16. EXIF and an ICC profile are
+/// carried into the container when the source has them.
+pub(crate) fn encode_still(
+    image: &image::DynamicImage,
+    metadata: &ImageMetadata,
+    options: ConversionOptions,
+) -> Result<Vec<u8>, ConvertError> {
+    encode_still_with_alpha(image, metadata, options, false)
+}
+
+/// Encodes a still AVIF, optionally keeping an all-opaque alpha auxiliary so
+/// every frame of an image sequence has an alpha sample.
+pub(crate) fn encode_still_with_alpha(
+    image: &image::DynamicImage,
+    metadata: &ImageMetadata,
+    _options: ConversionOptions,
+    keep_opaque_alpha: bool,
+) -> Result<Vec<u8>, ConvertError> {
+    let (width, height) = (image.width(), image.height());
+    if width == 0 || height == 0 {
+        return Err(ConvertError::Avif("the image has no pixels".to_owned()));
+    }
+    let dimensions = Dimensions { width, height };
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |threads| threads.get())
+        .min(16);
+    let mut encoder = AvifEncoder::lossless()
+        .with_speed(Speed::Fast)
+        .with_threads(NonZeroUsize::new(threads))
+        .with_keep_opaque_alpha(keep_opaque_alpha);
+    if let Some(icc) = metadata.icc.as_deref() {
+        encoder = encoder.with_icc_profile(icc);
+    }
+    if let Some(exif) = metadata.exif.as_deref() {
+        encoder = encoder.with_exif(exif);
+    }
+    let encoded = match image.color() {
+        image::ColorType::L8
+        | image::ColorType::La8
+        | image::ColorType::Rgb8
+        | image::ColorType::Rgba8 => {
+            let rgba = image.to_rgba8();
+            let input =
+                ImageRef::<Rgba8>::new(rgba.as_raw(), dimensions).map_err(avif_encode_error)?;
+            encoder.encode_to_vec(input).map_err(avif_encode_error)?
+        }
+        _ => {
+            let rgba = image.to_rgba16();
+            let input =
+                ImageRef::<Rgba16>::new(rgba.as_raw(), dimensions).map_err(avif_encode_error)?;
+            encoder.encode_to_vec(input).map_err(avif_encode_error)?
+        }
+    };
+    Ok(encoded)
+}
+
+fn avif_encode_error(error: GamutError) -> ConvertError {
+    ConvertError::AvifEncode(error.to_string())
 }
 
 /// The EXIF orientation tags carried by an AVIF file's `Exif` metadata item.
@@ -154,13 +240,13 @@ fn check(status: Dav1dResult) -> GamutResult<()> {
 }
 
 /// One `rav1d` decoding context, reused for the primary item and its alpha
-/// auxiliary.
-struct Rav1dDecoder {
+/// auxiliary, or for the samples of an image sequence.
+pub(crate) struct Rav1dDecoder {
     context: Option<Dav1dContext>,
 }
 
 impl Rav1dDecoder {
-    fn new() -> Result<Self, ConvertError> {
+    fn with_delay(max_frame_delay: i32) -> Result<Self, ConvertError> {
         let threads = std::thread::available_parallelism()
             .map_or(4, |threads| threads.get())
             .min(16);
@@ -171,9 +257,9 @@ impl Rav1dDecoder {
             dav1d_default_settings(NonNull::from(&mut settings).cast());
             let settings = settings.assume_init_mut();
             settings.n_threads = threads as _;
-            // A still image is a single frame, so nothing can be pipelined:
-            // keeping one frame context makes the frame available immediately.
-            settings.max_frame_delay = 1;
+            // One frame context makes each shown frame available as soon as its
+            // temporal unit is decoded, with no reordering delay.
+            settings.max_frame_delay = max_frame_delay;
             // Film grain is part of the decoded pixels, and the AVIF encoders
             // apply it too, so it must not be left to the caller.
             settings.apply_grain = 1;
@@ -189,6 +275,112 @@ impl Rav1dDecoder {
             }
             Ok(Self { context })
         }
+    }
+
+    pub(crate) fn new() -> Result<Self, ConvertError> {
+        Self::with_delay(1)
+    }
+
+    pub(crate) fn new_sequence() -> Result<Self, ConvertError> {
+        Self::with_delay(1)
+    }
+
+    /// Decodes one temporal unit of an AV1 image sequence and returns every
+    /// picture it produces, paired with the timestamp of the sample that
+    /// produced it.
+    pub(crate) fn decode_temporal_unit(
+        &mut self,
+        stream: &[u8],
+        timestamp: i64,
+        duration: i64,
+    ) -> Result<Vec<(DecodedFrame, i64)>, ConvertError> {
+        let Some(context) = self.context else {
+            return Err(ConvertError::Avif("the AV1 decoder is closed".to_owned()));
+        };
+        // SAFETY: `context` comes from `dav1d_open`, `data` and every picture
+        // are released before they go out of scope, and `stream` outlives the
+        // copy `dav1d_data_create` makes of it.
+        unsafe {
+            let mut data = Dav1dData::default();
+            let buffer = dav1d_data_create(Some(NonNull::from(&mut data)), stream.len());
+            let Some(buffer) = NonNull::new(buffer) else {
+                dav1d_data_unref(Some(NonNull::from(&mut data)));
+                return Err(ConvertError::Avif(
+                    "the AV1 stream could not be buffered".to_owned(),
+                ));
+            };
+            std::ptr::copy_nonoverlapping(stream.as_ptr(), buffer.as_ptr(), stream.len());
+            data.m.timestamp = timestamp;
+            data.m.duration = duration;
+            let mut pictures = Vec::new();
+            loop {
+                let sent = dav1d_send_data(Some(context), Some(NonNull::from(&mut data)));
+                if sent.0 == 0 {
+                    break;
+                }
+                let before = pictures.len();
+                self.drain_into(&mut pictures)?;
+                if pictures.len() == before {
+                    dav1d_data_unref(Some(NonNull::from(&mut data)));
+                    return Err(ConvertError::Avif(
+                        "the AV1 sequence sample could not be buffered".to_owned(),
+                    ));
+                }
+            }
+            dav1d_data_unref(Some(NonNull::from(&mut data)));
+            self.drain_into(&mut pictures)?;
+            Ok(pictures)
+        }
+    }
+
+    /// Drains any pictures the decoder still holds after the last sample.
+    pub(crate) fn flush(&mut self) -> Result<Vec<(DecodedFrame, i64)>, ConvertError> {
+        let Some(context) = self.context else {
+            return Err(ConvertError::Avif("the AV1 decoder is closed".to_owned()));
+        };
+        // SAFETY: `context` comes from `dav1d_open`; an empty `Dav1dData` asks
+        // the decoder to drain, and every picture is released in `drain_into`.
+        unsafe {
+            let mut data = Dav1dData::default();
+            let sent = dav1d_send_data(Some(context), Some(NonNull::from(&mut data)));
+            dav1d_data_unref(Some(NonNull::from(&mut data)));
+            let mut pictures = Vec::new();
+            self.drain_into(&mut pictures)?;
+            if sent.0 != 0 && pictures.is_empty() {
+                return Err(ConvertError::Avif(
+                    "the AV1 sequence could not be flushed".to_owned(),
+                ));
+            }
+            Ok(pictures)
+        }
+    }
+
+    /// # Safety
+    ///
+    /// `self.context` must be a live decoder context and no picture may be
+    /// outstanding from it.
+    unsafe fn drain_into(
+        &mut self,
+        out: &mut Vec<(DecodedFrame, i64)>,
+    ) -> Result<(), ConvertError> {
+        let Some(context) = self.context else {
+            return Err(ConvertError::Avif("the AV1 decoder is closed".to_owned()));
+        };
+        loop {
+            let mut picture = Dav1dPicture::default();
+            if dav1d_get_picture(Some(context), Some(NonNull::from(&mut picture))).0 != 0 {
+                dav1d_picture_unref(Some(NonNull::from(&mut picture)));
+                break;
+            }
+            let timestamp = picture.m.timestamp;
+            let frame = frame_from_picture(&picture);
+            dav1d_picture_unref(Some(NonNull::from(&mut picture)));
+            out.push((
+                frame.map_err(|error| ConvertError::Avif(error.to_string()))?,
+                timestamp,
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -513,5 +705,52 @@ mod tests {
     fn ignores_an_avif_without_an_exif_item() {
         let input = std::fs::read(fixture_path("sample-avif-quad.avif")).unwrap();
         assert_eq!(crate::images::exif_orientation(&input), None);
+    }
+
+    #[test]
+    fn still_png_converts_to_avif_and_back_losslessly() {
+        let input = crate::test_support::png_fixture();
+        let avif = convert_bytes("sample.png", &input, OutputFormat::Avif).unwrap();
+        assert_eq!(avif[0].name, std::path::PathBuf::from("sample.avif"));
+        assert!(crate::shared::is_avif_input(&avif[0].bytes));
+        let png = convert_bytes("sample.avif", &avif[0].bytes, OutputFormat::Png).unwrap();
+        let original = image::load_from_memory(&input).unwrap().to_rgba8();
+        let decoded = image::load_from_memory(&png[0].bytes).unwrap().to_rgba8();
+        assert_eq!(decoded.dimensions(), original.dimensions());
+        assert_eq!(decoded.as_raw(), original.as_raw());
+    }
+
+    #[test]
+    fn still_avif_keeps_alpha_through_a_lossless_round_trip() {
+        let mut rgba = image::RgbaImage::new(4, 4);
+        for (x, y, pixel) in rgba.enumerate_pixels_mut() {
+            *pixel = image::Rgba([
+                (x * 60) as u8,
+                (y * 60) as u8,
+                128,
+                if (x + y) % 2 == 0 { 255 } else { 64 },
+            ]);
+        }
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(rgba.clone())
+            .write_to(&mut cursor, image::ImageFormat::Png)
+            .unwrap();
+        let avif = convert_bytes("alpha.png", cursor.get_ref(), OutputFormat::Avif).unwrap();
+        let decoded = convert_bytes("alpha.avif", &avif[0].bytes, OutputFormat::Png).unwrap();
+        let decoded = image::load_from_memory(&decoded[0].bytes)
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(decoded.as_raw(), rgba.as_raw());
+    }
+
+    #[test]
+    fn still_avif_to_avif_keeps_the_decoded_pixels() {
+        let input = std::fs::read(fixture_path("sample-avif-quad.avif")).unwrap();
+        let original = decode_to_png("sample-avif-quad.avif");
+        let avif = convert_bytes("sample-avif-quad.avif", &input, OutputFormat::Avif).unwrap();
+        let png =
+            convert_bytes("sample-avif-quad.avif", &avif[0].bytes, OutputFormat::Png).unwrap();
+        let decoded = image::load_from_memory(&png[0].bytes).unwrap().to_rgba8();
+        assert_eq!(decoded.as_raw(), original.as_raw());
     }
 }

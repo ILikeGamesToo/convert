@@ -12,6 +12,7 @@ use std::io::Cursor;
 pub(crate) mod anim;
 pub(crate) mod apng;
 pub(crate) mod avif;
+pub(crate) mod avif_anim;
 pub(crate) mod gif_anim;
 pub(crate) mod heic;
 pub(crate) mod jxl;
@@ -79,6 +80,15 @@ pub(crate) fn encode_animation_webp(
 /// with no `acTL` chunk.
 pub(crate) fn encode_animation_apng(animation: &anim::Animation) -> Result<Vec<u8>, ConvertError> {
     apng::encode(animation)
+}
+
+/// Encodes a decoded animation as an AVIF image sequence.
+pub(crate) fn encode_animation_avif(
+    animation: &anim::Animation,
+    metadata: &ImageMetadata,
+    options: ConversionOptions,
+) -> Result<Vec<u8>, ConvertError> {
+    avif::encode_animation(animation, metadata, options)
 }
 
 pub(crate) fn load_image(
@@ -365,6 +375,9 @@ pub(crate) fn encode_image_with_metadata(
 ) -> Result<Vec<u8>, ConvertError> {
     if target == OutputFormat::Jxl {
         return jxl::encode_still(&image, metadata, options);
+    }
+    if target == OutputFormat::Avif {
+        return avif::encode_still(&image, metadata, options);
     }
     let format = target
         .image_format()

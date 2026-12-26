@@ -121,6 +121,8 @@ pub enum ConvertError {
     Image(#[from] image::ImageError),
     #[error("could not decode the AVIF image: {0}")]
     Avif(String),
+    #[error("could not encode the AVIF image: {0}")]
+    AvifEncode(String),
     #[error("could not decode the JPEG XL image: {0}")]
     Jxl(String),
     #[error("could not encode the JPEG XL image: {0}")]
