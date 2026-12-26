@@ -657,6 +657,7 @@ impl OutputFormat {
                     || is_office_extension(&extension)
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
+                    || is_image_input_extension(&extension)
             }
             Self::Html => {
                 is_epub_extension(&extension)
@@ -853,7 +854,7 @@ mod tests {
         assert!(OutputFormat::Epub.supports_input("page.html"));
         assert!(OutputFormat::Epub.supports_input("book.md"));
         assert!(OutputFormat::Epub.supports_input("book.pdf"));
-        assert!(!OutputFormat::Epub.supports_input("photo.png"));
+        assert!(OutputFormat::Epub.supports_input("photo.png"));
         assert!(OutputFormat::Pdf.supports_input("book.epub"));
         assert!(OutputFormat::Html.supports_input("book.epub"));
         assert!(OutputFormat::Html.supports_input("page.md"));

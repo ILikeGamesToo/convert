@@ -360,6 +360,45 @@ pub(crate) fn convert_to_epub(
     }])
 }
 
+/// Builds an EPUB whose single chapter shows one image. The image is decoded
+/// through the normal image path and embedded as a PNG resource, so any image
+/// input the app reads becomes a one-page book.
+pub(crate) fn image_to_epub(
+    input_name: &str,
+    input: &[u8],
+    options: ConversionOptions,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let png =
+        crate::convert::convert_bytes_with_options(input_name, input, OutputFormat::Png, options)?;
+    let title = title_from_name(input_name);
+    let body = format!(
+        "<h1>{}</h1>\n<p><img src=\"images/image.png\" alt=\"{}\"/></p>\n",
+        escape_xml(&title),
+        escape_xml(&title)
+    );
+    let epub = Epub::builder()
+        .identifier(identifier_for(input))
+        .title(title.clone())
+        .language("und")
+        .resource(("images/image.png", png[0].bytes.as_slice()))
+        .chapter(
+            EpubChapter::new(title)
+                .href("chapter-1.xhtml".to_owned())
+                .xhtml_body(body.into_bytes()),
+        )
+        .build();
+    let bytes = epub
+        .write()
+        .compression(6)
+        .to_vec()
+        .map_err(|error| ConvertError::EbookWrite(error.to_string()))?;
+    validate_written_epub(&bytes, 1)?;
+    Ok(vec![ConvertedFile {
+        name: output_name(input_name, OutputFormat::Epub.extension()),
+        bytes,
+    }])
+}
+
 fn chapter_href(index: usize) -> String {
     format!("chapter-{}.xhtml", index + 1)
 }
@@ -1648,6 +1687,32 @@ mod tests {
     fn epub_text(bytes: &[u8]) -> String {
         let converted = convert_bytes("book.epub", bytes, OutputFormat::Text).unwrap();
         String::from_utf8(converted[0].bytes.clone()).unwrap()
+    }
+
+    #[test]
+    fn writes_images_as_one_page_epubs() {
+        let png = crate::test_support::png_fixture();
+        let epub = convert_bytes("photo.png", &png, OutputFormat::Epub).unwrap();
+        assert_eq!(epub[0].name, std::path::PathBuf::from("photo.epub"));
+        let mut archive = zip::ZipArchive::new(Cursor::new(&epub[0].bytes)).unwrap();
+        let mut image = Vec::new();
+        archive
+            .by_name("OEBPS/images/image.png")
+            .unwrap()
+            .read_to_end(&mut image)
+            .unwrap();
+        assert!(image.starts_with(b"\x89PNG"));
+        let mut chapter = String::new();
+        archive
+            .by_name("OEBPS/chapter-1.xhtml")
+            .unwrap()
+            .read_to_string(&mut chapter)
+            .unwrap();
+        assert!(chapter.contains("images/image.png"), "{chapter}");
+
+        let jpeg = crate::convert::convert_bytes("photo.png", &png, OutputFormat::Jpeg).unwrap();
+        let epub = convert_bytes("photo.jpg", &jpeg[0].bytes, OutputFormat::Epub).unwrap();
+        assert_eq!(epub[0].name, std::path::PathBuf::from("photo.epub"));
     }
 
     #[test]
