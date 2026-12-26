@@ -479,10 +479,19 @@ impl OutputFormat {
                     || is_latex_extension(&extension)
                     || extension == "txt"
             }
-            // APNG is an image target: a video source would only give a still
-            // frame, so video inputs do not offer it.
-            Self::Apng
-            | Self::Jxl
+            // APNG is an image target that also holds a video's frames, so a
+            // video source is offered the animated encoder rather than a still.
+            Self::Apng => {
+                is_image_input_extension(&extension)
+                    || is_video_input_extension(&extension)
+                    || is_pdf_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_latex_extension(&extension)
+                    || extension == "txt"
+            }
+            Self::Jxl
             | Self::Avif
             | Self::Gif87
             | Self::Jng
