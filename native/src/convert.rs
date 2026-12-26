@@ -306,6 +306,15 @@ pub fn convert_bytes_with_video_control(
         );
     }
 
+    if target == OutputFormat::Pdf && is_video_input_extension(&extension) {
+        let frame = extract_video_frame(input_name, input, OutputFormat::Png, options, video)?;
+        let bytes = image_to_pdf(&frame[0].bytes, "png", options)?;
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
+
     if is_pdf_extension(&extension) {
         if target == OutputFormat::Epub {
             return crate::ebook_pdf::pdf_to_epub(input_name, input, options);
@@ -1062,7 +1071,7 @@ mod tests {
     }
     #[test]
     fn reports_unsupported_format_pairs() {
-        let error = convert_bytes("movie.mp4", b"not a movie", OutputFormat::Pdf).unwrap_err();
+        let error = convert_bytes("song.mp3", b"not audio", OutputFormat::Png).unwrap_err();
         assert!(matches!(error, ConvertError::Unsupported { .. }));
     }
 

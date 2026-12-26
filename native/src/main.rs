@@ -5580,6 +5580,7 @@ fn main() {
                 OutputFormat::Jpeg,
                 OutputFormat::Webp,
                 OutputFormat::Gif,
+                OutputFormat::Pdf,
                 OutputFormat::Wav,
                 OutputFormat::Flac,
                 OutputFormat::Aiff,
