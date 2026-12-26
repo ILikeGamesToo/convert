@@ -46,11 +46,18 @@ pub enum OutputFormat {
     Au,
     Opus,
     Mp3,
+    /// Ogg audio, written as Ogg Opus.
+    Ogg,
     /// Remux a compatible video into an MP4 container without re-encoding.
     Mp4,
     /// Remux a compatible video into WebM without re-encoding. Incompatible
     /// codec/container pairs are rejected.
     Webm,
+    /// Remux a compatible video into a QuickTime MOV container, re-encoding
+    /// streams the container cannot hold.
+    Mov,
+    /// Encode a video into an AVI container (MPEG-4 Part 2 video, MP3 audio).
+    Avi,
     Zip,
     Tar,
     TarGz,
@@ -95,7 +102,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 61] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -129,8 +136,11 @@ impl OutputFormat {
         Self::Au,
         Self::Opus,
         Self::Mp3,
+        Self::Ogg,
         Self::Mp4,
         Self::Webm,
+        Self::Mov,
+        Self::Avi,
         Self::Zip,
         Self::Tar,
         Self::TarGz,
@@ -191,8 +201,11 @@ impl OutputFormat {
             Self::Au => "AU audio",
             Self::Opus => "Opus audio",
             Self::Mp3 => "MP3 audio",
+            Self::Ogg => "Ogg audio",
             Self::Mp4 => "MP4 video (stream copy)",
             Self::Webm => "WebM video (stream copy)",
+            Self::Mov => "MOV video",
+            Self::Avi => "AVI video",
             Self::Zip => "ZIP archive",
             Self::Tar => "TAR archive",
             Self::TarGz => "TAR.GZ archive",
@@ -256,7 +269,7 @@ impl OutputFormat {
     /// Whether this target is a video container handled by the external
     /// ffmpeg stream-copy remux path.
     pub fn is_video_target(self) -> bool {
-        matches!(self, Self::Mp4 | Self::Webm)
+        matches!(self, Self::Mp4 | Self::Webm | Self::Mov | Self::Avi)
     }
 
     /// Whether this target needs transparency composited onto
@@ -310,8 +323,11 @@ impl OutputFormat {
             Self::Au => "au",
             Self::Opus => "opus",
             Self::Mp3 => "mp3",
+            Self::Ogg => "ogg",
             Self::Mp4 => "mp4",
             Self::Webm => "webm",
+            Self::Mov => "mov",
+            Self::Avi => "avi",
             Self::Zip => "zip",
             Self::Tar => "tar",
             Self::TarGz => "tar.gz",
@@ -427,7 +443,7 @@ impl OutputFormat {
                     || is_office_extension(&extension)
                     || is_ebook_extension(&extension)
             }
-            Self::Wav | Self::Flac | Self::Aiff | Self::Au | Self::Opus | Self::Mp3 => {
+            Self::Wav | Self::Flac | Self::Aiff | Self::Au | Self::Opus | Self::Mp3 | Self::Ogg => {
                 is_audio_extension(&extension)
             }
             // A GIF's frames and an audio-only stream fill an MP4 as well, so
@@ -437,6 +453,7 @@ impl OutputFormat {
                 is_video_input_extension(&extension)
                     || video_container_source(self, &extension).is_some()
             }
+            Self::Mov | Self::Avi => is_video_input_extension(&extension),
             Self::Zip | Self::Tar | Self::TarGz | Self::Gzip => true,
             Self::Cbz | Self::Files => is_archive_name(file_name),
             Self::Ttf | Self::Otf | Self::Woff | Self::Woff2 | Self::Svg => {
@@ -1028,5 +1045,75 @@ mod tests {
             .find(|handler| handler.input == input_format::InputFormat::Pdf)
             .unwrap();
         assert!(pdf.outputs.contains(&OutputFormat::Pptx));
+    }
+    #[test]
+    fn ogg_mov_and_avi_are_audio_and_video_targets() {
+        assert_eq!(OutputFormat::Ogg.extension(), "ogg");
+        assert_eq!(OutputFormat::Ogg.label(), "Ogg audio");
+        assert_eq!(OutputFormat::from_extension("ogg"), Some(OutputFormat::Ogg));
+        assert_eq!(OutputFormat::Mov.extension(), "mov");
+        assert_eq!(OutputFormat::Mov.label(), "MOV video");
+        assert_eq!(OutputFormat::from_extension("mov"), Some(OutputFormat::Mov));
+        assert_eq!(OutputFormat::Avi.extension(), "avi");
+        assert_eq!(OutputFormat::Avi.label(), "AVI video");
+        assert_eq!(OutputFormat::from_extension("avi"), Some(OutputFormat::Avi));
+
+        assert!(OutputFormat::Ogg.supports_input("song.mp3"));
+        assert!(OutputFormat::Ogg.supports_input("song.wav"));
+        assert!(OutputFormat::Ogg.supports_input("movie.mp4"));
+        assert!(!OutputFormat::Ogg.supports_input("photo.png"));
+        assert!(!OutputFormat::Ogg.supports_input("movie.avi"));
+
+        for target in [OutputFormat::Mov, OutputFormat::Avi] {
+            assert!(target.supports_input("movie.mp4"), "{target:?}");
+            assert!(target.supports_input("movie.mov"), "{target:?}");
+            assert!(target.supports_input("movie.mkv"), "{target:?}");
+            assert!(target.supports_input("movie.avi"), "{target:?}");
+            assert!(target.supports_input("movie.av1"), "{target:?}");
+            assert!(!target.supports_input("song.mp3"), "{target:?}");
+            assert!(!target.supports_input("photo.png"), "{target:?}");
+        }
+
+        let registry = native_format_registry();
+        let handler = |input| {
+            registry
+                .iter()
+                .find(|handler| handler.input == input)
+                .unwrap()
+        };
+        let video = handler(input_format::InputFormat::Video);
+        assert!(video.outputs.contains(&OutputFormat::Mov));
+        assert!(video.outputs.contains(&OutputFormat::Avi));
+        assert!(handler(input_format::InputFormat::Mp3)
+            .outputs
+            .contains(&OutputFormat::Ogg));
+        assert!(handler(input_format::InputFormat::Ogg)
+            .outputs
+            .contains(&OutputFormat::Ogg));
+        assert!(!handler(input_format::InputFormat::Mp3)
+            .outputs
+            .contains(&OutputFormat::Mov));
+        assert!(!handler(input_format::InputFormat::Mp3)
+            .outputs
+            .contains(&OutputFormat::Avi));
+
+        let mov = video
+            .video_routes
+            .iter()
+            .find(|route| route.source_extension == "mp4" && route.target == OutputFormat::Mov)
+            .expect("the MP4 to MOV route is advertised");
+        assert_eq!(mov.route, crate::video::VideoRoute::Remux);
+        assert_eq!(mov.video_codecs, &["h264", "hevc"]);
+        assert_eq!(mov.audio_codecs, &["aac", "mp3", "ac3", "eac3", "vorbis"]);
+        assert_eq!(mov.fallback, Some(crate::video::VideoRoute::Transcode));
+        let avi = video
+            .video_routes
+            .iter()
+            .find(|route| route.source_extension == "mp4" && route.target == OutputFormat::Avi)
+            .expect("the MP4 to AVI route is advertised");
+        assert_eq!(avi.route, crate::video::VideoRoute::Transcode);
+        assert!(avi.video_codecs.is_empty());
+        assert!(avi.audio_codecs.is_empty());
+        assert_eq!(avi.fallback, None);
     }
 }

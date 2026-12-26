@@ -333,7 +333,10 @@ mod tests {
         assert_eq!(for_output(OutputFormat::Png), FormatIcon::Image);
         assert_eq!(for_output(OutputFormat::Jpeg), FormatIcon::Image);
         assert_eq!(for_output(OutputFormat::Mp3), FormatIcon::Audio);
+        assert_eq!(for_output(OutputFormat::Ogg), FormatIcon::Video);
         assert_eq!(for_output(OutputFormat::Mp4), FormatIcon::Video);
+        assert_eq!(for_output(OutputFormat::Mov), FormatIcon::Video);
+        assert_eq!(for_output(OutputFormat::Avi), FormatIcon::Video);
         assert_eq!(for_output(OutputFormat::Zip), FormatIcon::Zip);
         assert_eq!(for_output(OutputFormat::TarGz), FormatIcon::Zip);
         assert_eq!(for_output(OutputFormat::Cbz), FormatIcon::Zip);

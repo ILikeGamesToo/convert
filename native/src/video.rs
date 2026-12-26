@@ -276,6 +276,13 @@ pub(crate) const REMUX_VIDEO_TO_WEBM: &[&str] = &["vp8", "vp9", "av1"];
 
 pub(crate) const REMUX_AUDIO_TO_WEBM: &[&str] = &["opus", "vorbis"];
 
+/// QuickTime MOV takes H.264/HEVC video and AAC/MP3/AC-3/E-AC-3/Vorbis audio
+/// through ffmpeg's mov muxer. VP9, AV1, Opus and FLAC are rejected by that
+/// muxer ("only supported in MP4"), so those streams are re-encoded instead.
+pub(crate) const REMUX_VIDEO_TO_MOV: &[&str] = &["h264", "hevc"];
+
+pub(crate) const REMUX_AUDIO_TO_MOV: &[&str] = &["aac", "mp3", "ac3", "eac3", "vorbis"];
+
 /// Containers whose codecs are read in-process, so a compatible pair can be
 /// stream-copied without starting ffmpeg.
 const PARSED_VIDEO_CONTAINERS: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm"];
@@ -294,6 +301,7 @@ fn remux_codecs(
     match target {
         OutputFormat::Mp4 => Some((REMUX_VIDEO_TO_MP4, REMUX_AUDIO_TO_MP4)),
         OutputFormat::Webm => Some((REMUX_VIDEO_TO_WEBM, REMUX_AUDIO_TO_WEBM)),
+        OutputFormat::Mov => Some((REMUX_VIDEO_TO_MOV, REMUX_AUDIO_TO_MOV)),
         _ => None,
     }
 }
@@ -311,22 +319,28 @@ pub fn native_video_routes() -> Vec<VideoRouteInfo> {
         .chain(RAW_AV1_INPUTS)
     {
         let parsed = PARSED_VIDEO_CONTAINERS.contains(source_extension);
-        for target in [OutputFormat::Mp4, OutputFormat::Webm] {
+        for target in [
+            OutputFormat::Mp4,
+            OutputFormat::Webm,
+            OutputFormat::Mov,
+            OutputFormat::Avi,
+        ] {
+            let remux = parsed && remux_codecs(target).is_some();
             let (video_codecs, audio_codecs) = match remux_codecs(target) {
-                Some((video, audio)) if parsed => (video, audio),
+                Some((video, audio)) if remux => (video, audio),
                 _ => (&[][..], &[][..]),
             };
             routes.push(VideoRouteInfo {
                 source_extension,
                 target,
-                route: if parsed {
+                route: if remux {
                     VideoRoute::Remux
                 } else {
                     VideoRoute::Transcode
                 },
                 video_codecs,
                 audio_codecs,
-                fallback: parsed.then_some(VideoRoute::Transcode),
+                fallback: remux.then_some(VideoRoute::Transcode),
             });
         }
         routes.push(VideoRouteInfo {
@@ -481,6 +495,9 @@ pub(crate) fn remux_video(
         OutputFormat::Mp4 => {
             command.args(["-movflags", "+faststart", "-f", "mp4"]);
         }
+        OutputFormat::Mov => {
+            command.args(["-movflags", "+faststart", "-f", "mov"]);
+        }
         OutputFormat::Webm => {
             command.args(["-f", "webm"]);
         }
@@ -615,14 +632,16 @@ fn encode_video(
 
     match target {
         OutputFormat::Gif => encode_gif(&ffmpeg, input_path.path(), output_path.path(), control)?,
-        OutputFormat::Mp4 | OutputFormat::Webm => encode_container(
-            &ffmpeg,
-            input_path.path(),
-            output_path.path(),
-            target,
-            codecs.as_ref(),
-            control,
-        )?,
+        OutputFormat::Mp4 | OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi => {
+            encode_container(
+                &ffmpeg,
+                input_path.path(),
+                output_path.path(),
+                target,
+                codecs.as_ref(),
+                control,
+            )?
+        }
         _ => unreachable!("only a video target or GIF reaches encode_video"),
     }
 
@@ -640,7 +659,9 @@ fn validate_video_output(bytes: &[u8], target: OutputFormat) -> Result<(), Conve
     }
     let valid_container = match target {
         OutputFormat::Mp4 => bytes.get(4..8) == Some(b"ftyp"),
+        OutputFormat::Mov => bytes.get(4..8) == Some(b"ftyp") && bytes.get(8..12) == Some(b"qt  "),
         OutputFormat::Webm => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
+        OutputFormat::Avi => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"AVI "),
         OutputFormat::Gif => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
         _ => true,
     };
@@ -688,8 +709,7 @@ fn encode_container(
     codecs: Option<&VideoCodecs>,
     mut control: Option<&mut VideoControl<'_>>,
 ) -> Result<(), ConvertError> {
-    let (video_allowed, audio_allowed) =
-        remux_codecs(target).expect("only a video container reaches encode_container");
+    let (video_allowed, audio_allowed) = remux_codecs(target).unwrap_or((&[][..], &[][..]));
     let copy_video = codecs.is_some_and(|codecs| {
         !codecs.unknown_video
             && !codecs.video.is_empty()
@@ -707,7 +727,7 @@ fn encode_container(
     });
 
     // `scale` rounds an odd width or height down instead of failing: the
-    // yuv420p pixel format both encoders are given cannot hold an odd size.
+    // yuv420p pixel format every encoder here is given cannot hold an odd size.
     let mut command = ffmpeg_command(ffmpeg);
     command
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
@@ -717,44 +737,81 @@ fn encode_container(
         .args(["-map", "0:v?", "-map", "0:a?"]);
     if copy_video {
         command.args(["-c:v", "copy"]);
-    } else if target == OutputFormat::Mp4 {
-        command.args([
-            "-c:v",
-            "libx264",
-            "-preset",
-            "medium",
-            "-crf",
-            "23",
-            "-pix_fmt",
-            "yuv420p",
-            "-vf",
-            "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-        ]);
     } else {
-        command.args([
-            "-c:v",
-            "libvpx-vp9",
-            "-crf",
-            "32",
-            "-b:v",
-            "0",
-            "-pix_fmt",
-            "yuv420p",
-            "-vf",
-            "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-        ]);
+        match target {
+            OutputFormat::Mp4 | OutputFormat::Mov => {
+                command.args([
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "medium",
+                    "-crf",
+                    "23",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-vf",
+                    "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                ]);
+            }
+            OutputFormat::Webm => {
+                command.args([
+                    "-c:v",
+                    "libvpx-vp9",
+                    "-crf",
+                    "32",
+                    "-b:v",
+                    "0",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-vf",
+                    "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                ]);
+            }
+            OutputFormat::Avi => {
+                command.args([
+                    "-c:v",
+                    "mpeg4",
+                    "-q:v",
+                    "3",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-vf",
+                    "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                ]);
+            }
+            _ => unreachable!("only a video container reaches encode_container"),
+        }
     }
     if copy_audio {
         command.args(["-c:a", "copy"]);
-    } else if target == OutputFormat::Mp4 {
-        command.args(["-c:a", "aac", "-b:a", "128k"]);
     } else {
-        command.args(["-c:a", "libopus", "-b:a", "128k"]);
+        match target {
+            OutputFormat::Mp4 | OutputFormat::Mov => {
+                command.args(["-c:a", "aac", "-b:a", "128k"]);
+            }
+            OutputFormat::Webm => {
+                command.args(["-c:a", "libopus", "-b:a", "128k"]);
+            }
+            OutputFormat::Avi => {
+                command.args(["-c:a", "mp3", "-b:a", "128k"]);
+            }
+            _ => unreachable!("only a video container reaches encode_container"),
+        }
     }
-    if target == OutputFormat::Mp4 {
-        command.args(["-movflags", "+faststart", "-f", "mp4"]);
-    } else {
-        command.args(["-f", "webm"]);
+    match target {
+        OutputFormat::Mp4 => {
+            command.args(["-movflags", "+faststart", "-f", "mp4"]);
+        }
+        OutputFormat::Mov => {
+            command.args(["-movflags", "+faststart", "-f", "mov"]);
+        }
+        OutputFormat::Webm => {
+            command.args(["-f", "webm"]);
+        }
+        OutputFormat::Avi => {
+            command.args(["-f", "avi"]);
+        }
+        _ => unreachable!("only a video container reaches encode_container"),
     }
     command.arg(output);
 
@@ -764,7 +821,7 @@ fn encode_container(
     };
     // Only a build without libx264 is worth a second attempt: any other
     // failure would fail the same way with a different encoder.
-    if target != OutputFormat::Mp4
+    if !matches!(target, OutputFormat::Mp4 | OutputFormat::Mov)
         || !matches!(&error, ConvertError::FfmpegFailed { stderr, .. } if h264_missing(stderr))
     {
         return Err(error);
@@ -795,9 +852,16 @@ fn encode_container(
     } else {
         retry.args(["-c:a", "aac", "-b:a", "128k"]);
     }
-    retry
-        .args(["-movflags", "+faststart", "-f", "mp4"])
-        .arg(output);
+    match target {
+        OutputFormat::Mp4 => {
+            retry.args(["-movflags", "+faststart", "-f", "mp4"]);
+        }
+        OutputFormat::Mov => {
+            retry.args(["-movflags", "+faststart", "-f", "mov"]);
+        }
+        _ => unreachable!("only MP4 and MOV retry without libx264"),
+    }
+    retry.arg(output);
     run_encode(&mut retry, ffmpeg, control)
 }
 
@@ -1881,6 +1945,217 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
     }
     #[test]
+    fn mp4_to_mov_and_avi_follow_the_route_table() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-mov-avi-test-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let prepared_mov = directory.join("prepared.mov");
+        let prepared_avi = directory.join("prepared.avi");
+        let log = directory.join("args.log");
+        std::fs::write(&prepared_mov, b"\0\0\0\x14ftypqt  \0\0\0\0").unwrap();
+        std::fs::write(&prepared_avi, b"RIFF\0\0\0\0AVI LIST").unwrap();
+        let mut env = EnvVars::new();
+        env.set("STUB_LOG", &log)
+            .set("STUB_OUTPUT", &prepared_mov)
+            .remove("STUB_EXIT")
+            .remove("STUB_EMPTY");
+
+        // H.264/AAC MP4 fits MOV, so the streams are copied.
+        let result = convert_bytes_with_video_config(
+            "sample-even-h264.mp4",
+            &video_testdata("sample-even-h264.mp4"),
+            OutputFormat::Mov,
+            ConversionOptions::default(),
+            &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+        )
+        .unwrap();
+        assert_eq!(result[0].name, PathBuf::from("sample-even-h264.mov"));
+        assert_eq!(result[0].bytes, b"\0\0\0\x14ftypqt  \0\0\0\0");
+        let args = std::fs::read_to_string(&log).unwrap();
+        assert!(args.contains("-c\ncopy"), "{args}");
+        assert!(args.contains("-map\n0:v?"), "{args}");
+        assert!(args.contains("-map\n0:a?"), "{args}");
+        assert!(args.contains("-f\nmov"), "{args}");
+        assert!(args.contains("-movflags\n+faststart"), "{args}");
+        assert!(!args.contains("libx264"), "{args}");
+
+        // VP9/Opus MP4 does not fit ffmpeg's MOV muxer, so it encodes.
+        let result = convert_bytes_with_video_config(
+            "sample-vp9-opus.mp4",
+            &video_testdata("sample-vp9-opus.mp4"),
+            OutputFormat::Mov,
+            ConversionOptions::default(),
+            &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+        )
+        .unwrap();
+        assert_eq!(result[0].name, PathBuf::from("sample-vp9-opus.mov"));
+        let args = std::fs::read_to_string(&log).unwrap();
+        assert!(args.contains("-c:v\nlibx264"), "{args}");
+        assert!(args.contains("-c:a\naac"), "{args}");
+        assert!(args.contains("-f\nmov"), "{args}");
+        assert!(!args.contains("-c\ncopy"), "{args}");
+        assert!(!args.contains("-c:v\ncopy"), "{args}");
+
+        // AVI always encodes to MPEG-4 Part 2 video and MP3 audio.
+        env.set("STUB_OUTPUT", &prepared_avi);
+        let result = convert_bytes_with_video_config(
+            "sample-even-h264.mp4",
+            &video_testdata("sample-even-h264.mp4"),
+            OutputFormat::Avi,
+            ConversionOptions::default(),
+            &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+        )
+        .unwrap();
+        assert_eq!(result[0].name, PathBuf::from("sample-even-h264.avi"));
+        assert_eq!(result[0].bytes, b"RIFF\0\0\0\0AVI LIST");
+        let args = std::fs::read_to_string(&log).unwrap();
+        assert!(args.contains("-c:v\nmpeg4"), "{args}");
+        assert!(args.contains("-q:v\n3"), "{args}");
+        assert!(args.contains("-c:a\nmp3"), "{args}");
+        assert!(args.contains("-b:a\n128k"), "{args}");
+        assert!(args.contains("-f\navi"), "{args}");
+        assert!(!args.contains("-c\ncopy"), "{args}");
+        assert!(!args.contains("-c:v\ncopy"), "{args}");
+
+        // Invalid container bytes are rejected.
+        let invalid = directory.join("invalid.mov");
+        std::fs::write(&invalid, b"not-a-mov").unwrap();
+        env.set("STUB_OUTPUT", &invalid);
+        let error = convert_bytes_with_video_config(
+            "sample-even-h264.mp4",
+            &video_testdata("sample-even-h264.mp4"),
+            OutputFormat::Mov,
+            ConversionOptions::default(),
+            &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            ConvertError::FfmpegInvalidOutput { container: "mov" }
+        ));
+
+        let invalid_avi = directory.join("invalid.avi");
+        std::fs::write(&invalid_avi, b"not-an-avi").unwrap();
+        env.set("STUB_OUTPUT", &invalid_avi);
+        let error = convert_bytes_with_video_config(
+            "sample-even-h264.mp4",
+            &video_testdata("sample-even-h264.mp4"),
+            OutputFormat::Avi,
+            ConversionOptions::default(),
+            &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            ConvertError::FfmpegInvalidOutput { container: "avi" }
+        ));
+
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_converts_mp4_to_mov_and_avi() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("MOV/AVI test") else {
+            return;
+        };
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-real-mov-avi-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let ffprobe = ffprobe_for(&ffmpeg);
+
+        let source_name = "sample-even-h264.mp4";
+        let source = video_testdata(source_name);
+        let source_path = directory.join(source_name);
+        std::fs::write(&source_path, &source).unwrap();
+        let source_audio = copied_stream_md5(&ffmpeg, &source_path, "0:a");
+        let source_video = copied_stream_md5(&ffmpeg, &source_path, "0:v");
+
+        // MP4 -> MOV copies H.264/AAC bit for bit.
+        let mov = convert_bytes_with_video_config(
+            source_name,
+            &source,
+            OutputFormat::Mov,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(mov[0].name, PathBuf::from("sample-even-h264.mov"));
+        assert_eq!(mov[0].bytes.get(4..8), Some(b"ftyp".as_slice()));
+        assert_eq!(mov[0].bytes.get(8..12), Some(b"qt  ".as_slice()));
+        let mov_path = directory.join("converted.mov");
+        std::fs::write(&mov_path, &mov[0].bytes).unwrap();
+        assert_eq!(copied_stream_md5(&ffmpeg, &mov_path, "0:a"), source_audio);
+        assert_eq!(copied_stream_md5(&ffmpeg, &mov_path, "0:v"), source_video);
+        if let Some(ffprobe) = ffprobe.as_ref() {
+            let probe = ffprobe_streams(ffprobe, &mov_path);
+            assert!(probe.contains("codec_name=h264"), "{probe}");
+            assert!(probe.contains("codec_name=aac"), "{probe}");
+            assert!(probe.contains("width=320"), "{probe}");
+            assert!(probe.contains("height=240"), "{probe}");
+        }
+
+        // MP4 -> AVI re-encodes to MPEG-4 Part 2 + MP3.
+        let avi = convert_bytes_with_video_config(
+            source_name,
+            &source,
+            OutputFormat::Avi,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(avi[0].name, PathBuf::from("sample-even-h264.avi"));
+        assert!(avi[0].bytes.starts_with(b"RIFF"));
+        assert_eq!(avi[0].bytes.get(8..12), Some(b"AVI ".as_slice()));
+        let avi_path = directory.join("converted.avi");
+        std::fs::write(&avi_path, &avi[0].bytes).unwrap();
+        if let Some(ffprobe) = ffprobe.as_ref() {
+            let probe = ffprobe_streams(ffprobe, &avi_path);
+            assert!(probe.contains("codec_name=mpeg4"), "{probe}");
+            assert!(probe.contains("codec_name=mp3"), "{probe}");
+            assert!(probe.contains("codec_type=video"), "{probe}");
+            assert!(probe.contains("codec_type=audio"), "{probe}");
+            assert!(probe.contains("width=320"), "{probe}");
+            assert!(probe.contains("height=240"), "{probe}");
+        }
+        let decoded = std::process::Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(&avi_path)
+            .args(["-f", "null", "-"])
+            .output()
+            .unwrap();
+        assert!(
+            decoded.status.success() && decoded.stderr.is_empty(),
+            "the AVI does not decode cleanly: {}",
+            String::from_utf8_lossy(&decoded.stderr)
+        );
+
+        // VP9/Opus MP4 cannot be copied into MOV by ffmpeg's muxer, so it is
+        // re-encoded to H.264/AAC.
+        let vp9 = video_testdata("sample-vp9-opus.mp4");
+        let mov_encoded = convert_bytes_with_video_config(
+            "sample-vp9-opus.mp4",
+            &vp9,
+            OutputFormat::Mov,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(mov_encoded[0].name, PathBuf::from("sample-vp9-opus.mov"));
+        let mov_encoded_path = directory.join("vp9.mov");
+        std::fs::write(&mov_encoded_path, &mov_encoded[0].bytes).unwrap();
+        if let Some(ffprobe) = ffprobe.as_ref() {
+            let probe = ffprobe_streams(ffprobe, &mov_encoded_path);
+            assert!(probe.contains("codec_name=h264"), "{probe}");
+            assert!(probe.contains("codec_name=aac"), "{probe}");
+        }
+
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
     fn real_ffmpeg_encodes_what_stream_copy_cannot() {
         let _lock = VIDEO_ENV_LOCK.lock().unwrap();
         let Some(ffmpeg) = ffmpeg_for_real_test("encode test") else {
@@ -2241,22 +2516,28 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
-    /// The audio stream, copied out with ffmpeg and hashed, so a remux that
+    /// One stream, copied out with ffmpeg and hashed, so a remux that
     /// re-encoded or dropped it cannot pass.
-    fn copied_audio_md5(ffmpeg: &Path, path: &Path) -> String {
+    fn copied_stream_md5(ffmpeg: &Path, path: &Path, stream: &str) -> String {
         let output = std::process::Command::new(ffmpeg)
             .args(["-v", "error", "-i"])
             .arg(path)
-            .args(["-map", "0:a", "-c", "copy", "-f", "md5", "-"])
+            .args(["-map", stream, "-c", "copy", "-f", "md5", "-"])
             .output()
             .unwrap();
         assert!(
             output.status.success(),
-            "ffmpeg could not hash the audio of {}: {}",
+            "ffmpeg could not hash {stream} of {}: {}",
             path.display(),
             String::from_utf8_lossy(&output.stderr)
         );
         String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    /// The audio stream, copied out with ffmpeg and hashed, so a remux that
+    /// re-encoded or dropped it cannot pass.
+    fn copied_audio_md5(ffmpeg: &Path, path: &Path) -> String {
+        copied_stream_md5(ffmpeg, path, "0:a")
     }
 
     #[test]

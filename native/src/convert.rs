@@ -376,6 +376,7 @@ pub fn convert_bytes_with_video_control(
             | OutputFormat::Au
             | OutputFormat::Opus
             | OutputFormat::Mp3
+            | OutputFormat::Ogg
     ) {
         if !is_audio_extension(&extension) {
             return Err(unsupported(&extension, target));
@@ -385,7 +386,7 @@ pub fn convert_bytes_with_video_control(
         // the shared audio options resample so it goes straight to the rate the
         // encoder uses instead of resampling twice.
         let audio_options = match target {
-            OutputFormat::Opus => ConversionOptions {
+            OutputFormat::Opus | OutputFormat::Ogg => ConversionOptions {
                 audio_sample_rate: options.audio_sample_rate.map(opus_sample_rate),
                 ..options
             },
@@ -404,7 +405,9 @@ pub fn convert_bytes_with_video_control(
             OutputFormat::Flac => encode_flac(&audio, options.audio_bit_depth)?,
             OutputFormat::Aiff => encode_aiff(&audio)?,
             OutputFormat::Au => encode_au(&audio)?,
-            OutputFormat::Opus => encode_opus(audio, crate::audio_tags::opus_tags(&tags))?,
+            OutputFormat::Opus | OutputFormat::Ogg => {
+                encode_opus(audio, crate::audio_tags::opus_tags(&tags))?
+            }
             OutputFormat::Mp3 => encode_mp3(audio, options.mp3_bitrate)?,
             _ => unreachable!("only audio targets reach this branch"),
         };

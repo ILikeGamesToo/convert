@@ -63,11 +63,12 @@ Options:
       --list-video            Print the automatic video routes and exit
 
 Use `--format files` to extract a ZIP, TAR, TAR.GZ, GZIP, RAR or 7z archive.
-Video (`mp4`/`webm`/`gif`) and thumbnails (`png`/`jpg`/`webp` from video)
-require ffmpeg on PATH, CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg. A pair whose
-codecs the target already takes is stream-copied; any other pair is re-encoded,
-and without ffmpeg there is no conversion. An audio-only source into MP4 follows
---audio-container; it is offered only where the choice changes the output.
+Video (`mp4`/`webm`/`mov`/`avi`/`gif`) and thumbnails (`png`/`jpg`/`webp` from
+video) require ffmpeg on PATH, CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg. A pair
+whose codecs the target already takes is stream-copied; any other pair is
+re-encoded, and without ffmpeg there is no conversion. An audio-only source into
+MP4 follows --audio-container; it is offered only where the choice changes the
+output. `ogg` writes Ogg Opus in-process and needs no ffmpeg.
 ";
 
 #[derive(Debug)]
@@ -125,17 +126,17 @@ fn print_format_registry() {
         "Metadata: images keep EXIF and ICC profiles into jpg, png, webp and tiff \
          (orientation is reset to 1 after the pixels are rotated, and targets that \
          cannot store the blocks drop them); audio keeps title, artist, album, track \
-         and embedded cover art into mp3, flac and opus."
+         and embedded cover art into mp3, flac, opus and ogg."
     );
     println!();
     println!(
-        "Video: png/jpg/webp are frame thumbnails; mp4/webm copy the streams when the codecs \
-         already fit and re-encode otherwise; gif is an animated 12 fps GIF. A GIF's frames \
-         become an MP4 instead of a single thumbnail. An audio-only source into MP4 follows \
-         --audio-container: auto (the default) encodes MP3 audio to AAC because MP4 players \
-         do not all take MP3, copy keeps the original stream, and AAC is already copied as it \
-         is. avi/wmv/mpeg and raw AV1 (av1/ivf/obu) are always re-encoded; all require ffmpeg (PATH, \
-         CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg)."
+        "Video: png/jpg/webp are frame thumbnails; mp4/webm/mov copy the streams when the codecs \
+         already fit and re-encode otherwise; avi is re-encoded to MPEG-4 Part 2 video and MP3 \
+         audio; gif is an animated 12 fps GIF. A GIF's frames become an MP4 instead of a single \
+         thumbnail. An audio-only source into MP4 follows --audio-container: auto (the default) \
+         encodes MP3 audio to AAC because MP4 players do not all take MP3, copy keeps the original \
+         stream, and AAC is already copied as it is. avi/wmv/mpeg and raw AV1 (av1/ivf/obu) are \
+         always re-encoded; all require ffmpeg (PATH, CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg)."
     );
     println!();
     println!(
@@ -198,10 +199,10 @@ fn print_video_routes() {
     println!(
         "Routing is automatic: a source whose codecs fit the target is stream-copied; any other \
          pair is re-encoded. The video and audio columns list the codecs the target copies \
-         without re-encoding. A GIF is encoded because an MP4 holds no frame of an image. The \
-         mp3 row is the --audio-container auto route: auto encodes audio the container does not \
-         play everywhere, copy (--audio-container copy) keeps it as it is, and an m4a is copied \
-         under every value."
+         without re-encoding. A GIF is encoded because an MP4 holds no frame of an image, and \
+         AVI is always encoded to MPEG-4 Part 2 video and MP3 audio. The mp3 row is the \
+         --audio-container auto route: auto encodes audio the container does not play everywhere, \
+         copy (--audio-container copy) keeps it as it is, and an m4a is copied under every value."
     );
 }
 
@@ -990,6 +991,48 @@ fn main() {
             assert_eq!(cli.options.audio_container_codec, expected, "{token}");
         }
         assert!(parse(&["--format", "mp4", "--audio-container", "flac", "song.mp3"]).is_err());
+    }
+
+    #[test]
+    fn parses_ogg_mov_and_avi_targets() {
+        for (name, expected) in [
+            ("ogg", OutputFormat::Ogg),
+            ("mov", OutputFormat::Mov),
+            ("avi", OutputFormat::Avi),
+        ] {
+            let cli = parse(&["--format", name, "input.bin"]).unwrap().unwrap();
+            assert_eq!(cli.target, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn cli_converts_mp3_to_ogg_without_ffmpeg() {
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-cli-ogg-{}", std::process::id()));
+        let output = directory.join("out");
+        std::fs::create_dir_all(&output).unwrap();
+        let input = directory.join("metadata-tone.mp3");
+        std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("testdata")
+                .join("metadata-tone.mp3"),
+            &input,
+        )
+        .unwrap();
+        let cli = parse(&[
+            "--format",
+            "ogg",
+            "--output",
+            output.to_str().unwrap(),
+            input.to_str().unwrap(),
+        ])
+        .unwrap()
+        .unwrap();
+        run(cli).unwrap();
+        let bytes = std::fs::read(output.join("metadata-tone.ogg")).unwrap();
+        assert!(bytes.starts_with(b"OggS"));
+        assert!(bytes.windows(8).any(|window| window == b"OpusHead"));
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

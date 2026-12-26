@@ -80,6 +80,7 @@ pub fn convert_audio_file_to_writer_with_cancel<W: Write + Seek>(
             | OutputFormat::Au
             | OutputFormat::Opus
             | OutputFormat::Mp3
+            | OutputFormat::Ogg
     ) {
         return Err(unsupported(&file_extension(input_name), target));
     }
@@ -780,7 +781,7 @@ fn target_channels(
 
 fn target_rate(target: OutputFormat, source_rate: u32, options: ConversionOptions) -> u32 {
     let requested = match target {
-        OutputFormat::Opus => options
+        OutputFormat::Opus | OutputFormat::Ogg => options
             .audio_sample_rate
             .map(opus_sample_rate)
             .unwrap_or_else(|| opus_sample_rate(source_rate)),
@@ -1050,7 +1051,9 @@ fn create_encoder<'a>(
         )?),
         OutputFormat::Aiff => Box::new(AiffStreamEncoder::new(writer, sample_rate, channels)?),
         OutputFormat::Au => Box::new(AuStreamEncoder::new(writer, sample_rate, channels)?),
-        OutputFormat::Opus => Box::new(OpusStreamEncoder::new(writer, sample_rate, channels)?),
+        OutputFormat::Opus | OutputFormat::Ogg => {
+            Box::new(OpusStreamEncoder::new(writer, sample_rate, channels)?)
+        }
         OutputFormat::Mp3 => Box::new(Mp3StreamEncoder::new(
             writer,
             sample_rate,
@@ -1802,33 +1805,35 @@ mod tests {
         let directory = stream_temp_dir("wav-opus");
         let input = directory.join("tone.wav");
         std::fs::write(&input, wav_fixture()).unwrap();
-        let mut output = std::io::Cursor::new(Vec::new());
-        super::convert_audio_file_to_writer(
-            &input,
-            "tone.wav",
-            OutputFormat::Opus,
-            ConversionOptions::default(),
-            &mut output,
-        )
-        .unwrap();
-        let bytes = output.into_inner();
-        assert!(bytes.starts_with(b"OggS"));
+        for target in [OutputFormat::Opus, OutputFormat::Ogg] {
+            let mut output = std::io::Cursor::new(Vec::new());
+            super::convert_audio_file_to_writer(
+                &input,
+                "tone.wav",
+                target,
+                ConversionOptions::default(),
+                &mut output,
+            )
+            .unwrap();
+            let bytes = output.into_inner();
+            assert!(bytes.starts_with(b"OggS"), "{target:?}");
 
-        let mut reader = opus_pure::OggOpusReader::new(std::io::Cursor::new(bytes)).unwrap();
-        let head = reader.head().clone();
-        let channels = head.channel_count as usize;
-        let mut decoder = head.decoder(48_000).unwrap();
-        let mut trim = opus_pure::Trim::new(&head, 48_000, channels).unwrap();
-        let mut block = vec![0.0; opus_pure::MAX_PACKET_SAMPLES * channels];
-        let mut frames = 0;
-        for packet in reader.packets() {
-            let packet = packet.unwrap();
-            let decoded = decoder
-                .decode(&packet.data, opus_pure::MAX_PACKET_SAMPLES, &mut block)
-                .unwrap();
-            frames += trim.keep(&packet, &block[..decoded * channels]).len() / channels;
+            let mut reader = opus_pure::OggOpusReader::new(std::io::Cursor::new(bytes)).unwrap();
+            let head = reader.head().clone();
+            let channels = head.channel_count as usize;
+            let mut decoder = head.decoder(48_000).unwrap();
+            let mut trim = opus_pure::Trim::new(&head, 48_000, channels).unwrap();
+            let mut block = vec![0.0; opus_pure::MAX_PACKET_SAMPLES * channels];
+            let mut frames = 0;
+            for packet in reader.packets() {
+                let packet = packet.unwrap();
+                let decoded = decoder
+                    .decode(&packet.data, opus_pure::MAX_PACKET_SAMPLES, &mut block)
+                    .unwrap();
+                frames += trim.keep(&packet, &block[..decoded * channels]).len() / channels;
+            }
+            assert_eq!(frames, 48_000, "{target:?}");
         }
-        assert_eq!(frames, 48_000);
         std::fs::remove_dir_all(&directory).unwrap();
     }
     #[test]

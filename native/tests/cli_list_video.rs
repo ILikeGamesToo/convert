@@ -24,6 +24,18 @@ fn list_video_reports_copy_lists_and_encode_routes() {
         stdout.contains("webm\tmp4\tremux\th264,hevc,vp9,av1\taac,opus,mp3,ac3,eac3\ttranscode"),
         "{stdout}"
     );
+    assert!(
+        stdout.contains("mp4\tmov\tremux\th264,hevc\taac,mp3,ac3,eac3,vorbis\ttranscode"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("webm\tmov\tremux\th264,hevc\taac,mp3,ac3,eac3,vorbis\ttranscode"),
+        "{stdout}"
+    );
+    // AVI is always encoded to MPEG-4 Part 2 + MP3, so it has no copy list.
+    assert!(stdout.contains("mp4\tavi\ttranscode\t\t\tnone"), "{stdout}");
+    assert!(stdout.contains("avi\tavi\ttranscode\t\t\tnone"), "{stdout}");
+    assert!(stdout.contains("avi\tmov\ttranscode\t\t\tnone"), "{stdout}");
     // Only ffmpeg reads AVI, so there is no codec list to copy and nothing to
     // fall back from.
     assert!(stdout.contains("avi\tmp4\ttranscode\t\t\tnone"), "{stdout}");
@@ -40,6 +52,14 @@ fn list_video_reports_copy_lists_and_encode_routes() {
         assert!(
             stdout.contains(&format!("{source}\tgif\ttranscode\t\t\tnone")),
             "{source} GIF route is missing from\n{stdout}"
+        );
+        assert!(
+            stdout.contains(&format!("{source}\tmov\ttranscode\t\t\tnone")),
+            "{source} MOV route is missing from\n{stdout}"
+        );
+        assert!(
+            stdout.contains(&format!("{source}\tavi\ttranscode\t\t\tnone")),
+            "{source} AVI route is missing from\n{stdout}"
         );
     }
     assert!(stdout.contains("mp4\tgif\ttranscode\t\t\tnone"), "{stdout}");

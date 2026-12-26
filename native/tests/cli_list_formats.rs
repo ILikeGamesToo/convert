@@ -30,7 +30,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         .find(|line| line.starts_with("Video\tmp4\t"))
         .unwrap_or_else(|| panic!("Video row is missing from\n{stdout}"));
     let video_outputs: Vec<&str> = video.split('\t').nth(2).unwrap().split(',').collect();
-    for target in ["mp4", "webm", "gif", "png", "jpg", "webp"] {
+    for target in ["mp4", "webm", "mov", "avi", "gif", "png", "jpg", "webp"] {
         assert!(video_outputs.contains(&target), "{video}");
     }
     assert!(stdout.contains("raw AV1 (av1/ivf/obu)"), "{stdout}");
@@ -43,7 +43,15 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         let outputs: Vec<&str> = line.split('\t').nth(2).unwrap().split(',').collect();
         assert!(outputs.contains(&"mp4"), "{line}");
         assert!(!outputs.contains(&"webm"), "{line}");
+        assert!(!outputs.contains(&"mov"), "{line}");
+        assert!(!outputs.contains(&"avi"), "{line}");
     }
+    let mp3 = stdout
+        .lines()
+        .find(|line| line.starts_with("MP3 audio\tmp3\t"))
+        .unwrap_or_else(|| panic!("the MP3 row is missing from\n{stdout}"));
+    let mp3_outputs: Vec<&str> = mp3.split('\t').nth(2).unwrap().split(',').collect();
+    assert!(mp3_outputs.contains(&"ogg"), "{mp3}");
     let pdf = stdout
         .lines()
         .find(|line| line.starts_with("PDF document\tpdf\t"))

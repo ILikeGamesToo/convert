@@ -369,7 +369,7 @@ enum AppPage {
     Conversion,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FormatCategory {
     Image,
     Document,
@@ -449,8 +449,11 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Aiff
         | OutputFormat::Au
         | OutputFormat::Opus
-        | OutputFormat::Mp3 => FormatCategory::Audio,
-        OutputFormat::Mp4 | OutputFormat::Webm => FormatCategory::Video,
+        | OutputFormat::Mp3
+        | OutputFormat::Ogg => FormatCategory::Audio,
+        OutputFormat::Mp4 | OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi => {
+            FormatCategory::Video
+        }
         OutputFormat::Zip
         | OutputFormat::Tar
         | OutputFormat::TarGz
@@ -509,6 +512,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Au => "AU",
         OutputFormat::Opus => "OPUS",
         OutputFormat::Mp3 => "MP3",
+        OutputFormat::Ogg => "OGG",
         OutputFormat::Zip => "ZIP",
         OutputFormat::Tar => "TAR",
         OutputFormat::TarGz => "TAR.GZ",
@@ -516,6 +520,8 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Cbz => "CBZ",
         OutputFormat::Mp4 => "MP4",
         OutputFormat::Webm => "WEBM",
+        OutputFormat::Mov => "MOV",
+        OutputFormat::Avi => "AVI",
         OutputFormat::Files => "FILES",
         OutputFormat::Ttf => "TTF",
         OutputFormat::Otf => "OTF",
@@ -572,6 +578,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Au => "AU audio",
         OutputFormat::Opus => "Opus audio",
         OutputFormat::Mp3 => "MP3 audio",
+        OutputFormat::Ogg => "Ogg audio (Opus)",
         OutputFormat::Zip => "ZIP archive",
         OutputFormat::Tar => "TAR archive",
         OutputFormat::TarGz => "Gzipped TAR archive",
@@ -579,6 +586,8 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Cbz => "Comic book archive (CBZ)",
         OutputFormat::Mp4 => "MP4 video (copied when possible)",
         OutputFormat::Webm => "WebM video (copied when possible)",
+        OutputFormat::Mov => "MOV video (copied when possible)",
+        OutputFormat::Avi => "AVI video (MPEG-4 + MP3)",
         OutputFormat::Files => "Extract archive into files",
         OutputFormat::Ttf => "TrueType font",
         OutputFormat::Otf => "OpenType font",
@@ -705,14 +714,14 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
             options.archive_compression.is_some()
         }
         OutputFormat::Mp4 => options.audio_container_codec != AudioContainerCodec::Auto,
-        OutputFormat::Webm => false,
+        OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi => false,
         OutputFormat::Wav | OutputFormat::Flac => {
             options.audio_sample_rate.is_some()
                 || options.audio_channels.is_some()
                 || options.audio_track.is_some()
                 || options.audio_bit_depth != AudioBitDepth::Bit16
         }
-        OutputFormat::Aiff | OutputFormat::Au | OutputFormat::Opus => {
+        OutputFormat::Aiff | OutputFormat::Au | OutputFormat::Opus | OutputFormat::Ogg => {
             options.audio_sample_rate.is_some()
                 || options.audio_channels.is_some()
                 || options.audio_track.is_some()
@@ -1035,6 +1044,22 @@ fn video_settings(
         ui.label(
             RichText::new(
                 "Streams that fit MP4 are copied without re-encoding; anything else is re-encoded to H.264 and AAC.",
+            )
+            .size(11.5)
+            .color(MUTED),
+        );
+    } else if target == OutputFormat::Mov {
+        ui.label(
+            RichText::new(
+                "Streams that fit MOV are copied without re-encoding; anything else is re-encoded to H.264 and AAC.",
+            )
+            .size(11.5)
+            .color(MUTED),
+        );
+    } else if target == OutputFormat::Avi {
+        ui.label(
+            RichText::new(
+                "Re-encoded to MPEG-4 Part 2 video and MP3 audio, matching the website's AVI output.",
             )
             .size(11.5)
             .color(MUTED),
@@ -1687,7 +1712,8 @@ impl ConvertApp {
             | OutputFormat::Aiff
             | OutputFormat::Au
             | OutputFormat::Opus
-            | OutputFormat::Mp3 => {
+            | OutputFormat::Mp3
+            | OutputFormat::Ogg => {
                 settings_section_heading(ui, "Audio", None);
                 ui.add_space(10.0);
                 self.audio_track_setting(ui);
@@ -1708,7 +1734,7 @@ impl ConvertApp {
                     );
                 }
             }
-            OutputFormat::Mp4 | OutputFormat::Webm => {
+            OutputFormat::Mp4 | OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi => {
                 let audio_container = self
                     .effective_input_format()
                     .and_then(InputFormat::canonical_extension)
@@ -4941,6 +4967,42 @@ fn main() {
     }
 
     #[test]
+    fn ogg_audio_settings_are_non_default_and_mov_avi_ignore_the_container_setting() {
+        assert!(!target_has_applied_setting(
+            OutputFormat::Ogg,
+            &ConversionOptions::default()
+        ));
+        let resampled = ConversionOptions {
+            audio_sample_rate: Some(16_000),
+            ..Default::default()
+        };
+        assert!(target_has_applied_setting(OutputFormat::Ogg, &resampled));
+        assert!(!target_has_applied_setting(OutputFormat::Mov, &resampled));
+        let copied = ConversionOptions {
+            audio_container_codec: AudioContainerCodec::Copy,
+            ..Default::default()
+        };
+        for target in [OutputFormat::Mov, OutputFormat::Avi] {
+            assert!(!target_has_applied_setting(target, &copied), "{target:?}");
+        }
+        assert_eq!(format_category(OutputFormat::Ogg), FormatCategory::Audio);
+        assert_eq!(format_category(OutputFormat::Mov), FormatCategory::Video);
+        assert_eq!(format_category(OutputFormat::Avi), FormatCategory::Video);
+        assert_eq!(format_extension(OutputFormat::Ogg), "OGG");
+        assert_eq!(format_extension(OutputFormat::Mov), "MOV");
+        assert_eq!(format_extension(OutputFormat::Avi), "AVI");
+        assert_eq!(format_description(OutputFormat::Ogg), "Ogg audio (Opus)");
+        assert_eq!(
+            format_description(OutputFormat::Mov),
+            "MOV video (copied when possible)"
+        );
+        assert_eq!(
+            format_description(OutputFormat::Avi),
+            "AVI video (MPEG-4 + MP3)"
+        );
+    }
+
+    #[test]
     fn mp3_bitrate_is_a_non_default_setting() {
         assert!(!target_has_applied_setting(
             OutputFormat::Mp3,
@@ -5210,6 +5272,7 @@ fn main() {
             OutputFormat::Au,
             OutputFormat::Opus,
             OutputFormat::Mp3,
+            OutputFormat::Ogg,
         ];
         // MP3 and M4A also fill an MP4 container, which copies the stream
         // rather than decoding it.
@@ -5256,8 +5319,11 @@ fn main() {
                 OutputFormat::Au,
                 OutputFormat::Opus,
                 OutputFormat::Mp3,
+                OutputFormat::Ogg,
                 OutputFormat::Mp4,
                 OutputFormat::Webm,
+                OutputFormat::Mov,
+                OutputFormat::Avi,
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
@@ -5527,6 +5593,7 @@ fn main() {
                 OutputFormat::Au,
                 OutputFormat::Opus,
                 OutputFormat::Mp3,
+                OutputFormat::Ogg,
                 OutputFormat::Mp4,
                 OutputFormat::Zip,
                 OutputFormat::Tar,

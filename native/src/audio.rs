@@ -3036,6 +3036,30 @@ mod tests {
         assert_audible(&fallback_decoded.samples);
     }
     #[test]
+    fn converts_mp3_to_ogg_opus_and_back() {
+        let wav = wav_fixture();
+        let ogg = convert_bytes("tone.wav", &wav, OutputFormat::Ogg).unwrap();
+        assert_eq!(ogg[0].name, PathBuf::from("tone.ogg"));
+        assert!(ogg[0].bytes.starts_with(b"OggS"));
+        assert!(ogg[0].bytes.windows(8).any(|window| window == b"OpusHead"));
+        let back = convert_bytes("tone.ogg", &ogg[0].bytes, OutputFormat::Wav).unwrap();
+        let decoded = parse_wav(&back[0].bytes);
+        assert_eq!(decoded.sample_rate, 48_000);
+        assert_eq!(decoded.channels, 2);
+        assert_eq!(decoded.samples.len(), 96_000);
+        assert_audible(&decoded.samples);
+
+        let mp3 = fixture("metadata-tone.mp3");
+        let ogg = convert_bytes("metadata-tone.mp3", &mp3, OutputFormat::Ogg).unwrap();
+        assert_eq!(ogg[0].name, PathBuf::from("metadata-tone.ogg"));
+        assert!(ogg[0].bytes.starts_with(b"OggS"));
+        assert!(ogg[0].bytes.windows(8).any(|window| window == b"OpusHead"));
+        let back = convert_bytes("metadata-tone.ogg", &ogg[0].bytes, OutputFormat::Wav).unwrap();
+        let decoded = parse_wav(&back[0].bytes);
+        assert_eq!(decoded.sample_rate, 48_000);
+        assert_audible(&decoded.samples);
+    }
+    #[test]
     fn writes_the_aiff_extended_sample_rate() {
         assert_eq!(
             super::extended_sample_rate(44_100),
@@ -3703,6 +3727,7 @@ mod tests {
             OutputFormat::Aiff,
             OutputFormat::Au,
             OutputFormat::Opus,
+            OutputFormat::Ogg,
             OutputFormat::Mp3,
         ] {
             let encoded = convert_bytes_with_options(
@@ -4093,6 +4118,7 @@ mod tests {
             OutputFormat::Aiff,
             OutputFormat::Au,
             OutputFormat::Opus,
+            OutputFormat::Ogg,
             OutputFormat::Mp3,
         ] {
             let converted = convert_bytes_with_options(
@@ -4141,8 +4167,11 @@ mod tests {
                     );
                     assert_eq!(u32::from_be_bytes(bytes[20..24].try_into().unwrap()), 6);
                 }
-                OutputFormat::Opus => {
-                    let wav = convert_bytes("surround.opus", bytes, OutputFormat::Wav).unwrap();
+                OutputFormat::Opus | OutputFormat::Ogg => {
+                    let extension = target.extension();
+                    let wav =
+                        convert_bytes(&format!("surround.{extension}"), bytes, OutputFormat::Wav)
+                            .unwrap();
                     let parsed = parse_wav(&wav[0].bytes);
                     assert_eq!(parsed.channels, 6, "{target:?}");
                     assert_eq!(parsed.sample_rate, 48_000, "{target:?}");

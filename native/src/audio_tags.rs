@@ -8,7 +8,7 @@
 //!
 //! - MP3 gets an ID3v2.3 tag with text frames and an `APIC` cover.
 //! - FLAC gets a Vorbis comment block and `PICTURE` blocks.
-//! - Opus gets an `OpusTags` packet (Vorbis comments) plus a
+//! - Opus and Ogg get an `OpusTags` packet (Vorbis comments) plus a
 //!   `METADATA_BLOCK_PICTURE` comment for the cover.
 //!
 //! WAV, AIFF and AU have no tag container this app writes, so a conversion to
@@ -488,6 +488,7 @@ mod tests {
         for (target, extension) in [
             (OutputFormat::Flac, "flac"),
             (OutputFormat::Opus, "opus"),
+            (OutputFormat::Ogg, "ogg"),
             (OutputFormat::Mp3, "mp3"),
         ] {
             let output = convert("metadata-tone.mp3", &source, target);

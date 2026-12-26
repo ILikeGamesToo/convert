@@ -9,9 +9,11 @@ The slice covers automatic container conversion, animation and
 frame/thumbnail extraction:
 
 - MP4/MOV/M4V/WebM/MKV/AVI/WMV/MPEG and raw AV1 (AV1/IVF/OBU) input to MP4,
-  WebM or an animated GIF.
+  WebM, MOV, AVI or an animated GIF.
 - Stream-copy remux when the target container already takes every source
-  codec, and ffmpeg re-encoding of the streams that it does not.
+  codec, and ffmpeg re-encoding of the streams that it does not. AVI is always
+  encoded to MPEG-4 Part 2 video and MP3 audio, matching the website's FFmpeg
+  handler.
 - PNG/JPEG/WebP thumbnails from video.
 - Animated GIF input to MP4, and MP3/M4A input to an audio-only MP4, without a
   second input kind.
@@ -44,15 +46,23 @@ below, and not user-selectable yet.
 2. A container whose codecs the native parser reads (MP4/MOV/M4V, MKV, WebM) is
    stream-copied when every stream's codec is on the target's copy list.
 3. Every other case encodes. That includes a parsed container with a codec
-   outside the list, a codec the parser does not recognise, and every
-   AVI/WMV/MPEG file or raw AV1 bitstream (AV1/IVF/OBU), whose codecs only
-   ffmpeg reads. Raw AV1 carries no timestamps, so ffmpeg's 25 fps default
+   outside the list, a codec the parser does not recognise, every AVI/WMV/MPEG
+   file or raw AV1 bitstream (AV1/IVF/OBU), whose codecs only ffmpeg reads, and
+   every AVI output. Raw AV1 carries no timestamps, so ffmpeg's 25 fps default
    applies.
 
 Current copy allowances:
 
 - MP4 target: H.264/HEVC/VP9/AV1 video with AAC/Opus/MP3/AC-3/E-AC-3 audio.
 - WebM target: VP8/VP9/AV1 video with Opus/Vorbis audio.
+- MOV target: H.264/HEVC video with AAC/MP3/AC-3/E-AC-3/Vorbis audio. ffmpeg's
+  mov muxer rejects VP9, AV1, Opus and FLAC ("only supported in MP4"), so those
+  streams are re-encoded to H.264/AAC instead of copied. The website's
+  mediabunny handler can write VP9/AV1/Opus into MOV; the native path uses
+  ffmpeg's muxer and therefore encodes those sources.
+- AVI target: no copy list. Every AVI output is encoded to MPEG-4 Part 2 video
+  and MP3 audio, which is what `ffmpeg -f avi` defaults to and what the
+  website's FFmpeg handler produces.
 
 The copy decision is made per stream. An MP4 with AV1 video and PCM audio copies
 the video and encodes only the audio, so a source is never re-encoded further
@@ -60,14 +70,16 @@ than the target requires.
 
 ### Encoder settings
 
-MP4 encodes H.264 with libx264 at `-preset medium -crf 23` and AAC at 128 kbps.
-A build without libx264 (an LGPL-only ffmpeg) is retried once with the built-in
-MPEG-4 Part 2 encoder at `-q:v 3`; every other failure is reported as it is.
-WebM encodes VP9 with libvpx at `-crf 32 -b:v 0` and Opus at 128 kbps.
+MP4 and MOV encode H.264 with libx264 at `-preset medium -crf 23` and AAC at
+128 kbps. A build without libx264 (an LGPL-only ffmpeg) is retried once with the
+built-in MPEG-4 Part 2 encoder at `-q:v 3`; every other failure is reported as
+it is. WebM encodes VP9 with libvpx at `-crf 32 -b:v 0` and Opus at 128 kbps.
+AVI encodes MPEG-4 Part 2 with `-q:v 3` and MP3 at 128 kbps.
 
-Both video encoders are given `-pix_fmt yuv420p`, which no player rejects, and
+Every video encoder is given `-pix_fmt yuv420p`, which no player rejects, and
 `scale=trunc(iw/2)*2:trunc(ih/2)*2`, because yuv420p cannot hold an odd width or
-height and a 321x241 source would otherwise fail outright.
+height and a 321x241 source would otherwise fail outright. MP4 and MOV output
+carry `-movflags +faststart`; AVI output is written with `-f avi`.
 
 ### Animated GIF
 
@@ -105,7 +117,8 @@ CLI, the converter and the route table all read it.
   album art instead of becoming a one-frame video track, and a source with no
   picture exercises the optional map and nothing is added.
 - Only MP4 is offered. A WebM target would need Opus or Vorbis audio and VP9
-  frames, which is a re-encode of both, not a container job.
+  frames, which is a re-encode of both, not a container job. MOV and AVI are
+  video-input targets only; an audio-only source into either is not a route.
 
 ### The audio-container setting
 
@@ -128,6 +141,11 @@ GUI and `--help` do not offer it (`audio_container_setting_applies` derives that
 from the same decision). Where it says no, `Auto` chooses the encode, because
 the default has to be the file that plays. 192 kbps rather than the video
 encoder's 128 kbps because this is a whole audio file, not a soundtrack.
+
+The setting is inert for the MOV and AVI targets: neither accepts an audio-only
+source, and a video's soundtrack follows the copy list (MOV) or the fixed AVI
+encode (MP3) rather than a per-conversion choice. Ogg output is also outside
+the setting: MP3 is not legal in Ogg, so `mp3 -> ogg` always re-encodes to Opus.
 
 The path taken is reported: the GUI summary ends `(audio copied)` or
 `(audio re-encoded to AAC)`, and the CLI prints an `Audio: ...` footer after the
@@ -197,6 +215,12 @@ Coverage:
   returning an error;
 - an AVI→MP4 conversion, checked with `ffprobe` for H.264 (or the MPEG-4 Part 2
   fallback), AAC, 320x240 and both stream kinds;
+- MP4→MOV and MP4→AVI: the stub argument pipeline for a MOV remux (`-c copy`,
+  `-f mov`, `+faststart`), a MOV encode for VP9/Opus (`libx264`/`aac`), the
+  always-encoded AVI (`mpeg4`/`mp3`, `-f avi`), and invalid-output rejection for
+  both containers; a real-ffmpeg test that hashes both streams to prove the
+  H.264/AAC MOV copy is bit-exact, checks the AVI is MPEG-4 Part 2 + MP3 and
+  decodes cleanly, and checks VP9/Opus MP4→MOV re-encodes to H.264/AAC;
 - an AVI→GIF conversion that decodes to exactly 12 frames at 320x240, with
   different images in frames 0 and 6 and `nb_frames=12` from `ffprobe`;
 - the GIF argument pipeline: `palettegen=stats_mode=diff`, `fps=12`, the width
@@ -223,7 +247,8 @@ Coverage:
   attached-picture map; plus the GUI's non-default-setting dot, the CLI flag
   parse, and the CLI end-to-end Auto-versus-Copy check;
 - `--list-video` listing the copy lists, the encode routes, each row's
-  fallback, and the three new source rows.
+  fallback, and the three new source rows, plus the MOV copy lists and the
+  always-encoded AVI rows.
 
 Real-FFmpeg tests skip with an explicit message when ffmpeg is unavailable.
 
@@ -237,5 +262,10 @@ Real-FFmpeg tests skip with an explicit message when ffmpeg is unavailable.
 - Animated GIF from an animated GIF, and animated WebP.
 - Audio into WebM, and FLAC/WAV/AIFF/Opus into MP4: each needs a re-encode to
   the container's codec, and a quality control that does not exist yet.
+- VP9/AV1/Opus into MOV without re-encoding: ffmpeg's mov muxer refuses those
+  codecs, so matching the website's mediabunny output would need a different
+  muxer.
+- User-selectable video/audio codecs for AVI and MOV; the defaults match the
+  website's handler defaults.
 - Animated GIF from an animated GIF with a transparency-preserving path (APNG
   or a second palette pass keyed on the source's alpha), and animated WebP.
