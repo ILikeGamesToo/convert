@@ -7,6 +7,7 @@ mod audio_tags;
 mod container;
 mod convert;
 mod data;
+mod dds;
 mod document;
 mod ebook;
 mod ebook_pdf;

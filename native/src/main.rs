@@ -429,6 +429,9 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Avif
         | OutputFormat::Gif87
         | OutputFormat::Jng
+        | OutputFormat::Dds
+        | OutputFormat::Icns
+        | OutputFormat::Cur
         | OutputFormat::Svg
         | OutputFormat::Svgz => FormatCategory::Image,
         OutputFormat::Pdf => FormatCategory::Document,
@@ -482,6 +485,9 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Avif => "AVIF",
         OutputFormat::Gif87 => "GIF87",
         OutputFormat::Jng => "JNG",
+        OutputFormat::Dds => "DDS",
+        OutputFormat::Icns => "ICNS",
+        OutputFormat::Cur => "CUR",
         OutputFormat::Bmp => "BMP",
         OutputFormat::Tiff => "TIFF",
         OutputFormat::Ico => "ICO",
@@ -548,6 +554,9 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Avif => "AVIF image",
         OutputFormat::Gif87 => "GIF87a image",
         OutputFormat::Jng => "JNG image",
+        OutputFormat::Dds => "DirectDraw Surface texture",
+        OutputFormat::Icns => "Apple icon image",
+        OutputFormat::Cur => "Windows cursor",
         OutputFormat::Bmp => "BMP image",
         OutputFormat::Tiff => "TIFF image",
         OutputFormat::Ico => "Windows icon",
