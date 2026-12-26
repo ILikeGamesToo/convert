@@ -206,6 +206,9 @@ pub fn convert_bytes_with_video_control(
         if target == OutputFormat::Epub && (extension == "txt" || is_ebook_extension(&extension)) {
             return crate::ebook::convert_to_epub(input_name, input, &extension, options);
         }
+        if target == OutputFormat::Epub && is_image_input_extension(&extension) {
+            return crate::ebook::image_to_epub(input_name, input, options);
+        }
         if (is_html_extension(&extension) || is_markdown_extension(&extension))
             && matches!(
                 target,

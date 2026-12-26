@@ -194,7 +194,8 @@ fn print_format_registry() {
     println!();
     println!(
         "Ebooks: EPUB 2 and 3 become text, Markdown, HTML, PDF or DOCX; PDF becomes an EPUB \
-         with reflowed text and embedded images. --epub-toc adds a contents page to EPUB \
+         with reflowed text and embedded images; any image input becomes a one-page EPUB with \
+         the image embedded as a PNG resource. --epub-toc adds a contents page to EPUB \
          output. A PDF page with no text or extractable image falls back to a page image."
     );
     println!();
