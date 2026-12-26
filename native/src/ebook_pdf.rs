@@ -2,8 +2,9 @@
 
 //! Conversions between PDF and EPUB.
 //!
-//! `pdf → epub` reads the text and raster images out of a PDF, reflows them
-//! into chapters and writes a validated EPUB. `epub → pdf` walks the book's
+//! `pdf → epub` translates a tagged PDF's structure tree to XHTML, or reflows
+//! the text and raster images of an untagged PDF, into a validated EPUB.
+//! `epub → pdf` walks the book's
 //! spine, turns each content document into XHTML and hands the result to the
 //! shared `html_pdf` layout engine (the same `printpdf`/`azul-layout` engine
 //! office documents use). Nothing is shelled out and nothing is downloaded.
@@ -17,14 +18,20 @@ use crate::html_pdf::{
     MAX_IMAGE_BYTES,
 };
 use crate::options::ConversionOptions;
-use crate::pdf::{self, PdfImage};
+use crate::pdf::{self, PdfImage, TaggedGlyph, TaggedPage};
 use crate::shared::output_name;
-use pdf_extract::{MediaBox, OutputDev, OutputError, Transform};
+use pdf_extract::{
+    Dictionary, Document, MediaBox, Object, ObjectId, OutputDev, OutputError, Transform,
+};
 use printpdf::Base64OrRaw;
 use rbook::epub::{Epub, EpubChapter};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+
+type ImageHrefs = HashMap<u128, String>;
+type ImageResources = Vec<(String, Vec<u8>)>;
+type ChapterBundle = (Vec<EpubChapterData>, ImageResources);
 
 const PDF_CSS: &str = r#"
 body { font-family: "Liberation Serif", "Droid Sans Fallback", serif; font-size: 11pt; line-height: 1.45; color: #000000; }
@@ -55,11 +62,12 @@ figure { margin: 0 0 8pt 0; }
 img { max-width: 100%; height: auto; }
 "#;
 
-/// Converts a PDF to a reflowed EPUB. Text is grouped into lines and
-/// paragraphs, headings are inferred from the relative font size, and raster
-/// images are embedded as PNG resources. A page with neither text nor an
-/// extracted image is rendered to a page image so a scanned or vector-only
-/// page still reaches the book.
+/// Converts a PDF to an EPUB. A tagged PDF's structure tree becomes XHTML
+/// (headings, paragraphs, tables, lists, figures and links); an untagged PDF
+/// falls back to grouping text into lines and paragraphs and inferring headings
+/// from the relative font size. Raster images are embedded as PNG resources. A
+/// page with neither tagged content nor an extracted image is rendered to a
+/// page image so a scanned or vector-only page still reaches the book.
 pub(crate) fn pdf_to_epub(
     input_name: &str,
     input: &[u8],
@@ -69,6 +77,15 @@ pub(crate) fn pdf_to_epub(
     if page_count == 0 {
         return Err(ConvertError::EbookEmpty);
     }
+    let (chapters, image_resources) = if let Some(structure) = parse_tagged_structure(input) {
+        tagged_chapters(input, &structure, page_count)?
+    } else {
+        untagged_chapters(input, page_count)?
+    };
+    build_epub(input_name, input, options, chapters, image_resources)
+}
+
+fn untagged_chapters(input: &[u8], page_count: usize) -> Result<ChapterBundle, ConvertError> {
     let mut text_pages = extract_text_pages(input)?.into_iter();
     let extracted_images = pdf::extract_images(input)?;
     let mut images_by_page: HashMap<usize, Vec<PdfImage>> = HashMap::new();
@@ -111,17 +128,8 @@ pub(crate) fn pdf_to_epub(
     }
 
     let body_size = median_font_size(&pages);
-    let mut image_hrefs: HashMap<u128, String> = HashMap::new();
-    let mut image_resources: Vec<(String, Vec<u8>)> = Vec::new();
-    for page in &pages {
-        for image in &page.images {
-            if !image_hrefs.contains_key(&image.cache_key) {
-                let href = format!("images/img{}.png", image_hrefs.len());
-                image_hrefs.insert(image.cache_key, href.clone());
-                image_resources.push((href, image.png.as_ref().clone()));
-            }
-        }
-    }
+    let (image_hrefs, image_resources) =
+        collect_image_resources(pages.iter().flat_map(|page| page.images.iter()));
 
     let mut chapters: Vec<EpubChapterData> = Vec::new();
     for (index, page) in pages.iter().enumerate() {
@@ -137,10 +145,34 @@ pub(crate) fn pdf_to_epub(
             body,
         });
     }
+    Ok((chapters, image_resources))
+}
+
+fn collect_image_resources<'a>(
+    images: impl Iterator<Item = &'a PdfImage>,
+) -> (ImageHrefs, ImageResources) {
+    let mut image_hrefs: ImageHrefs = HashMap::new();
+    let mut image_resources: ImageResources = Vec::new();
+    for image in images {
+        if !image_hrefs.contains_key(&image.cache_key) {
+            let href = format!("images/img{}.png", image_hrefs.len());
+            image_hrefs.insert(image.cache_key, href.clone());
+            image_resources.push((href, image.png.as_ref().clone()));
+        }
+    }
+    (image_hrefs, image_resources)
+}
+
+fn build_epub(
+    input_name: &str,
+    input: &[u8],
+    options: ConversionOptions,
+    chapters: Vec<EpubChapterData>,
+    image_resources: ImageResources,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
     if chapters.is_empty() {
         return Err(ConvertError::EbookEmpty);
     }
-
     let mut written: Vec<EpubChapterData> = Vec::new();
     if options.epub_toc {
         written.push(contents_chapter(&chapters));
@@ -176,6 +208,631 @@ pub(crate) fn pdf_to_epub(
         name: output_name(input_name, OutputFormat::Epub.extension()),
         bytes,
     }])
+}
+
+struct StructNode {
+    tag: String,
+    alt: Option<String>,
+    attrs: StructAttrs,
+    children: Vec<StructChild>,
+}
+
+enum StructChild {
+    Node(StructNode),
+    Mcid { page: usize, mcid: i32 },
+}
+
+#[derive(Default)]
+struct StructAttrs {
+    colspan: Option<u32>,
+    rowspan: Option<u32>,
+    ordered_list: bool,
+    heading_level: Option<u8>,
+    uri: Option<String>,
+}
+
+fn parse_tagged_structure(input: &[u8]) -> Option<StructNode> {
+    let document = Document::load_mem(input).ok()?;
+    let page_map: HashMap<ObjectId, usize> = document
+        .get_pages()
+        .into_iter()
+        .map(|(page_number, id)| (id, page_number.saturating_sub(1) as usize))
+        .collect();
+    let catalog = document.catalog().ok()?;
+    let root = catalog.get_deref(b"StructTreeRoot", &document).ok()?;
+    let root_dict = root.as_dict().ok()?;
+    let k = root_dict.get(b"K").ok()?;
+    let mut children = Vec::new();
+    parse_k(&document, k, None, &page_map, &mut children, 0);
+    if children.is_empty() {
+        return None;
+    }
+    Some(StructNode {
+        tag: "Document".to_owned(),
+        alt: None,
+        attrs: StructAttrs::default(),
+        children,
+    })
+}
+
+fn resolve<'a>(document: &'a Document, object: &'a Object) -> &'a Object {
+    let mut current = object;
+    for _ in 0..32 {
+        let Object::Reference(id) = current else {
+            break;
+        };
+        let Ok(next) = document.get_object(*id) else {
+            break;
+        };
+        current = next;
+    }
+    current
+}
+
+fn parse_k(
+    document: &Document,
+    object: &Object,
+    inherited_page: Option<usize>,
+    page_map: &HashMap<ObjectId, usize>,
+    out: &mut Vec<StructChild>,
+    depth: usize,
+) {
+    if depth > 64 {
+        return;
+    }
+    match resolve(document, object) {
+        Object::Array(items) => {
+            for item in items {
+                parse_k(document, item, inherited_page, page_map, out, depth + 1);
+            }
+        }
+        Object::Integer(mcid) => {
+            if let Some(page) = inherited_page {
+                out.push(StructChild::Mcid {
+                    page,
+                    mcid: *mcid as i32,
+                });
+            }
+        }
+        Object::Dictionary(dict) => {
+            if dict.has(b"S") {
+                if let Some(node) =
+                    parse_struct_elem(document, dict, inherited_page, page_map, depth)
+                {
+                    out.push(StructChild::Node(node));
+                }
+            } else if let Ok(mcid) = dict.get(b"MCID").and_then(|object| object.as_i64()) {
+                let page = dict
+                    .get(b"Pg")
+                    .ok()
+                    .and_then(|object| object.as_reference().ok())
+                    .and_then(|id| page_map.get(&id).copied())
+                    .or(inherited_page);
+                if let Some(page) = page {
+                    out.push(StructChild::Mcid {
+                        page,
+                        mcid: mcid as i32,
+                    });
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_struct_elem(
+    document: &Document,
+    dict: &Dictionary,
+    inherited_page: Option<usize>,
+    page_map: &HashMap<ObjectId, usize>,
+    depth: usize,
+) -> Option<StructNode> {
+    let tag = dict
+        .get(b"S")
+        .ok()
+        .and_then(|object| object.as_name().ok())
+        .map(|name| String::from_utf8_lossy(name).into_owned())?;
+    let page = dict
+        .get(b"Pg")
+        .ok()
+        .and_then(|object| object.as_reference().ok())
+        .and_then(|id| page_map.get(&id).copied())
+        .or(inherited_page);
+    let alt = dict
+        .get(b"Alt")
+        .ok()
+        .and_then(|object| object.as_str().ok())
+        .map(pdf::decode_pdf_text);
+    let attrs = parse_struct_attrs(document, dict.get(b"A").ok());
+    let mut children = Vec::new();
+    if let Ok(k) = dict.get(b"K") {
+        parse_k(document, k, page, page_map, &mut children, depth + 1);
+    }
+    Some(StructNode {
+        tag,
+        alt,
+        attrs,
+        children,
+    })
+}
+
+fn parse_struct_attrs(document: &Document, object: Option<&Object>) -> StructAttrs {
+    let mut attrs = StructAttrs::default();
+    let Some(object) = object else {
+        return attrs;
+    };
+    match resolve(document, object) {
+        Object::Dictionary(dict) => parse_struct_attr_dict(dict, &mut attrs),
+        Object::Array(items) => {
+            for item in items {
+                if let Object::Dictionary(dict) = resolve(document, item) {
+                    parse_struct_attr_dict(dict, &mut attrs);
+                }
+            }
+        }
+        _ => {}
+    }
+    attrs
+}
+
+fn parse_struct_attr_dict(dict: &Dictionary, attrs: &mut StructAttrs) {
+    let owner = dict
+        .get(b"O")
+        .ok()
+        .and_then(|object| object.as_name().ok())
+        .and_then(|name| std::str::from_utf8(name).ok())
+        .unwrap_or("");
+    if owner == "Table" {
+        if let Ok(value) = dict.get(b"ColSpan").and_then(|object| object.as_i64()) {
+            attrs.colspan = Some(value.max(1) as u32);
+        }
+        if let Ok(value) = dict.get(b"RowSpan").and_then(|object| object.as_i64()) {
+            attrs.rowspan = Some(value.max(1) as u32);
+        }
+    }
+    if owner == "List" {
+        if let Ok(name) = dict
+            .get(b"ListNumbering")
+            .and_then(|object| object.as_name())
+        {
+            let numbering = std::str::from_utf8(name).unwrap_or("");
+            attrs.ordered_list = matches!(
+                numbering,
+                "Ordered" | "Decimal" | "LowerAlpha" | "UpperAlpha" | "LowerRoman" | "UpperRoman"
+            );
+        }
+    }
+    if owner == "P" {
+        if let Ok(level) = dict.get(b"Level").and_then(|object| object.as_i64()) {
+            attrs.heading_level = Some(level.clamp(1, 6) as u8);
+        }
+    }
+    if owner == "Link" {
+        if let Ok(uri) = dict.get(b"URI").and_then(|object| object.as_str()) {
+            attrs.uri = Some(pdf::decode_pdf_text(uri));
+        }
+    }
+}
+
+fn tagged_chapters(
+    input: &[u8],
+    structure: &StructNode,
+    page_count: usize,
+) -> Result<ChapterBundle, ConvertError> {
+    let mut tagged_pages = pdf::extract_tagged_content(input)?;
+    if tagged_pages.len() < page_count {
+        tagged_pages.resize_with(page_count, Default::default);
+    }
+    let mut needs_fallback = HashSet::new();
+    for (index, page) in tagged_pages.iter().enumerate().take(page_count) {
+        if page.glyphs.is_empty() && page.images.is_empty() && page.actual_text.is_empty() {
+            needs_fallback.insert(index);
+        }
+    }
+    let mut fallback: HashMap<usize, PdfImage> = HashMap::new();
+    if !needs_fallback.is_empty() {
+        pdf::render_pages_with_dimensions(input, |index, _width, _height, image| {
+            if needs_fallback.contains(&index) {
+                if let Some(png) = html_pdf::encode_png(image) {
+                    fallback.insert(
+                        index,
+                        PdfImage {
+                            page: index,
+                            top: 0.0,
+                            left: 0.0,
+                            cache_key: u128::MAX - index as u128,
+                            png: Arc::new(png),
+                        },
+                    );
+                }
+            }
+            Ok(())
+        })?;
+    }
+    let mut all_images: Vec<PdfImage> = Vec::new();
+    for page in &tagged_pages {
+        for images in page.images.values() {
+            all_images.extend(images.iter().cloned());
+        }
+    }
+    for image in fallback.values() {
+        all_images.push(image.clone());
+    }
+    let (image_hrefs, image_resources) = collect_image_resources(all_images.iter());
+    let mut chapters = Vec::new();
+    for index in 0..page_count {
+        let context = TaggedRender {
+            pages: &tagged_pages,
+            image_hrefs: &image_hrefs,
+            target_page: index,
+        };
+        let mut body = render_node(structure, &context, false);
+        if body.trim().is_empty() {
+            if let Some(image) = fallback.get(&index) {
+                if let Some(href) = image_hrefs.get(&image.cache_key) {
+                    body = format!(
+                        "<figure><img src=\"{}\" alt=\"Page {}\"/></figure>\n",
+                        escape_xml(href),
+                        index + 1
+                    );
+                }
+            }
+        }
+        if body.trim().is_empty() {
+            continue;
+        }
+        let title = tagged_page_title(structure, &tagged_pages, index)
+            .unwrap_or_else(|| format!("Page {}", index + 1));
+        chapters.push(EpubChapterData {
+            title,
+            href: format!("chapter-{}.xhtml", chapters.len() + 1),
+            body,
+        });
+    }
+    Ok((chapters, image_resources))
+}
+
+struct TaggedRender<'a> {
+    pages: &'a [TaggedPage],
+    image_hrefs: &'a HashMap<u128, String>,
+    target_page: usize,
+}
+
+fn render_node(node: &StructNode, context: &TaggedRender, inline: bool) -> String {
+    let tag = node.tag.as_str();
+    match tag {
+        "Document" | "Part" | "Art" | "Sect" | "Div" | "TOC" | "Index" => {
+            render_children(node, context, false)
+        }
+        "NonStruct" => render_children(node, context, inline),
+        "P" => wrap_block("p", render_children(node, context, true)),
+        "H1" | "H2" | "H3" | "H4" | "H5" | "H6" => {
+            let level = tag.trim_start_matches('H');
+            wrap_block(&format!("h{level}"), render_children(node, context, true))
+        }
+        "H" | "Title" => {
+            let level = node.attrs.heading_level.unwrap_or(1);
+            wrap_block(&format!("h{level}"), render_children(node, context, true))
+        }
+        "Table" => wrap_block("table", render_children(node, context, false)),
+        "THead" => wrap_block("thead", render_children(node, context, false)),
+        "TBody" => wrap_block("tbody", render_children(node, context, false)),
+        "TFoot" => wrap_block("tfoot", render_children(node, context, false)),
+        "TR" => wrap_block("tr", render_children(node, context, false)),
+        "TH" | "TD" => {
+            let content = render_children(node, context, true);
+            if content.trim().is_empty() {
+                return String::new();
+            }
+            let mut attributes = String::new();
+            if let Some(colspan) = node.attrs.colspan.filter(|value| *value > 1) {
+                attributes.push_str(&format!(" colspan=\"{colspan}\""));
+            }
+            if let Some(rowspan) = node.attrs.rowspan.filter(|value| *value > 1) {
+                attributes.push_str(&format!(" rowspan=\"{rowspan}\""));
+            }
+            let cell_tag = if tag == "TH" { "th" } else { "td" };
+            format!("<{cell_tag}{attributes}>{content}</{cell_tag}>\n")
+        }
+        "L" => {
+            let list_tag = if node.attrs.ordered_list { "ol" } else { "ul" };
+            wrap_block(list_tag, render_children(node, context, false))
+        }
+        "LI" | "TOCI" => wrap_block("li", render_children(node, context, false)),
+        "Lbl" => {
+            let content = render_children(node, context, true);
+            if content.trim().is_empty() {
+                String::new()
+            } else {
+                format!("<span class=\"label\">{content}</span>")
+            }
+        }
+        "LBody" => render_children(node, context, true),
+        "Figure" => render_figure(node, context),
+        "Caption" => {
+            let content = render_children(node, context, true);
+            if content.trim().is_empty() {
+                String::new()
+            } else {
+                format!("<p class=\"caption\">{content}</p>\n")
+            }
+        }
+        "BlockQuote" => wrap_block("blockquote", render_children(node, context, false)),
+        "Code" => {
+            let content = render_children(node, context, true);
+            if content.trim().is_empty() {
+                String::new()
+            } else {
+                format!("<code>{content}</code>")
+            }
+        }
+        "Span" => {
+            let content = render_children(node, context, true);
+            if content.trim().is_empty() {
+                String::new()
+            } else {
+                format!("<span>{content}</span>")
+            }
+        }
+        "Link" => {
+            let content = render_children(node, context, true);
+            if content.trim().is_empty() {
+                String::new()
+            } else if let Some(uri) = &node.attrs.uri {
+                format!("<a href=\"{}\">{content}</a>", escape_xml(uri))
+            } else {
+                format!("<span>{content}</span>")
+            }
+        }
+        "Quote" => {
+            let content = render_children(node, context, true);
+            if content.trim().is_empty() {
+                String::new()
+            } else {
+                format!("<q>{content}</q>")
+            }
+        }
+        "Reference" | "BibEntry" | "Annot" | "Form" => {
+            let content = render_children(node, context, true);
+            if content.trim().is_empty() {
+                String::new()
+            } else {
+                format!("<span>{content}</span>")
+            }
+        }
+        "Note" => wrap_block("aside", render_children(node, context, false)),
+        "Formula" => {
+            let content = render_children(node, context, true);
+            if content.trim().is_empty() {
+                String::new()
+            } else {
+                format!("<span class=\"formula\">{content}</span>")
+            }
+        }
+        "Artifact" => String::new(),
+        _ => render_children(node, context, inline),
+    }
+}
+
+fn wrap_block(tag: &str, content: String) -> String {
+    if content.trim().is_empty() {
+        String::new()
+    } else {
+        format!("<{tag}>{content}</{tag}>\n")
+    }
+}
+
+fn render_children(node: &StructNode, context: &TaggedRender, inline: bool) -> String {
+    let mut parts = Vec::new();
+    for child in &node.children {
+        let rendered = match child {
+            StructChild::Node(child) => render_node(child, context, inline),
+            StructChild::Mcid { page, mcid } if *page == context.target_page => {
+                render_mcid(*page, *mcid, context, inline, None)
+            }
+            _ => String::new(),
+        };
+        if !rendered.trim().is_empty() {
+            parts.push(rendered);
+        }
+    }
+    if inline {
+        join_inline(parts)
+    } else {
+        parts.join("\n")
+    }
+}
+
+fn join_inline(parts: Vec<String>) -> String {
+    let mut out = String::new();
+    for part in parts {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            let last = out.chars().last().unwrap_or(' ');
+            let first = part.chars().next().unwrap_or(' ');
+            let no_space = matches!(
+                first,
+                '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '”' | '’'
+            ) || matches!(last, '(' | '[' | '{' | '“' | '‘');
+            if !no_space && !out.ends_with(' ') && !part.starts_with(' ') {
+                out.push(' ');
+            }
+        }
+        out.push_str(part);
+    }
+    out
+}
+
+fn render_figure(node: &StructNode, context: &TaggedRender) -> String {
+    let alt = node.alt.as_deref().unwrap_or("");
+    let mut parts = Vec::new();
+    for child in &node.children {
+        let rendered = match child {
+            StructChild::Node(child) => render_node(child, context, false),
+            StructChild::Mcid { page, mcid } if *page == context.target_page => {
+                render_mcid(*page, *mcid, context, false, Some(alt))
+            }
+            _ => String::new(),
+        };
+        if !rendered.trim().is_empty() {
+            parts.push(rendered);
+        }
+    }
+    if parts.is_empty() && !alt.is_empty() {
+        return format!("<p>{}</p>\n", escape_xml(alt));
+    }
+    parts.join("\n")
+}
+
+fn render_mcid(
+    page: usize,
+    mcid: i32,
+    context: &TaggedRender,
+    inline: bool,
+    alt: Option<&str>,
+) -> String {
+    let Some(tagged) = context.pages.get(page) else {
+        return String::new();
+    };
+    let text = tagged
+        .actual_text
+        .get(&mcid)
+        .cloned()
+        .unwrap_or_else(|| tagged_text(tagged.glyphs.get(&mcid)));
+    let mut out = String::new();
+    if !text.is_empty() {
+        if inline {
+            out.push_str(&escape_xml(&text));
+        } else {
+            out.push_str(&format!("<p>{}</p>\n", escape_xml(&text)));
+        }
+    }
+    if let Some(images) = tagged.images.get(&mcid) {
+        for image in images {
+            if let Some(href) = context.image_hrefs.get(&image.cache_key) {
+                let alt = alt.unwrap_or("");
+                if inline {
+                    out.push_str(&format!(
+                        "<img src=\"{}\" alt=\"{}\"/>",
+                        escape_xml(href),
+                        escape_xml(alt)
+                    ));
+                } else {
+                    out.push_str(&format!(
+                        "<figure><img src=\"{}\" alt=\"{}\"/></figure>\n",
+                        escape_xml(href),
+                        escape_xml(alt)
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn tagged_text(glyphs: Option<&Vec<TaggedGlyph>>) -> String {
+    let Some(glyphs) = glyphs else {
+        return String::new();
+    };
+    if glyphs.is_empty() {
+        return String::new();
+    }
+    let mut sorted: Vec<&TaggedGlyph> = glyphs.iter().collect();
+    sorted.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
+    let mut lines: Vec<Vec<&TaggedGlyph>> = Vec::new();
+    for glyph in sorted {
+        let same_line = lines
+            .last()
+            .and_then(|line| line.last())
+            .is_some_and(|last| {
+                (glyph.y - last.y).abs() <= last.font_size.max(glyph.font_size) * 0.5
+            });
+        if same_line {
+            lines.last_mut().unwrap().push(glyph);
+        } else {
+            lines.push(vec![glyph]);
+        }
+    }
+    let mut out = String::new();
+    for line in lines {
+        let mut line_text = String::new();
+        let mut last_end: Option<f64> = None;
+        for glyph in line {
+            if let Some(previous_end) = last_end {
+                if glyph.x > previous_end + glyph.font_size * 0.1
+                    && !line_text.ends_with(' ')
+                    && !glyph.text.starts_with(char::is_whitespace)
+                {
+                    line_text.push(' ');
+                }
+            }
+            line_text.push_str(&glyph.text);
+            last_end = Some(glyph.x + glyph.advance);
+        }
+        let line_text = collapse_whitespace(&line_text);
+        if !line_text.is_empty() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(&line_text);
+        }
+    }
+    out
+}
+
+fn tagged_page_title(
+    node: &StructNode,
+    pages: &[TaggedPage],
+    target_page: usize,
+) -> Option<String> {
+    if matches!(
+        node.tag.as_str(),
+        "H1" | "H2" | "H3" | "H4" | "H5" | "H6" | "H" | "Title"
+    ) {
+        let text = collect_node_text(node, pages, target_page);
+        if !text.is_empty() {
+            return Some(truncate_title(&text));
+        }
+    }
+    for child in &node.children {
+        if let StructChild::Node(child) = child {
+            if let Some(title) = tagged_page_title(child, pages, target_page) {
+                return Some(title);
+            }
+        }
+    }
+    None
+}
+
+fn collect_node_text(node: &StructNode, pages: &[TaggedPage], target_page: usize) -> String {
+    let mut parts = Vec::new();
+    for child in &node.children {
+        match child {
+            StructChild::Mcid { page, mcid } if *page == target_page => {
+                if let Some(tagged) = pages.get(*page) {
+                    let text = tagged
+                        .actual_text
+                        .get(mcid)
+                        .cloned()
+                        .unwrap_or_else(|| tagged_text(tagged.glyphs.get(mcid)));
+                    if !text.is_empty() {
+                        parts.push(text);
+                    }
+                }
+            }
+            StructChild::Node(child) => {
+                let text = collect_node_text(child, pages, target_page);
+                if !text.is_empty() {
+                    parts.push(text);
+                }
+            }
+            _ => {}
+        }
+    }
+    parts.join(" ")
 }
 
 /// Converts an EPUB to a PDF through the shared HTML layout engine. Each
@@ -772,6 +1429,11 @@ mod tests {
         let html = epub_html(&epub[0].bytes);
         assert!(html.contains("<h1>"), "{html}");
         assert!(html.contains("<p>"), "{html}");
+        assert!(html.contains("<table>"), "{html}");
+        assert!(html.contains("<th>Format</th>"), "{html}");
+        assert!(html.contains("<td>PNG</td>"), "{html}");
+        assert!(html.contains("<td>image crate</td>"), "{html}");
+        assert!(!html.contains("<p>Format Encoder Lossless"), "{html}");
 
         let with_toc = convert_bytes_with_options(
             "report.pdf",

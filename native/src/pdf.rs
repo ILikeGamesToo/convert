@@ -17,7 +17,9 @@
 //! rather than rendered.
 
 use crate::error::ConvertError;
-use hayro::hayro_interpret::font::GlyphRun;
+use hayro::hayro_interpret::font::{Glyph, GlyphRun};
+use hayro::hayro_interpret::hayro_cmap::BfString;
+use hayro::hayro_interpret::hayro_syntax::object::{Dict, String as PdfString};
 use hayro::hayro_interpret::hayro_syntax::page::Page;
 use hayro::hayro_interpret::hayro_syntax::{LoadPdfError, Pdf};
 use hayro::hayro_interpret::{
@@ -25,14 +27,14 @@ use hayro::hayro_interpret::{
     ImageData, ImageDrawProps, InterpreterCache, InterpreterSettings, LumaData, Paint, SoftMask,
     TransformExt,
 };
-use hayro::kurbo::{BezPath, Rect};
+use hayro::kurbo::{BezPath, Point, Rect};
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::peniko::ImageAlphaType;
 use hayro::vello_cpu::Pixmap;
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use hayro_svg::{RenderCache as SvgRenderCache, SvgRenderSettings};
 use image::DynamicImage;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// The largest page edge this app will rasterise, in pixels. The rasteriser
@@ -109,6 +111,7 @@ const MAX_EBOOK_IMAGE_PIXELS: usize = 16_000_000;
 
 /// One raster image drawn on a PDF page, with its placement in page points
 /// (origin at the top-left, y growing downward) and its PNG bytes.
+#[derive(Clone)]
 pub(crate) struct PdfImage {
     pub(crate) page: usize,
     pub(crate) top: f64,
@@ -154,6 +157,242 @@ pub(crate) fn extract_images(bytes: &[u8]) -> Result<Vec<PdfImage>, ConvertError
         Err(_) => Err(ConvertError::Pdf(
             "the PDF image extractor stopped on a malformed document".to_owned(),
         )),
+    }
+}
+
+/// One positioned glyph collected from a tagged PDF's marked content.
+pub(crate) struct TaggedGlyph {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) font_size: f64,
+    pub(crate) advance: f64,
+    pub(crate) text: String,
+}
+
+/// The marked-content text and images of one PDF page, keyed by MCID.
+#[derive(Default)]
+pub(crate) struct TaggedPage {
+    pub(crate) glyphs: HashMap<i32, Vec<TaggedGlyph>>,
+    pub(crate) images: HashMap<i32, Vec<PdfImage>>,
+    pub(crate) actual_text: HashMap<i32, String>,
+}
+
+/// Extracts text and images per marked-content ID from every page.
+///
+/// The structure tree in a tagged PDF points at MCIDs; this collector gives
+/// the EPUB writer the content those IDs refer to without re-parsing the
+/// content stream. Pages without marked content come back empty.
+pub(crate) fn extract_tagged_content(bytes: &[u8]) -> Result<Vec<TaggedPage>, ConvertError> {
+    let extract = || {
+        let document = open(bytes)?;
+        let cache = InterpreterCache::new();
+        let settings = InterpreterSettings::default();
+        let mut pages: Vec<TaggedPage> = Vec::new();
+        let mut encoded: HashMap<u128, Arc<Vec<u8>>> = HashMap::new();
+        for (page_index, page) in document.pages().iter().enumerate() {
+            let (width, height) = page.render_dimensions();
+            let transform = page.initial_transform(true).to_kurbo();
+            let mut context = Context::new(
+                transform,
+                Rect::new(0.0, 0.0, width as f64, height as f64),
+                &cache,
+                page.xref(),
+                settings.clone(),
+            );
+            pages.push(TaggedPage::default());
+            let mut device = TaggedDevice {
+                page: page_index,
+                pages: &mut pages,
+                encoded: &mut encoded,
+                mcid_stack: Vec::new(),
+                seen: HashSet::new(),
+            };
+            interpret_page(page, &mut context, &mut device);
+        }
+        Ok(pages)
+    };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(extract)) {
+        Ok(result) => result,
+        Err(_) => Err(ConvertError::Pdf(
+            "the PDF text extractor stopped on a malformed document".to_owned(),
+        )),
+    }
+}
+
+struct TaggedDevice<'a> {
+    page: usize,
+    pages: &'a mut Vec<TaggedPage>,
+    encoded: &'a mut HashMap<u128, Arc<Vec<u8>>>,
+    mcid_stack: Vec<Option<i32>>,
+    seen: HashSet<(i32, i64, i64, String)>,
+}
+
+impl TaggedDevice<'_> {
+    fn current_mcid(&self) -> Option<i32> {
+        self.mcid_stack.last().copied().flatten()
+    }
+}
+
+impl<'pdf> Device<'pdf> for TaggedDevice<'_> {
+    fn draw_path(&mut self, _path: &BezPath, _props: DrawProps<'pdf>, _draw_mode: &DrawMode) {}
+
+    fn push_clip_path(&mut self, _clip_path: &ClipPath) {}
+
+    fn push_transparency_group(
+        &mut self,
+        _opacity: f32,
+        _mask: Option<SoftMask<'pdf>>,
+        _blend_mode: BlendMode,
+    ) {
+    }
+
+    fn draw_glyph_run(
+        &mut self,
+        glyph_run: &GlyphRun<'_, 'pdf>,
+        props: DrawProps<'pdf>,
+        _draw_mode: &DrawMode,
+    ) {
+        let Some(mcid) = self.current_mcid() else {
+            return;
+        };
+        for glyph in glyph_run.glyphs() {
+            let Some(unicode) = glyph.as_unicode() else {
+                continue;
+            };
+            let text = match unicode {
+                BfString::Char(character) => character.to_string(),
+                BfString::String(value) => value,
+            };
+            if text.is_empty() {
+                continue;
+            }
+            let full = props.transform * glyph.transform();
+            let origin = full * Point::new(0.0, 0.0);
+            let y_axis = full * Point::new(0.0, 1.0);
+            let font_size =
+                ((y_axis.x - origin.x).powi(2) + (y_axis.y - origin.y).powi(2)).sqrt() * 1000.0;
+            let font_size = if font_size.is_finite() && font_size > 0.0 {
+                font_size
+            } else {
+                1.0
+            };
+            let advance = match &**glyph {
+                Glyph::Outline(outline) => outline.advance_width(),
+                Glyph::Type3(type3) => type3.advance_width(),
+            }
+            .map(|width| width as f64 / 1000.0 * font_size)
+            .unwrap_or(0.0);
+            let key = (
+                mcid,
+                (origin.x * 100.0).round() as i64,
+                (origin.y * 100.0).round() as i64,
+                text.clone(),
+            );
+            if !self.seen.insert(key) {
+                continue;
+            }
+            self.pages[self.page]
+                .glyphs
+                .entry(mcid)
+                .or_default()
+                .push(TaggedGlyph {
+                    x: origin.x,
+                    y: origin.y,
+                    font_size,
+                    advance,
+                    text,
+                });
+        }
+    }
+
+    fn draw_image(&mut self, image: Image<'pdf, '_>, props: ImageDrawProps<'pdf>) {
+        let Some(mcid) = self.current_mcid() else {
+            return;
+        };
+        let key = image.cache_key();
+        let local = Rect::new(0.0, 0.0, image.width() as f64, image.height() as f64);
+        let bbox = props.transform.transform_rect_bbox(local);
+        if !(bbox.width().is_finite() && bbox.height().is_finite())
+            || bbox.width() <= 0.0
+            || bbox.height() <= 0.0
+        {
+            return;
+        }
+        let page = &mut self.pages[self.page];
+        if page
+            .images
+            .get(&mcid)
+            .is_some_and(|images| images.iter().any(|existing| existing.cache_key == key))
+        {
+            return;
+        }
+        let png = if let Some(png) = self.encoded.get(&key) {
+            Arc::clone(png)
+        } else {
+            let Some(png) = encode_image(&image) else {
+                return;
+            };
+            let png = Arc::new(png);
+            self.encoded.insert(key, Arc::clone(&png));
+            png
+        };
+        page.images.entry(mcid).or_default().push(PdfImage {
+            page: self.page,
+            top: bbox.y0,
+            left: bbox.x0,
+            cache_key: key,
+            png,
+        });
+    }
+
+    fn pop_clip(&mut self) {}
+
+    fn pop_transparency_group(&mut self) {}
+
+    fn begin_marked_content(&mut self, tag: &[u8], properties: Option<&Dict<'_>>) {
+        let mcid = properties.and_then(|properties| properties.get::<i32>(b"MCID"));
+        if let (Some(mcid), Some(properties)) = (mcid, properties) {
+            if let Some(actual) = properties.get::<PdfString>(b"ActualText") {
+                let text = decode_pdf_text(actual.as_bytes());
+                if !text.is_empty() {
+                    self.pages[self.page].actual_text.insert(mcid, text);
+                }
+            }
+        }
+        let inherited = self.current_mcid();
+        let current = if tag == b"Artifact" {
+            None
+        } else {
+            mcid.or(inherited)
+        };
+        self.mcid_stack.push(current);
+    }
+
+    fn end_marked_content(&mut self) {
+        self.mcid_stack.pop();
+    }
+}
+
+/// Decodes a PDF text string, honouring the UTF-16 byte-order marks.
+pub(crate) fn decode_pdf_text(bytes: &[u8]) -> String {
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = rest
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_be_bytes(*pair))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        let units: Vec<u16> = rest
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
     }
 }
 

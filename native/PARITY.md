@@ -527,15 +527,20 @@ is read as it is; both split into chapters at their top-level `h1`, and a
 document without one becomes a single chapter named after the file. Text becomes
 one chapter of paragraphs, and text → EPUB → text round-trips exactly.
 
-**PDF to EPUB.** `pdf → epub` reads text with `pdf-extract` and raster images
-with `hayro`'s interpreter, groups text into lines and paragraphs, infers
-headings from the relative font size, and writes a validated EPUB with one
-chapter per page. Raster images are embedded as PNG resources; a page with
-neither text nor an extracted image is rendered to a page image so scanned or
-vector-only pages still reach the book. `--epub-toc` (or the GUI's Table of
-contents toggle) adds a contents page; the EPUB navigation document is always
-written. Text is reflowed, not positioned: multi-column layouts are read in
-stream order, and vector art is not converted to SVG.
+**PDF to EPUB.** `pdf → epub` writes a validated EPUB with one chapter per page.
+A **tagged PDF** is translated from its `/StructTreeRoot` structure tree:
+`hayro`'s marked-content hooks collect the text and raster images for each
+MCID, and the structure tags become XHTML (`P`, `H1`–`H6`, `Table`/`TR`/`TH`/`TD`,
+`L`/`LI`, `Figure`, `Link`, `Span`, and the other standard tags). Tables,
+headings, lists and figures therefore keep their structure instead of being
+flattened into paragraphs. An **untagged PDF** falls back to `pdf-extract` text
+and `hayro` images, groups text into lines and paragraphs, and infers headings
+from the relative font size. Raster images are embedded as PNG resources; a page
+with neither tagged content nor an extracted image is rendered to a page image
+so scanned or vector-only pages still reach the book. `--epub-toc` (or the GUI's
+Table of contents toggle) adds a contents page; the EPUB navigation document is
+always written. Text is reflowed, not positioned: multi-column layouts are read
+in stream order, and vector art is not converted to SVG.
 
 **What is not carried:** stylesheets, fonts and media. One conversion is one
 input format to one output format, and a container's own formats are its output
@@ -708,10 +713,13 @@ whichever track is decoded.
   are embedded. Form controls are not interactive (task-list checkboxes become
   `[ ]`/`[x]` text), and the site's own HTML → PDF path is narrower still
   (inline styles only). Full browser CSS fidelity would need a browser engine.
-- **PDF and EPUB layout:** `pdf → epub` reflows text and raster images but does
-  not reconstruct columns, tables, vector art or fonts; `epub → pdf` uses the
-  shared flow layout engine and a small CSS subset, so complex EPUB CSS, inline
-  SVG and fixed-layout books are not reproduced.
+- **PDF and EPUB layout:** `pdf → epub` preserves the structure tree of a tagged
+  PDF (headings, paragraphs, tables, lists, figures and links), but untagged
+  PDFs are reflowed from text positions and do not reconstruct columns, tables,
+  vector art or fonts; artifacts such as vector art are not carried into EPUB
+  even when tagged. `epub → pdf` uses the shared flow layout engine and a small
+  CSS subset, so complex EPUB CSS, inline SVG and fixed-layout books are not
+  reproduced.
 - **Packaging/auto-update:** the release workflow builds binaries, but installer
   signing and an updater are infrastructure work that needs certificates and a
   release channel.
