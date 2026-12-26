@@ -103,6 +103,8 @@ pub enum OutputFormat {
     Jng,
     /// DirectDraw Surface texture, written as uncompressed BGRA8.
     Dds,
+    /// Photoshop PSD image, written as a flat raw RGB or RGBA document.
+    Psd,
     /// Apple icon image, written as a set of PNG chunks.
     Icns,
     /// Windows cursor, written as an ICO with a zero hotspot.
@@ -122,7 +124,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 70] = [
+    pub const ALL: [Self; 71] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -185,6 +187,7 @@ impl OutputFormat {
         Self::Gif87,
         Self::Jng,
         Self::Dds,
+        Self::Psd,
         Self::Icns,
         Self::Cur,
         Self::Docx,
@@ -259,6 +262,7 @@ impl OutputFormat {
             Self::Gif87 => "GIF87a image",
             Self::Jng => "JNG image",
             Self::Dds => "DDS texture",
+            Self::Psd => "Photoshop PSD image",
             Self::Icns => "Apple icon",
             Self::Cur => "Windows cursor",
             Self::Docx => "DOCX document",
@@ -282,6 +286,7 @@ impl OutputFormat {
                     | Self::Gif87
                     | Self::Jng
                     | Self::Dds
+                    | Self::Psd
                     | Self::Icns
                     | Self::Cur
                     | Self::Eps
@@ -416,6 +421,7 @@ impl OutputFormat {
             Self::Gif87 => "gif87",
             Self::Jng => "jng",
             Self::Dds => "dds",
+            Self::Psd => "psd",
             Self::Icns => "icns",
             Self::Cur => "cur",
             Self::Docx => "docx",
@@ -481,6 +487,7 @@ impl OutputFormat {
             | Self::Gif87
             | Self::Jng
             | Self::Dds
+            | Self::Psd
             | Self::Icns
             | Self::Cur => {
                 is_image_input_extension(&extension)

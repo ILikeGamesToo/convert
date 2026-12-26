@@ -430,6 +430,7 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Gif87
         | OutputFormat::Jng
         | OutputFormat::Dds
+        | OutputFormat::Psd
         | OutputFormat::Icns
         | OutputFormat::Cur
         | OutputFormat::Svg
@@ -491,6 +492,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Gif87 => "GIF87",
         OutputFormat::Jng => "JNG",
         OutputFormat::Dds => "DDS",
+        OutputFormat::Psd => "PSD",
         OutputFormat::Icns => "ICNS",
         OutputFormat::Cur => "CUR",
         OutputFormat::Bmp => "BMP",
@@ -566,6 +568,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Gif87 => "GIF87a image",
         OutputFormat::Jng => "JNG image",
         OutputFormat::Dds => "DirectDraw Surface texture",
+        OutputFormat::Psd => "Photoshop PSD image",
         OutputFormat::Icns => "Apple icon image",
         OutputFormat::Cur => "Windows cursor",
         OutputFormat::Bmp => "BMP image",
@@ -4796,6 +4799,7 @@ fn main() {
                 OutputFormat::Gif87,
                 OutputFormat::Jng,
                 OutputFormat::Dds,
+                OutputFormat::Psd,
                 OutputFormat::Icns,
                 OutputFormat::Cur,
                 OutputFormat::Docx,
@@ -4854,6 +4858,7 @@ fn main() {
                 OutputFormat::Gif87,
                 OutputFormat::Jng,
                 OutputFormat::Dds,
+                OutputFormat::Psd,
                 OutputFormat::Icns,
                 OutputFormat::Cur,
                 OutputFormat::Docx,
@@ -4954,6 +4959,7 @@ fn main() {
                 OutputFormat::Gif87,
                 OutputFormat::Jng,
                 OutputFormat::Dds,
+                OutputFormat::Psd,
                 OutputFormat::Icns,
                 OutputFormat::Cur,
                 OutputFormat::Docx,
@@ -5008,6 +5014,7 @@ fn main() {
             OutputFormat::Gif87,
             OutputFormat::Jng,
             OutputFormat::Dds,
+            OutputFormat::Psd,
             OutputFormat::Icns,
             OutputFormat::Cur,
             OutputFormat::Docx,

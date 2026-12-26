@@ -192,7 +192,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "svgz" => FormatIcon::Svg,
         // image/vnd.radiance, image/qoi, image/x-portable-arbitrarymap,
         // image/x-farbfeld, image/png (APNG)
-        "apng" | "ff" | "gif87" | "hdr" | "jng" | "pam" | "qoi" => FormatIcon::Image,
+        "apng" | "ff" | "gif87" | "hdr" | "jng" | "pam" | "qoi" | "psd" => FormatIcon::Image,
         _ => return None,
     })
 }
