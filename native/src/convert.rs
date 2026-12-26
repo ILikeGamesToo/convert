@@ -387,6 +387,10 @@ pub fn convert_bytes_with_video_control(
             let pdf = text_to_pdf(input, options)?;
             return render_pdf_pages(input_name, &pdf, target, options);
         }
+        if is_latex_extension(&extension) {
+            let pdf = crate::latex::convert(input_name, input, OutputFormat::Pdf, options)?;
+            return render_pdf_pages(input_name, &pdf[0].bytes, target, options);
+        }
     }
 
     if target.is_image_target() {
@@ -648,7 +652,7 @@ pub fn convert_bytes_with_video_control(
 /// page with a zero-based page suffix, which is what the web app's pdf handler
 /// does. Encoding happens inside the render callback so a long document is
 /// encoded and released page by page rather than held in memory as a whole.
-fn render_pdf_pages(
+pub(crate) fn render_pdf_pages(
     input_name: &str,
     input: &[u8],
     target: OutputFormat,
@@ -778,6 +782,11 @@ fn convert_svg_target(
         return render_pdf_svg_pages(input_name, &pdf, target, options);
     }
 
+    if is_latex_extension(&extension) {
+        let pdf = crate::latex::convert(input_name, input, OutputFormat::Pdf, options)?;
+        return render_pdf_svg_pages(input_name, &pdf[0].bytes, target, options);
+    }
+
     if extension == "svg" {
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),
@@ -811,7 +820,7 @@ fn convert_svg_target(
 /// Writes every page of a PDF as a standalone SVG document, one output file per
 /// page with the same zero-based suffix the raster path uses. The document is
 /// vector, so nothing is rasterised and nothing is encoded.
-fn render_pdf_svg_pages(
+pub(crate) fn render_pdf_svg_pages(
     input_name: &str,
     input: &[u8],
     target: OutputFormat,

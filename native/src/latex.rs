@@ -732,6 +732,19 @@ pub(crate) fn convert(
                 bytes,
             }]);
         }
+        OutputFormat::Svg | OutputFormat::Svgz => {
+            let pdf = crate::markup_pdf::convert(input_name, html.as_bytes(), "html", options)?;
+            return crate::convert::render_pdf_svg_pages(
+                input_name,
+                &pdf[0].bytes,
+                target,
+                options,
+            );
+        }
+        _ if target.is_image_target() => {
+            let pdf = crate::markup_pdf::convert(input_name, html.as_bytes(), "html", options)?;
+            return crate::convert::render_pdf_pages(input_name, &pdf[0].bytes, target, options);
+        }
         _ => return Err(unsupported("tex", target)),
     };
     Ok(vec![ConvertedFile {
@@ -803,5 +816,13 @@ C & D \\
         let pptx = crate::convert::convert_bytes("paper.tex", SAMPLE, OutputFormat::Pptx).unwrap();
         assert_eq!(pptx[0].name, std::path::PathBuf::from("paper.pptx"));
         assert!(pptx[0].bytes.starts_with(b"PK"));
+
+        let png = crate::convert::convert_bytes("paper.tex", SAMPLE, OutputFormat::Png).unwrap();
+        assert_eq!(png[0].name, std::path::PathBuf::from("paper_0.png"));
+        assert!(png[0].bytes.starts_with(b"\x89PNG"));
+
+        let svg = crate::convert::convert_bytes("paper.tex", SAMPLE, OutputFormat::Svg).unwrap();
+        assert_eq!(svg[0].name, std::path::PathBuf::from("paper_0.svg"));
+        assert!(svg[0].bytes.starts_with(b"<svg"));
     }
 }
