@@ -567,7 +567,16 @@ impl OutputFormat {
             }
             Self::Mov | Self::Avi => is_video_input_extension(&extension),
             Self::Zip | Self::Tar | Self::TarGz | Self::Gzip => true,
-            Self::Cbz => is_archive_name(file_name),
+            Self::Cbz => {
+                is_archive_name(file_name)
+                    || is_pdf_extension(&extension)
+                    || is_epub_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_latex_extension(&extension)
+                    || extension == "txt"
+            }
             Self::Ttf | Self::Otf | Self::Woff | Self::Woff2 => is_font_extension(&extension),
             Self::Svg | Self::Svgz => {
                 is_font_extension(&extension)
@@ -910,14 +919,15 @@ mod tests {
     }
 
     #[test]
-    fn cbz_is_a_zip_comic_target_for_archive_inputs_only() {
+    fn cbz_is_a_zip_comic_target_for_archives_and_documents() {
         assert_eq!(OutputFormat::Cbz.extension(), "cbz");
         assert_eq!(OutputFormat::Cbz.label(), "Comic book archive (CBZ)");
         assert!(OutputFormat::Cbz.supports_input("comic.cbr"));
         assert!(OutputFormat::Cbz.supports_input("comic.cb7"));
         assert!(OutputFormat::Cbz.supports_input("comic.cbz"));
+        assert!(OutputFormat::Cbz.supports_input("comic.pdf"));
+        assert!(OutputFormat::Cbz.supports_input("notes.txt"));
         assert!(!OutputFormat::Cbz.supports_input("page.png"));
-        assert!(!OutputFormat::Cbz.supports_input("notes.txt"));
         assert!(OutputFormat::ALL.contains(&OutputFormat::Cbz));
     }
     #[test]

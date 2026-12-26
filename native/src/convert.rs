@@ -130,6 +130,38 @@ pub fn convert_bytes_with_video_control(
             control,
         );
     }
+    if target == OutputFormat::Cbz && !is_archive_name(input_name) {
+        let pdf = if is_pdf_extension(&extension) {
+            input.to_vec()
+        } else {
+            convert_bytes_with_video_control(
+                input_name,
+                input,
+                OutputFormat::Pdf,
+                options,
+                video,
+                control,
+            )?[0]
+                .bytes
+                .clone()
+        };
+        let pages = render_pdf_pages(input_name, &pdf, OutputFormat::Png, options)?;
+        let entries: Vec<(PathBuf, Vec<u8>)> = pages
+            .into_iter()
+            .enumerate()
+            .map(|(index, page)| {
+                (
+                    PathBuf::from(format!("page_{:03}.png", index + 1)),
+                    page.bytes,
+                )
+            })
+            .collect();
+        let bytes = create_zip(&entries, options.archive_compression)?;
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
     if matches!(target, OutputFormat::Zip | OutputFormat::Cbz) {
         let entries = archive_entries(input_name, input)?;
         let bytes = create_zip(&entries, options.archive_compression)?;
@@ -989,5 +1021,24 @@ mod tests {
     fn reports_unsupported_format_pairs() {
         let error = convert_bytes("movie.mp4", b"not a movie", OutputFormat::Pdf).unwrap_err();
         assert!(matches!(error, ConvertError::Unsupported { .. }));
+    }
+
+    #[test]
+    fn writes_pdf_and_document_pages_as_cbz() {
+        let pdf = convert_bytes("note.txt", b"hello comic", OutputFormat::Pdf).unwrap();
+        let cbz = convert_bytes("note.pdf", &pdf[0].bytes, OutputFormat::Cbz).unwrap();
+        assert_eq!(cbz[0].name, PathBuf::from("note.cbz"));
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&cbz[0].bytes)).unwrap();
+        assert_eq!(archive.len(), 1);
+        let mut page = archive.by_index(0).unwrap();
+        assert_eq!(page.name(), "page_001.png");
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut page, &mut bytes).unwrap();
+        assert!(bytes.starts_with(b"\x89PNG"));
+
+        let html = convert_bytes("note.html", b"<h1>Comic</h1>", OutputFormat::Cbz).unwrap();
+        assert_eq!(html[0].name, PathBuf::from("note.cbz"));
+        let archive = zip::ZipArchive::new(std::io::Cursor::new(&html[0].bytes)).unwrap();
+        assert_eq!(archive.len(), 1);
     }
 }
