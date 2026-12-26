@@ -98,10 +98,12 @@ pub enum OutputFormat {
     Docx,
     /// A PDF written as a PowerPoint presentation with one PNG page per slide.
     Pptx,
+    /// An Excel workbook written from tabular data or office tables.
+    Xlsx,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 61] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -162,6 +164,7 @@ impl OutputFormat {
         Self::Jng,
         Self::Docx,
         Self::Pptx,
+        Self::Xlsx,
     ];
 
     pub fn label(self) -> &'static str {
@@ -226,6 +229,7 @@ impl OutputFormat {
             Self::Jng => "JNG image",
             Self::Docx => "DOCX document",
             Self::Pptx => "PPTX presentation",
+            Self::Xlsx => "Excel workbook",
         }
     }
 
@@ -343,6 +347,7 @@ impl OutputFormat {
             Self::Jng => "jng",
             Self::Docx => "docx",
             Self::Pptx => "pptx",
+            Self::Xlsx => "xlsx",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -454,6 +459,15 @@ impl OutputFormat {
                     || extension == "svgz"
             }
             Self::Docx | Self::Pptx => is_pdf_extension(&extension),
+            Self::Xlsx => {
+                is_data_extension(&extension)
+                    || matches!(
+                        extension.as_str(),
+                        "docx" | "xlsx" | "xls" | "ods" | "odt" | "pptx"
+                    )
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+            }
             Self::Epub => {
                 extension == "txt"
                     || is_markdown_extension(&extension)

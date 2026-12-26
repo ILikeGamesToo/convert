@@ -462,9 +462,11 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         OutputFormat::Ttf | OutputFormat::Otf | OutputFormat::Woff | OutputFormat::Woff2 => {
             FormatCategory::Font
         }
-        OutputFormat::Epub | OutputFormat::Html | OutputFormat::Docx | OutputFormat::Pptx => {
-            FormatCategory::Document
-        }
+        OutputFormat::Epub
+        | OutputFormat::Html
+        | OutputFormat::Docx
+        | OutputFormat::Pptx
+        | OutputFormat::Xlsx => FormatCategory::Document,
         OutputFormat::Markdown => FormatCategory::Text,
     }
 }
@@ -531,6 +533,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Markdown => "MD",
         OutputFormat::Docx => "DOCX",
         OutputFormat::Pptx => "PPTX",
+        OutputFormat::Xlsx => "XLSX",
     }
 }
 
@@ -596,6 +599,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Markdown => "Markdown document",
         OutputFormat::Docx => "Word document (page images)",
         OutputFormat::Pptx => "PowerPoint presentation (page images)",
+        OutputFormat::Xlsx => "Excel workbook",
     }
 }
 
