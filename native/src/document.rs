@@ -613,7 +613,9 @@ mod tests {
     }
     #[test]
     fn rejects_pdf_output_for_unstructured_data() {
-        let error = convert_bytes("data.csv", b"name\nvalue\n", OutputFormat::Pdf).unwrap_err();
+        let pdf = convert_bytes("data.csv", b"name\nvalue\n", OutputFormat::Pdf).unwrap();
+        assert!(pdf[0].bytes.starts_with(b"%PDF-"));
+        let error = convert_bytes("data.bin", &[0, 1, 2, 3], OutputFormat::Pdf).unwrap_err();
         assert!(matches!(error, ConvertError::Unsupported { .. }));
     }
 }

@@ -422,7 +422,7 @@ impl OutputFormat {
                     || extension == "txt"
             }
             Self::Pdf => {
-                extension == "txt"
+                is_data_extension(&extension)
                     || is_image_input_extension(&extension)
                     || is_epub_extension(&extension)
                     || crate::office_pdf::supports_extension(&extension)

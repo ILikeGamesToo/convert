@@ -267,6 +267,9 @@ pub fn convert_bytes_with_video_control(
         }
         let bytes = if extension == "txt" {
             text_to_pdf(input, options)?
+        } else if is_data_extension(&extension) {
+            let html = crate::xlsx_write::data_html(&extension, input)?;
+            return crate::markup_pdf::convert(input_name, html.as_bytes(), "html", options);
         } else if is_image_input_extension(&extension) {
             image_to_pdf(input, &extension, options)?
         } else {
@@ -477,15 +480,15 @@ pub fn convert_bytes_with_video_control(
             }]);
         }
         if is_data_extension(&extension) {
-            let text = if extension == "txt" {
-                crate::text::decode_text(input)?
+            let html = if extension == "txt" {
+                let text = crate::text::decode_text(input)?;
+                format!(
+                    "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><pre>{}</pre></body></html>",
+                    crate::html_pdf::escape_xml(&text)
+                )
             } else {
-                String::from_utf8_lossy(input).into_owned()
+                crate::xlsx_write::data_html(&extension, input)?
             };
-            let html = format!(
-                "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><pre>{}</pre></body></html>",
-                crate::html_pdf::escape_xml(&text)
-            );
             return Ok(vec![ConvertedFile {
                 name: output_name(input_name, target.extension()),
                 bytes: html.into_bytes(),

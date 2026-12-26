@@ -503,6 +503,59 @@ fn sheets_from_office(kind: OfficeKind, input: &[u8]) -> Result<Vec<Sheet>, Conv
     }
 }
 
+fn rows_for_data(extension: &str, input: &[u8]) -> Result<Vec<Vec<Cell>>, ConvertError> {
+    let text = if extension == "txt" {
+        decode_text(input)?
+    } else {
+        String::from_utf8(input.to_vec())?
+    };
+    Ok(match extension {
+        "csv" => rows_from_csv(&text, b',')?,
+        "tsv" => rows_from_csv(&text, b'\t')?,
+        "txt" => rows_from_text(&text),
+        "xml" => {
+            let value = xml_to_json(&text)?;
+            rows_from_json(&xml_to_rows(&value))
+        }
+        _ => {
+            let value = parse_data_to_json(extension, &text)?;
+            rows_from_json(&value)
+        }
+    })
+}
+
+/// A self-contained HTML table for a tabular input, used by the HTML and PDF
+/// targets.
+pub(crate) fn data_html(extension: &str, input: &[u8]) -> Result<String, ConvertError> {
+    let rows = rows_for_data(extension, input)?;
+    let mut html = String::from(
+        "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><style>table{border-collapse:collapse}td,th{border:1px solid #666;padding:3pt}</style></head><body><table>",
+    );
+    for row in rows {
+        html.push_str("<tr>");
+        for cell in row {
+            match cell {
+                Cell::Text(text) => {
+                    html.push_str(&format!("<td>{}</td>", crate::html_pdf::escape_xml(&text)));
+                }
+                Cell::Number(value) => {
+                    html.push_str(&format!("<td>{value}</td>"));
+                }
+                Cell::Bool(value) => {
+                    html.push_str(&format!(
+                        "<td>{}</td>",
+                        if value { "true" } else { "false" }
+                    ));
+                }
+                Cell::Empty => html.push_str("<td></td>"),
+            }
+        }
+        html.push_str("</tr>");
+    }
+    html.push_str("</table></body></html>");
+    Ok(html)
+}
+
 pub(crate) fn convert(
     input_name: &str,
     input: &[u8],
@@ -511,27 +564,9 @@ pub(crate) fn convert(
     let sheets = if let Some(kind) = office::detect(input_name, input)? {
         sheets_from_office(kind, input)?
     } else if is_data_extension(extension) {
-        let text = if extension == "txt" {
-            decode_text(input)?
-        } else {
-            String::from_utf8(input.to_vec())?
-        };
-        let rows = match extension {
-            "csv" => rows_from_csv(&text, b',')?,
-            "tsv" => rows_from_csv(&text, b'\t')?,
-            "txt" => rows_from_text(&text),
-            "xml" => {
-                let value = xml_to_json(&text)?;
-                rows_from_json(&xml_to_rows(&value))
-            }
-            _ => {
-                let value = parse_data_to_json(extension, &text)?;
-                rows_from_json(&value)
-            }
-        };
         vec![Sheet {
             name: "Sheet1".to_owned(),
-            rows,
+            rows: rows_for_data(extension, input)?,
         }]
     } else if is_html_extension(extension) {
         let html = decode_text(input)?;
@@ -676,6 +711,24 @@ mod tests {
         .unwrap();
         let sheets = read_workbook(&html[0].bytes);
         assert_eq!(sheets[0].1[1], vec!["Ada", "36"]);
+    }
+
+    #[test]
+    fn tabular_data_becomes_html_and_pdf() {
+        let html = convert_bytes("people.csv", b"name,age\nAda,36\n", OutputFormat::Html).unwrap();
+        let html = String::from_utf8(html[0].bytes.clone()).unwrap();
+        assert!(html.contains("<table>"), "{html}");
+        assert!(html.contains("<td>Ada</td>"), "{html}");
+
+        let pdf = convert_bytes("people.csv", b"name,age\nAda,36\n", OutputFormat::Pdf).unwrap();
+        assert!(pdf[0].bytes.starts_with(b"%PDF-"));
+        let pdf = convert_bytes(
+            "rows.xml",
+            b"<rows><row><name>Ada</name></row></rows>",
+            OutputFormat::Pdf,
+        )
+        .unwrap();
+        assert!(pdf[0].bytes.starts_with(b"%PDF-"));
     }
 
     #[test]
