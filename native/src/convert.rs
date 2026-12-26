@@ -414,6 +414,10 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
+    if target == OutputFormat::Xlsx {
+        return crate::xlsx_write::convert(input_name, input, &extension);
+    }
+
     // An office document is extracted, never rendered: its content goes to the
     // text and data targets, and the container rather than the name decides
     // which office format it is.

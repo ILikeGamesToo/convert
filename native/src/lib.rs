@@ -33,6 +33,7 @@ mod test_support;
 mod text;
 mod trace;
 mod video;
+mod xlsx_write;
 
 pub use archive::extract_archive;
 pub use audio::{

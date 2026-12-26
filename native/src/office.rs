@@ -557,6 +557,15 @@ struct Paragraph {
 }
 
 fn docx_text(input: &[u8]) -> Result<String, ConvertError> {
+    let blocks = docx_blocks_of(input)?;
+    let text = render_blocks(&blocks);
+    if text.is_empty() {
+        return Err(ConvertError::OfficeEmptyBody { format: "DOCX" });
+    }
+    Ok(text)
+}
+
+fn docx_blocks_of(input: &[u8]) -> Result<Vec<Block>, ConvertError> {
     let mut archive = package_of(input, "DOCX")?;
     let part = read_required_part(&mut archive, "word/document.xml", "DOCX")?;
     let document = decode_part(&part, "DOCX")?;
@@ -578,11 +587,7 @@ fn docx_text(input: &[u8]) -> Result<String, ConvertError> {
     }
     let mut blocks = Vec::new();
     docx_blocks(&mut reader, "body", 0, &mut blocks)?;
-    let text = render_blocks(&blocks);
-    if text.is_empty() {
-        return Err(ConvertError::OfficeEmptyBody { format: "DOCX" });
-    }
-    Ok(text)
+    Ok(blocks)
 }
 
 fn docx_blocks(
@@ -1079,6 +1084,15 @@ fn slide_blocks(slide: &str) -> Result<Vec<Block>, ConvertError> {
 // ---- OpenDocument text ----------------------------------------------------
 
 fn odt_text(input: &[u8]) -> Result<String, ConvertError> {
+    let blocks = odt_blocks_of(input)?;
+    let text = render_blocks(&blocks);
+    if text.is_empty() {
+        return Err(ConvertError::OfficeEmptyBody { format: "ODT" });
+    }
+    Ok(text)
+}
+
+fn odt_blocks_of(input: &[u8]) -> Result<Vec<Block>, ConvertError> {
     let mut archive = package_of(input, "ODT")?;
     let part = read_required_part(&mut archive, "content.xml", "ODT")?;
     let content = decode_part(&part, "ODT")?;
@@ -1113,11 +1127,52 @@ fn odt_text(input: &[u8]) -> Result<String, ConvertError> {
             _ => {}
         }
     }
-    let text = render_blocks(&blocks);
-    if text.is_empty() {
-        return Err(ConvertError::OfficeEmptyBody { format: "ODT" });
+    Ok(blocks)
+}
+
+/// The tables in a word-processing document, in reading order. Used by the
+/// XLSX writer so a DOCX or ODT table becomes a worksheet.
+pub(crate) fn document_tables(
+    kind: OfficeKind,
+    input: &[u8],
+) -> Result<Vec<Vec<Vec<String>>>, ConvertError> {
+    let blocks = match kind {
+        OfficeKind::Docx => docx_blocks_of(input)?,
+        OfficeKind::Odt => odt_blocks_of(input)?,
+        _ => return Ok(Vec::new()),
+    };
+    Ok(blocks
+        .into_iter()
+        .filter_map(|block| match block {
+            Block::Table(rows) => Some(rows),
+            _ => None,
+        })
+        .collect())
+}
+
+/// The tables in a presentation, in slide order.
+pub(crate) fn presentation_tables(input: &[u8]) -> Result<Vec<Vec<Vec<String>>>, ConvertError> {
+    let mut archive = package_of(input, "PPTX")?;
+    let presentation = read_required_part(&mut archive, "ppt/presentation.xml", "PPTX")?;
+    let relationships = read_part(&mut archive, "ppt/_rels/presentation.xml.rels", "PPTX")?;
+    let relationships = match relationships {
+        Some(bytes) => Some(decode_part(&bytes, "PPTX")?),
+        None => None,
+    };
+    let presentation = decode_part(&presentation, "PPTX")?;
+    let order = slide_order(&presentation, relationships.as_deref())?;
+    let mut tables = Vec::new();
+    for part in &order {
+        let Some(bytes) = read_part(&mut archive, part, "PPTX")? else {
+            continue;
+        };
+        for block in slide_blocks(&decode_part(&bytes, "PPTX")?)? {
+            if let Block::Table(rows) = block {
+                tables.push(rows);
+            }
+        }
     }
-    Ok(text)
+    Ok(tables)
 }
 
 fn odt_blocks(
