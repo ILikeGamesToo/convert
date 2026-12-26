@@ -12,6 +12,7 @@ mod document;
 mod docx_write;
 mod ebook;
 mod ebook_pdf;
+mod eps;
 mod error;
 mod ffmpeg;
 mod fonts;

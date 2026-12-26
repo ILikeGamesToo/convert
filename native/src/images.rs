@@ -497,6 +497,10 @@ pub(crate) fn encode_image_with_metadata(
     if target == OutputFormat::Cur {
         return encode_cur(&image, options, metadata);
     }
+    if target == OutputFormat::Eps {
+        let image = flatten_image(image, options.image_background);
+        return Ok(crate::eps::encode(&image));
+    }
     let format = target
         .image_format()
         .expect("encode_image is only called for image targets");

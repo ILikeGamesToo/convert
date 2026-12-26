@@ -433,7 +433,8 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Icns
         | OutputFormat::Cur
         | OutputFormat::Svg
-        | OutputFormat::Svgz => FormatCategory::Image,
+        | OutputFormat::Svgz
+        | OutputFormat::Eps => FormatCategory::Image,
         OutputFormat::Pdf | OutputFormat::Ai => FormatCategory::Document,
         OutputFormat::Text
         | OutputFormat::TextUtf8NoBom
@@ -542,6 +543,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Woff2 => "WOFF2",
         OutputFormat::Svg => "SVG",
         OutputFormat::Svgz => "SVGZ",
+        OutputFormat::Eps => "EPS",
         OutputFormat::Epub => "EPUB",
         OutputFormat::Html => "HTML",
         OutputFormat::Markdown => "MD",
@@ -615,6 +617,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Woff2 => "WOFF2 font",
         OutputFormat::Svg => "Scalable Vector Graphics",
         OutputFormat::Svgz => "Compressed Scalable Vector Graphics",
+        OutputFormat::Eps => "Encapsulated PostScript",
         OutputFormat::Epub => "EPUB ebook",
         OutputFormat::Html => "HTML document",
         OutputFormat::Markdown => "Markdown document",
@@ -4794,7 +4797,8 @@ fn main() {
                 OutputFormat::Icns,
                 OutputFormat::Cur,
                 OutputFormat::Docx,
-                OutputFormat::Ai
+                OutputFormat::Ai,
+                OutputFormat::Eps
             ]
         );
     }
@@ -4851,7 +4855,8 @@ fn main() {
                 OutputFormat::Cur,
                 OutputFormat::Docx,
                 OutputFormat::Pptx,
-                OutputFormat::Xlsx
+                OutputFormat::Xlsx,
+                OutputFormat::Eps
             ]
         );
     }
@@ -4946,7 +4951,8 @@ fn main() {
                 OutputFormat::Cur,
                 OutputFormat::Docx,
                 OutputFormat::Pptx,
-                OutputFormat::Ai
+                OutputFormat::Ai,
+                OutputFormat::Eps
             ]
         );
     }
@@ -4998,6 +5004,7 @@ fn main() {
             OutputFormat::Cur,
             OutputFormat::Docx,
             OutputFormat::Ai,
+            OutputFormat::Eps,
         ];
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);
