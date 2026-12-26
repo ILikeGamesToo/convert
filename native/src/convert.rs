@@ -680,6 +680,14 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
+    if matches!(
+        target,
+        OutputFormat::Json | OutputFormat::Csv | OutputFormat::Xml
+    ) && (is_html_extension(&extension) || is_markdown_extension(&extension))
+    {
+        return crate::xlsx_write::html_to_data(input_name, input, &extension, target);
+    }
+
     convert_text(input_name, input, target)
 }
 

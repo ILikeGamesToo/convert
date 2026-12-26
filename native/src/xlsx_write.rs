@@ -556,6 +556,104 @@ pub(crate) fn data_html(extension: &str, input: &[u8]) -> Result<String, Convert
     Ok(html)
 }
 
+fn cell_string(cell: &Cell) -> String {
+    match cell {
+        Cell::Text(text) => text.clone(),
+        Cell::Number(value) => {
+            if value.fract() == 0.0 && value.abs() < 1e15 {
+                format!("{}", *value as i64)
+            } else {
+                value.to_string()
+            }
+        }
+        Cell::Bool(value) => value.to_string(),
+        Cell::Empty => String::new(),
+    }
+}
+
+fn cell_json(cell: &Cell) -> serde_json::Value {
+    match cell {
+        Cell::Text(text) => serde_json::Value::String(text.clone()),
+        Cell::Number(value) => serde_json::Number::from_f64(*value)
+            .map(serde_json::Value::Number)
+            .unwrap_or(serde_json::Value::Null),
+        Cell::Bool(value) => serde_json::Value::Bool(*value),
+        Cell::Empty => serde_json::Value::Null,
+    }
+}
+
+fn rows_to_json(rows: &[Vec<Cell>]) -> serde_json::Value {
+    if rows.is_empty() {
+        return serde_json::Value::Array(Vec::new());
+    }
+    let headers: Vec<String> = rows[0].iter().map(cell_string).collect();
+    let unique_headers = !headers.is_empty()
+        && headers.iter().all(|header| !header.is_empty())
+        && headers
+            .iter()
+            .enumerate()
+            .all(|(index, header)| !headers[..index].contains(header));
+    if unique_headers && rows.len() > 1 {
+        let mut items = Vec::with_capacity(rows.len() - 1);
+        for row in &rows[1..] {
+            let mut object = serde_json::Map::new();
+            for (index, header) in headers.iter().enumerate() {
+                object.insert(
+                    header.clone(),
+                    row.get(index)
+                        .map(cell_json)
+                        .unwrap_or(serde_json::Value::Null),
+                );
+            }
+            items.push(serde_json::Value::Object(object));
+        }
+        return serde_json::Value::Array(items);
+    }
+    serde_json::Value::Array(
+        rows.iter()
+            .map(|row| serde_json::Value::Array(row.iter().map(cell_json).collect()))
+            .collect(),
+    )
+}
+
+/// Converts the first table of an HTML or Markdown document to JSON, CSV or
+/// XML. A first row with non-empty unique cells becomes the object keys for
+/// JSON; otherwise rows stay arrays. A document with no table falls back to
+/// one text column, matching the XLSX writer's fallback.
+pub(crate) fn html_to_data(
+    input_name: &str,
+    input: &[u8],
+    extension: &str,
+    target: OutputFormat,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let html = if is_markdown_extension(extension) {
+        markdown_to_html(&decode_text(input)?)
+    } else {
+        decode_text(input)?
+    };
+    let rows = tables_from_html(&html)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| rows_from_text(&html));
+    let bytes = match target {
+        OutputFormat::Json => serde_json::to_vec_pretty(&rows_to_json(&rows))?,
+        OutputFormat::Csv => {
+            let mut writer = csv::Writer::from_writer(Vec::new());
+            for row in &rows {
+                writer.write_record(row.iter().map(cell_string))?;
+            }
+            writer.flush()?;
+            writer.into_inner().map_err(|error| error.into_error())?
+        }
+        OutputFormat::Xml => crate::data::json_to_xml(&rows_to_json(&rows)).into_bytes(),
+        _ => return Err(unsupported(extension, target)),
+    };
+    Ok(vec![ConvertedFile {
+        name: output_name(input_name, target.extension()),
+        bytes,
+    }])
+}
+
 pub(crate) fn convert(
     input_name: &str,
     input: &[u8],
@@ -711,6 +809,43 @@ mod tests {
         .unwrap();
         let sheets = read_workbook(&html[0].bytes);
         assert_eq!(sheets[0].1[1], vec!["Ada", "36"]);
+    }
+
+    #[test]
+    fn html_and_markdown_tables_become_json_csv_and_xml() {
+        let html = b"<table><tr><th>Name</th><th>Age</th></tr><tr><td>Ada</td><td>36</td></tr><tr><td>Grace</td><td>40</td></tr></table>";
+        let json = convert_bytes("table.html", html, OutputFormat::Json).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json[0].bytes).unwrap();
+        assert_eq!(value[0]["Name"], "Ada");
+        assert_eq!(value[1]["Age"], "40");
+
+        let csv = convert_bytes("table.html", html, OutputFormat::Csv).unwrap();
+        assert_eq!(
+            String::from_utf8(csv[0].bytes.clone()).unwrap(),
+            "Name,Age\nAda,36\nGrace,40\n"
+        );
+
+        let xml = convert_bytes("table.html", html, OutputFormat::Xml).unwrap();
+        let xml = String::from_utf8(xml[0].bytes.clone()).unwrap();
+        assert!(xml.contains("<Name>Ada</Name>"), "{xml}");
+
+        let markdown = convert_bytes(
+            "table.md",
+            b"| Name | Age |\n| --- | --- |\n| Ada | 36 |\n",
+            OutputFormat::Json,
+        )
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&markdown[0].bytes).unwrap();
+        assert_eq!(value[0]["Name"], "Ada");
+
+        let headerless = convert_bytes(
+            "table.html",
+            b"<table><tr><td>Ada</td><td>36</td></tr></table>",
+            OutputFormat::Json,
+        )
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&headerless[0].bytes).unwrap();
+        assert_eq!(value[0][0], "Ada");
     }
 
     #[test]
