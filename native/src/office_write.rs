@@ -1283,6 +1283,29 @@ mod tests {
     }
 
     #[test]
+    fn images_become_one_slide_pptx() {
+        let png = png_fixture();
+        let files = convert_bytes("photo.png", &png, OutputFormat::Pptx).unwrap();
+        assert_eq!(files[0].name.to_string_lossy(), "photo.pptx");
+        assert_eq!(
+            detect("photo.pptx", &files[0].bytes).unwrap(),
+            Some(OfficeKind::Pptx)
+        );
+        let names = zip_names(&files[0].bytes);
+        assert!(names.iter().any(|name| name == "ppt/slides/slide1.xml"));
+        let image = read_zip_entry(&files[0].bytes, "ppt/media/image1.png");
+        assert!(image.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+        let jpeg = convert_bytes("photo.png", &png, OutputFormat::Jpeg).unwrap();
+        let files = convert_bytes("photo.jpg", &jpeg[0].bytes, OutputFormat::Pptx).unwrap();
+        assert_eq!(files[0].name.to_string_lossy(), "photo.pptx");
+        assert_eq!(
+            detect("photo.pptx", &files[0].bytes).unwrap(),
+            Some(OfficeKind::Pptx)
+        );
+    }
+
+    #[test]
     fn pptx_from_an_image_only_pdf_keeps_the_scan() {
         let png = png_fixture();
         let scan_pdf = convert_bytes("scan.png", &png, OutputFormat::Pdf).unwrap();

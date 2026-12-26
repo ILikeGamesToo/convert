@@ -660,6 +660,8 @@ impl OutputFormat {
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
                     || is_epub_extension(&extension)
+                    || is_image_input_extension(&extension)
+                    || is_video_input_extension(&extension)
             }
             Self::Xlsx => {
                 is_data_extension(&extension)
@@ -1391,7 +1393,7 @@ mod tests {
         assert!(OutputFormat::Pptx.supports_input("page.html"));
         assert!(OutputFormat::Pptx.supports_input("note.rtf"));
         assert!(OutputFormat::Pptx.supports_input("book.epub"));
-        assert!(!OutputFormat::Pptx.supports_input("photo.png"));
+        assert!(OutputFormat::Pptx.supports_input("photo.png"));
         assert!(!OutputFormat::Pptx.supports_input("song.mp3"));
 
         let registry = native_format_registry();

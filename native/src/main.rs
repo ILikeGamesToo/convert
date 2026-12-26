@@ -4817,6 +4817,7 @@ fn main() {
                 OutputFormat::Icns,
                 OutputFormat::Cur,
                 OutputFormat::Docx,
+                OutputFormat::Pptx,
                 OutputFormat::Ai,
                 OutputFormat::Eps
             ]
@@ -5059,6 +5060,7 @@ fn main() {
             OutputFormat::Icns,
             OutputFormat::Cur,
             OutputFormat::Docx,
+            OutputFormat::Pptx,
             OutputFormat::Ai,
             OutputFormat::Eps,
         ];
@@ -5614,7 +5616,8 @@ fn main() {
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
                 OutputFormat::Html,
-                OutputFormat::Apng
+                OutputFormat::Apng,
+                OutputFormat::Pptx
             ]
         );
     }
