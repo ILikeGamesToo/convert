@@ -268,6 +268,7 @@ fn is_text_or_data_target(target: OutputFormat) -> bool {
             | OutputFormat::TextUtf32Be
             | OutputFormat::Csv
             | OutputFormat::Json
+            | OutputFormat::Xml
             | OutputFormat::Markdown
     )
 }
@@ -513,6 +514,9 @@ fn document_output(
         // A document is text, so its JSON is that text as a JSON string, the
         // same value a `.txt` input gives.
         OutputFormat::Json => serde_json::to_vec_pretty(&Value::String(text))?,
+        OutputFormat::Xml => {
+            crate::data::json_to_xml(&serde_json::json!({ "text": text })).into_bytes()
+        }
         OutputFormat::Markdown => text.into_bytes(),
         _ => encode_text(&text, target)?,
     };
@@ -1550,7 +1554,7 @@ fn workbook_output(
             }
             Ok(files)
         }
-        OutputFormat::Json => {
+        OutputFormat::Json | OutputFormat::Xml => {
             let sheets = sheets
                 .iter()
                 .map(|sheet| {
@@ -1565,9 +1569,14 @@ fn workbook_output(
                 })
                 .collect::<Vec<_>>();
             let value = serde_json::json!({ "sheets": sheets });
+            let bytes = if target == OutputFormat::Xml {
+                crate::data::json_to_xml(&value).into_bytes()
+            } else {
+                serde_json::to_vec_pretty(&value)?
+            };
             Ok(vec![ConvertedFile {
                 name: output_name(input_name, target.extension()),
-                bytes: serde_json::to_vec_pretty(&value)?,
+                bytes,
             }])
         }
         _ => {
@@ -2128,6 +2137,28 @@ A paragraph with   three spaces and a tab\there.
                 "{target:?}: {error}"
             );
         }
+    }
+
+    #[test]
+    fn office_inputs_become_xml() {
+        let xlsx = convert_bytes(
+            "book.xlsx",
+            &fixture("sample-office.xlsx"),
+            OutputFormat::Xml,
+        )
+        .unwrap();
+        let xml = String::from_utf8(xlsx[0].bytes.clone()).unwrap();
+        assert!(xml.contains("<sheets>"), "{xml}");
+        assert!(xml.contains("<name>"), "{xml}");
+
+        let docx = convert_bytes(
+            "report.docx",
+            &fixture("sample-office.docx"),
+            OutputFormat::Xml,
+        )
+        .unwrap();
+        let xml = String::from_utf8(docx[0].bytes.clone()).unwrap();
+        assert!(xml.contains("<text>"), "{xml}");
     }
 
     #[test]
