@@ -178,7 +178,9 @@ fn print_format_registry() {
          through the same layout engine and PDF rasteriser, one file per page. A PDF can be \
          written as a page-image DOCX (one SVG page per Word page) or PPTX (one PNG page per slide). \
          Text, markup, office, EPUB and image inputs also become an editable DOCX (headings, \
-         paragraphs, list items, tables and inline PNG pictures); PDF keeps the page-image path."
+         paragraphs, list items, tables and inline PNG pictures); PDF keeps the page-image path. \
+         RTF is read into paragraphs, headings, inline formatting and simple tables and rendered \
+         through the same HTML, PDF, DOCX, XLSX, EPUB, Markdown and text paths."
     );
     println!();
     println!(

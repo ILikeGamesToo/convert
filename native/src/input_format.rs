@@ -75,6 +75,8 @@ pub enum InputFormat {
     /// EPUB 2 or 3, recognised by the container's `mimetype` entry rather than
     /// by the extension.
     Epub,
+    /// Rich Text Format document.
+    Rtf,
     /// HTML or XHTML.
     Html,
     /// CommonMark or GitHub-flavoured Markdown.
@@ -84,7 +86,7 @@ pub enum InputFormat {
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 56] = [
+    pub const SELECTABLE: [Self; 57] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -139,6 +141,7 @@ impl InputFormat {
         Self::Odt,
         Self::Ods,
         Self::Epub,
+        Self::Rtf,
         Self::Html,
         Self::Markdown,
     ];
@@ -198,6 +201,7 @@ impl InputFormat {
             Self::Odt => "OpenDocument text",
             Self::Ods => "OpenDocument spreadsheet",
             Self::Epub => "EPUB ebook",
+            Self::Rtf => "RTF document",
             Self::Html => "HTML document",
             Self::Markdown => "Markdown document",
             Self::Any => "Any file",
@@ -260,6 +264,7 @@ impl InputFormat {
             Self::Odt => "OpenDocument text document",
             Self::Ods => "OpenDocument spreadsheet",
             Self::Epub => "Electronic Publication",
+            Self::Rtf => "Rich Text Format",
             Self::Html => "Hypertext Markup Language",
             Self::Markdown => "CommonMark or GitHub-flavoured Markdown",
             Self::Any | Self::Mixed => "Archive creation only",
@@ -321,6 +326,7 @@ impl InputFormat {
             Self::Odt => "ODT",
             Self::Ods => "ODS",
             Self::Epub => "EPUB",
+            Self::Rtf => "RTF",
             Self::Html => "HTML",
             Self::Markdown => "MD",
             Self::Any => "ANY",
@@ -383,6 +389,7 @@ impl InputFormat {
             Self::Odt => "odt",
             Self::Ods => "ods",
             Self::Epub => "epub",
+            Self::Rtf => "rtf",
             Self::Html => "html",
             Self::Markdown => "md",
             Self::Any | Self::Mixed => return None,
@@ -531,6 +538,7 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "ods" => InputFormat::Ods,
         "ttc" | "otc" => InputFormat::Ttf,
         "epub" => InputFormat::Epub,
+        "rtf" => InputFormat::Rtf,
         "html" | "htm" | "xhtml" => InputFormat::Html,
         "md" | "markdown" => InputFormat::Markdown,
         _ => return None,

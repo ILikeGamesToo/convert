@@ -53,6 +53,9 @@ pub const FONT_INPUT_EXTENSIONS: &[&str] = &["ttf", "otf", "woff", "woff2", "ttc
 /// from an archive: the extension only decides when the bytes cannot.
 pub const EPUB_INPUT_EXTENSIONS: &[&str] = &["epub"];
 
+/// Rich Text Format documents.
+pub const RTF_INPUT_EXTENSIONS: &[&str] = &["rtf"];
+
 /// HTML and XHTML documents.
 pub const HTML_INPUT_EXTENSIONS: &[&str] = &["html", "htm", "xhtml"];
 
@@ -86,6 +89,7 @@ pub fn supported_input_extensions() -> Vec<&'static str> {
         .chain(FONT_INPUT_EXTENSIONS)
         .chain(OFFICE_INPUT_EXTENSIONS)
         .chain(EPUB_INPUT_EXTENSIONS)
+        .chain(RTF_INPUT_EXTENSIONS)
         .chain(HTML_INPUT_EXTENSIONS)
         .chain(MARKDOWN_INPUT_EXTENSIONS)
     {

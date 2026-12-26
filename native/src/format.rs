@@ -6,7 +6,8 @@ use crate::input_format;
 use crate::shared::{
     file_extension, is_archive_name, is_audio_extension, is_data_extension, is_ebook_extension,
     is_epub_extension, is_font_extension, is_html_extension, is_image_input_extension,
-    is_markdown_extension, is_office_extension, is_pdf_extension, is_video_input_extension,
+    is_markdown_extension, is_office_extension, is_pdf_extension, is_rtf_extension,
+    is_video_input_extension,
 };
 use crate::video::{native_video_routes, video_container_source, VideoRouteInfo};
 use serde::{Deserialize, Serialize};
@@ -497,6 +498,7 @@ impl OutputFormat {
                 is_data_extension(&extension)
                     || is_image_input_extension(&extension)
                     || is_epub_extension(&extension)
+                    || is_rtf_extension(&extension)
                     || crate::office_pdf::supports_extension(&extension)
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
@@ -506,6 +508,7 @@ impl OutputFormat {
                     || extension == "pdf"
                     || is_office_extension(&extension)
                     || is_ebook_extension(&extension)
+                    || is_rtf_extension(&extension)
                     || is_image_input_extension(&extension)
             }
             Self::Csv | Self::Json => {
@@ -525,6 +528,7 @@ impl OutputFormat {
                     || extension == "pdf"
                     || is_office_extension(&extension)
                     || is_ebook_extension(&extension)
+                    || is_rtf_extension(&extension)
             }
             Self::Wav
             | Self::Flac
@@ -565,6 +569,7 @@ impl OutputFormat {
                     || is_markdown_extension(&extension)
                     || is_office_extension(&extension)
                     || is_epub_extension(&extension)
+                    || is_rtf_extension(&extension)
             }
             Self::Pptx => is_pdf_extension(&extension),
             Self::Xlsx => {
@@ -575,6 +580,7 @@ impl OutputFormat {
                     )
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
+                    || is_rtf_extension(&extension)
             }
             Self::Ai => is_pdf_extension(&extension) || is_image_input_extension(&extension),
             Self::Epub => {
@@ -583,6 +589,7 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_pdf_extension(&extension)
                     || is_office_extension(&extension)
+                    || is_rtf_extension(&extension)
             }
             Self::Html => {
                 is_epub_extension(&extension)
@@ -590,6 +597,7 @@ impl OutputFormat {
                     || is_office_extension(&extension)
                     || is_data_extension(&extension)
                     || is_pdf_extension(&extension)
+                    || is_rtf_extension(&extension)
             }
             Self::Markdown => {
                 is_epub_extension(&extension)
@@ -597,6 +605,7 @@ impl OutputFormat {
                     || is_office_extension(&extension)
                     || is_data_extension(&extension)
                     || is_pdf_extension(&extension)
+                    || is_rtf_extension(&extension)
             }
         }
     }

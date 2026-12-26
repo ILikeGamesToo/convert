@@ -23,8 +23,8 @@ use crate::pdf;
 use crate::shared::{
     file_extension, is_archive_name, is_audio_extension, is_data_extension, is_ebook_extension,
     is_epub_extension, is_ffmpeg_audio_extension, is_font_extension, is_html_extension,
-    is_image_input_extension, is_markdown_extension, is_pdf_extension, is_video_input_extension,
-    output_name, page_output_name, safe_file_name, unsupported,
+    is_image_input_extension, is_markdown_extension, is_pdf_extension, is_rtf_extension,
+    is_video_input_extension, output_name, page_output_name, safe_file_name, unsupported,
 };
 use crate::text::{convert_text, encode_text};
 use crate::trace;
@@ -151,6 +151,9 @@ pub fn convert_bytes_with_video_control(
             name: PathBuf::from(format!("{}.gz", safe_file_name(input_name))),
             bytes: gzip_bytes(input, options.archive_compression)?,
         }]);
+    }
+    if is_rtf_extension(&extension) {
+        return crate::rtf::convert(input_name, input, target, options);
     }
     // Ebooks are containers whose own formats are text and markup, so they are
     // routed before the text handler: the container decides what is inside, and
