@@ -34,8 +34,17 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         assert!(video_outputs.contains(&target), "{video}");
     }
     assert!(stdout.contains("raw AV1 (av1/ivf/obu)"), "{stdout}");
-    // The GIF and audio rows reach the MP4 container and nothing else new.
-    for row in ["GIF image\tgif\t", "MP3 audio\tmp3\t", "M4A audio\tm4a\t"] {
+    // The GIF row reaches every video container; the audio rows reach MP4
+    // (and MKV) but not the video-only containers.
+    let gif_line = stdout
+        .lines()
+        .find(|line| line.starts_with("GIF image\tgif\t"))
+        .unwrap_or_else(|| panic!("GIF row is missing from\n{stdout}"));
+    let gif_outputs: Vec<&str> = gif_line.split('\t').nth(2).unwrap().split(',').collect();
+    for target in ["mp4", "webm", "mov", "avi", "mkv"] {
+        assert!(gif_outputs.contains(&target), "{gif_line}");
+    }
+    for row in ["MP3 audio\tmp3\t", "M4A audio\tm4a\t"] {
         let line = stdout
             .lines()
             .find(|line| line.starts_with(row))
