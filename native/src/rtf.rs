@@ -543,6 +543,50 @@ pub(crate) fn convert(
         OutputFormat::Xlsx => {
             return crate::xlsx_write::convert(input_name, html.as_bytes(), "html");
         }
+        OutputFormat::Csv | OutputFormat::Json | OutputFormat::Xml => {
+            if html.contains("<table>") {
+                return crate::xlsx_write::html_to_data(
+                    input_name,
+                    html.as_bytes(),
+                    "html",
+                    target,
+                );
+            }
+            let text = render_text(&blocks);
+            let bytes = match target {
+                OutputFormat::Csv => crate::data::text_to_csv(&text)?,
+                OutputFormat::Json => serde_json::to_vec_pretty(&serde_json::Value::String(text))?,
+                OutputFormat::Xml => {
+                    crate::data::json_to_xml(&serde_json::json!({ "text": text })).into_bytes()
+                }
+                _ => unreachable!("only CSV, JSON and XML reach this branch"),
+            };
+            return Ok(vec![ConvertedFile {
+                name: output_name(input_name, target.extension()),
+                bytes,
+            }]);
+        }
+        OutputFormat::Svg | OutputFormat::Svgz => {
+            let pdf = crate::markup_pdf::convert(input_name, html.as_bytes(), "html", options)?;
+            return crate::convert::render_pdf_svg_pages(
+                input_name,
+                &pdf[0].bytes,
+                target,
+                options,
+            );
+        }
+        OutputFormat::Pptx => {
+            let pdf = crate::markup_pdf::convert(input_name, html.as_bytes(), "html", options)?;
+            let bytes = crate::office_write::pdf_to_pptx(&pdf[0].bytes)?;
+            return Ok(vec![ConvertedFile {
+                name: output_name(input_name, target.extension()),
+                bytes,
+            }]);
+        }
+        _ if target.is_image_target() => {
+            let pdf = crate::markup_pdf::convert(input_name, html.as_bytes(), "html", options)?;
+            return crate::convert::render_pdf_pages(input_name, &pdf[0].bytes, target, options);
+        }
         _ => return Err(unsupported("rtf", target)),
     };
     Ok(vec![ConvertedFile {
@@ -566,6 +610,19 @@ mod tests {
         assert!(html.contains("world"), "{html}");
         assert!(html.contains("Second paragraph."), "{html}");
         assert_eq!(render_text(&blocks), "Hello world\n\nSecond paragraph.\n");
+    }
+
+    #[test]
+    fn converts_rtf_to_data_images_and_svg() {
+        let csv = crate::convert::convert_bytes("note.rtf", SAMPLE, OutputFormat::Csv).unwrap();
+        assert!(String::from_utf8_lossy(&csv[0].bytes).contains("Hello world"));
+        let json = crate::convert::convert_bytes("note.rtf", SAMPLE, OutputFormat::Json).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json[0].bytes).unwrap();
+        assert!(value.as_str().unwrap().contains("Hello world"), "{value}");
+        let png = crate::convert::convert_bytes("note.rtf", SAMPLE, OutputFormat::Png).unwrap();
+        assert!(png[0].bytes.starts_with(b"\x89PNG"));
+        let svg = crate::convert::convert_bytes("note.rtf", SAMPLE, OutputFormat::Svg).unwrap();
+        assert!(svg[0].bytes.starts_with(b"<svg"));
     }
 
     #[test]
