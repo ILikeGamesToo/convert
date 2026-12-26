@@ -193,7 +193,9 @@ fn print_format_registry() {
          headings, inline formatting, list items, tabular tables and verbatim blocks; it is not a \
          TeX engine. LaTeX also renders to every image target, SVG/SVGZ and EPS through its \
          HTML/PDF path. tex output writes a standalone LaTeX article from HTML or extracted PDF \
-         text with sections, itemize/enumerate, tabular tables and escaped special characters."
+         text with sections, itemize/enumerate, tabular tables and escaped special characters. \
+         rtf output writes Rich Text Format from HTML or extracted PDF text with headings, \
+         inline formatting, lists and tables."
     );
     println!();
     println!(

@@ -187,7 +187,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // PDF-compatible Adobe Illustrator document
         "ai" => FormatIcon::Pdf,
         // LaTeX source document
-        "tex" => FormatIcon::Document,
+        "tex" | "rtf" => FormatIcon::Document,
         // image/svg+xml (gzip-compressed SVG)
         "svgz" => FormatIcon::Svg,
         // image/vnd.radiance, image/qoi, image/x-portable-arbitrarymap,

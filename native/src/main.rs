@@ -436,7 +436,9 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Svg
         | OutputFormat::Svgz
         | OutputFormat::Eps => FormatCategory::Image,
-        OutputFormat::Pdf | OutputFormat::Ai | OutputFormat::Latex => FormatCategory::Document,
+        OutputFormat::Pdf | OutputFormat::Ai | OutputFormat::Latex | OutputFormat::Rtf => {
+            FormatCategory::Document
+        }
         OutputFormat::Text
         | OutputFormat::TextUtf8NoBom
         | OutputFormat::TextUtf8Bom
@@ -509,6 +511,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Pdf => "PDF",
         OutputFormat::Ai => "AI",
         OutputFormat::Latex => "TEX",
+        OutputFormat::Rtf => "RTF",
         OutputFormat::Text => "TXT",
         OutputFormat::TextUtf8NoBom => "UTF8",
         OutputFormat::TextUtf8Bom => "UTF8 BOM",
@@ -585,6 +588,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Pdf => "Portable Document Format",
         OutputFormat::Ai => "Adobe Illustrator (PDF-compatible)",
         OutputFormat::Latex => "LaTeX document",
+        OutputFormat::Rtf => "Rich Text Format document",
         OutputFormat::Text => "Plain text",
         OutputFormat::TextUtf8NoBom => "Plain text, UTF-8 without BOM",
         OutputFormat::TextUtf8Bom => "Plain text, UTF-8 with BOM",
@@ -4876,7 +4880,8 @@ fn main() {
                 OutputFormat::Pptx,
                 OutputFormat::Xlsx,
                 OutputFormat::Eps,
-                OutputFormat::Latex
+                OutputFormat::Latex,
+                OutputFormat::Rtf
             ]
         );
     }
@@ -4925,6 +4930,7 @@ fn main() {
                 OutputFormat::Docx,
                 OutputFormat::Pptx,
                 OutputFormat::Latex,
+                OutputFormat::Rtf,
             ]
         );
     }
@@ -4987,7 +4993,8 @@ fn main() {
                 OutputFormat::Pptx,
                 OutputFormat::Ai,
                 OutputFormat::Eps,
-                OutputFormat::Latex
+                OutputFormat::Latex,
+                OutputFormat::Rtf
             ]
         );
     }
