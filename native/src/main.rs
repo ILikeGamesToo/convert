@@ -5573,7 +5573,8 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
-                OutputFormat::Html
+                OutputFormat::Html,
+                OutputFormat::Apng
             ]
         );
     }

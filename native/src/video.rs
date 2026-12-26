@@ -351,14 +351,16 @@ pub fn native_video_routes() -> Vec<VideoRouteInfo> {
                 fallback: remux.then_some(VideoRoute::Transcode),
             });
         }
-        routes.push(VideoRouteInfo {
-            source_extension,
-            target: OutputFormat::Gif,
-            route: VideoRoute::Transcode,
-            video_codecs: &[],
-            audio_codecs: &[],
-            fallback: None,
-        });
+        for target in [OutputFormat::Gif, OutputFormat::Apng] {
+            routes.push(VideoRouteInfo {
+                source_extension,
+                target,
+                route: VideoRoute::Transcode,
+                video_codecs: &[],
+                audio_codecs: &[],
+                fallback: None,
+            });
+        }
     }
     // The MP3 row is the default route under `AudioContainerCodec::Auto`: an
     // MP4 holds MP3, but not everywhere plays it, so the default re-encodes.
@@ -803,6 +805,7 @@ fn encode_video(
 
     match target {
         OutputFormat::Gif => encode_gif(&ffmpeg, input_path.path(), output_path.path(), control)?,
+        OutputFormat::Apng => encode_apng(&ffmpeg, input_path.path(), output_path.path(), control)?,
         OutputFormat::Mp4
         | OutputFormat::Webm
         | OutputFormat::Mov
@@ -837,6 +840,7 @@ fn validate_video_output(bytes: &[u8], target: OutputFormat) -> Result<(), Conve
         OutputFormat::Webm | OutputFormat::Mkv => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
         OutputFormat::Avi => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"AVI "),
         OutputFormat::Gif => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+        OutputFormat::Apng => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
         OutputFormat::Wav => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE"),
         OutputFormat::Flac => bytes.starts_with(b"fLaC"),
         OutputFormat::Aiff => {
@@ -1096,6 +1100,27 @@ fn encode_gif(
         .args(["-loop", "0"])
         .arg(output);
     run_encode(&mut render, ffmpeg, control)
+}
+
+/// Encodes an animated PNG with the same frame rate and width bound as the GIF
+/// path, keeping full colour and alpha instead of a 256-colour palette.
+fn encode_apng(
+    ffmpeg: &Path,
+    input: &Path,
+    output: &Path,
+    control: Option<&mut VideoControl<'_>>,
+) -> Result<(), ConvertError> {
+    let filter = gif_filter();
+    let mut command = ffmpeg_command(ffmpeg);
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+        .args(progress_args(control.is_some()))
+        .arg("-i")
+        .arg(input)
+        .args(["-vf", &filter])
+        .args(["-plays", "0", "-f", "apng"])
+        .arg(output);
+    run_encode(&mut command, ffmpeg, control)
 }
 
 pub(crate) fn extract_video_frame(
@@ -2829,6 +2854,27 @@ mod tests {
                 frames[0].buffer().as_raw() != frames[6].buffer().as_raw(),
                 "{name}: the frames are identical, so the animation carries one image"
             );
+
+            let apng = convert_bytes_with_video_config(
+                name,
+                &bytes,
+                OutputFormat::Apng,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap();
+            let expected = format!("{}.apng", &name[..name.rfind('.').unwrap()]);
+            assert_eq!(apng[0].name, PathBuf::from(&expected));
+            assert!(apng[0].bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+            let animation = crate::images::decode_animation(&apng[0].bytes)
+                .unwrap()
+                .expect("the encoded bytes are an APNG");
+            assert!(
+                (11..=13).contains(&animation.frames.len()),
+                "{name}: expected about twelve APNG frames, got {}",
+                animation.frames.len()
+            );
+            assert_eq!((animation.width, animation.height), (320, 240), "{name}");
         }
 
         std::fs::remove_dir_all(&directory).unwrap();

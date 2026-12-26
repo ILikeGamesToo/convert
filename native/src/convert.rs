@@ -361,9 +361,11 @@ pub fn convert_bytes_with_video_control(
         );
     }
 
-    // A GIF from a video is an animation, not a single frame, so it goes to the
-    // video encoder instead of the thumbnail path below.
-    if target == OutputFormat::Gif && is_video_input_extension(&extension) {
+    // A GIF or APNG from a video is an animation, not a single frame, so it
+    // goes to the video encoder instead of the thumbnail path below.
+    if matches!(target, OutputFormat::Gif | OutputFormat::Apng)
+        && is_video_input_extension(&extension)
+    {
         return convert_video(
             input_name,
             input,
