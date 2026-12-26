@@ -115,10 +115,12 @@ pub enum OutputFormat {
     Xlsx,
     /// Adobe Illustrator file written as PDF-compatible AI.
     Ai,
+    /// Encapsulated PostScript with a raster RGB image.
+    Eps,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 68] = [
+    pub const ALL: [Self; 69] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -187,6 +189,7 @@ impl OutputFormat {
         Self::Pptx,
         Self::Xlsx,
         Self::Ai,
+        Self::Eps,
     ];
 
     pub fn label(self) -> &'static str {
@@ -259,6 +262,7 @@ impl OutputFormat {
             Self::Pptx => "PPTX presentation",
             Self::Xlsx => "Excel workbook",
             Self::Ai => "Adobe Illustrator (PDF-compatible)",
+            Self::Eps => "Encapsulated PostScript",
         }
     }
 
@@ -276,6 +280,7 @@ impl OutputFormat {
                     | Self::Dds
                     | Self::Icns
                     | Self::Cur
+                    | Self::Eps
             )
     }
 
@@ -342,6 +347,7 @@ impl OutputFormat {
                 | Self::Pgm
                 | Self::Pdf
                 | Self::Gif87
+                | Self::Eps
         )
     }
 
@@ -412,6 +418,7 @@ impl OutputFormat {
             Self::Pptx => "pptx",
             Self::Xlsx => "xlsx",
             Self::Ai => "ai",
+            Self::Eps => "eps",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -591,6 +598,14 @@ impl OutputFormat {
                     || is_rtf_extension(&extension)
             }
             Self::Ai => is_pdf_extension(&extension) || is_image_input_extension(&extension),
+            Self::Eps => {
+                is_pdf_extension(&extension)
+                    || is_image_input_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || extension == "txt"
+            }
             Self::Epub => {
                 extension == "txt"
                     || is_markdown_extension(&extension)
