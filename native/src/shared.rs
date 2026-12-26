@@ -117,6 +117,7 @@ pub(crate) fn is_document_video_source(extension: &str) -> bool {
         || is_html_extension(extension)
         || is_markdown_extension(extension)
         || is_epub_extension(extension)
+        || is_data_extension(extension)
         || extension == "txt"
 }
 
