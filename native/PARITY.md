@@ -533,7 +533,8 @@ A **tagged PDF** is translated from its `/StructTreeRoot` structure tree:
 MCID, and the structure tags become XHTML (`P`, `H1`–`H6`, `Table`/`TR`/`TH`/`TD`,
 `L`/`LI`, `Figure`, `Link`, `Span`, and the other standard tags). Tables,
 headings, lists and figures therefore keep their structure instead of being
-flattened into paragraphs. An **untagged PDF** falls back to `pdf-extract` text
+flattened into paragraphs, and colored text runs keep their color as inline
+spans. An **untagged PDF** falls back to `pdf-extract` text
 and `hayro` images, groups text into lines and paragraphs, and infers headings
 from the relative font size. Raster images are embedded as PNG resources; a page
 with neither tagged content nor an extracted image is rendered to a page image

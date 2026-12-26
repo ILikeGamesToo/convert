@@ -43,8 +43,9 @@ p { margin: 0 0 6pt 0; }
 blockquote { margin: 0 0 6pt 18pt; }
 pre { font-family: "Liberation Mono", monospace; font-size: 9pt; white-space: pre-wrap; }
 code { font-family: "Liberation Mono", monospace; font-size: 9pt; }
-table { border-collapse: collapse; width: 100%; margin: 0 0 8pt 0; }
+table { border-collapse: collapse; width: auto; max-width: 100%; margin: 0 0 8pt 0; }
 td, th { border: 1px solid #666666; padding: 3pt; vertical-align: top; }
+th { text-align: left; }
 ul, ol { margin: 0 0 6pt 0; padding-left: 18pt; }
 li { margin: 0 0 2pt 0; }
 img { max-width: 100%; }
@@ -60,6 +61,9 @@ h4, h5, h6 { font-size: 11pt; margin: 8pt 0 4pt 0; }
 p { margin: 0 0 6pt 0; }
 figure { margin: 0 0 8pt 0; }
 img { max-width: 100%; height: auto; }
+table { border-collapse: collapse; width: auto; max-width: 100%; margin: 0 0 8pt 0; }
+td, th { border: 1px solid #666666; padding: 3pt; vertical-align: top; }
+th { text-align: left; }
 "#;
 
 /// Converts a PDF to an EPUB. A tagged PDF's structure tree becomes XHTML
@@ -697,17 +701,17 @@ fn render_mcid(
     let Some(tagged) = context.pages.get(page) else {
         return String::new();
     };
-    let text = tagged
-        .actual_text
-        .get(&mcid)
-        .cloned()
-        .unwrap_or_else(|| tagged_text(tagged.glyphs.get(&mcid)));
+    let text = if let Some(actual) = tagged.actual_text.get(&mcid) {
+        escape_xml(actual)
+    } else {
+        tagged_html(tagged.glyphs.get(&mcid))
+    };
     let mut out = String::new();
-    if !text.is_empty() {
+    if !text.trim().is_empty() {
         if inline {
-            out.push_str(&escape_xml(&text));
+            out.push_str(&text);
         } else {
-            out.push_str(&format!("<p>{}</p>\n", escape_xml(&text)));
+            out.push_str(&format!("<p>{text}</p>\n"));
         }
     }
     if let Some(images) = tagged.images.get(&mcid) {
@@ -733,13 +737,7 @@ fn render_mcid(
     out
 }
 
-fn tagged_text(glyphs: Option<&Vec<TaggedGlyph>>) -> String {
-    let Some(glyphs) = glyphs else {
-        return String::new();
-    };
-    if glyphs.is_empty() {
-        return String::new();
-    }
+fn tagged_lines(glyphs: &[TaggedGlyph]) -> Vec<Vec<&TaggedGlyph>> {
     let mut sorted: Vec<&TaggedGlyph> = glyphs.iter().collect();
     sorted.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
     let mut lines: Vec<Vec<&TaggedGlyph>> = Vec::new();
@@ -756,8 +754,15 @@ fn tagged_text(glyphs: Option<&Vec<TaggedGlyph>>) -> String {
             lines.push(vec![glyph]);
         }
     }
+    lines
+}
+
+fn tagged_text(glyphs: Option<&Vec<TaggedGlyph>>) -> String {
+    let Some(glyphs) = glyphs else {
+        return String::new();
+    };
     let mut out = String::new();
-    for line in lines {
+    for line in tagged_lines(glyphs) {
         let mut line_text = String::new();
         let mut last_end: Option<f64> = None;
         for glyph in line {
@@ -781,6 +786,65 @@ fn tagged_text(glyphs: Option<&Vec<TaggedGlyph>>) -> String {
         }
     }
     out
+}
+
+fn tagged_html(glyphs: Option<&Vec<TaggedGlyph>>) -> String {
+    let Some(glyphs) = glyphs else {
+        return String::new();
+    };
+    let mut out = String::new();
+    for line in tagged_lines(glyphs) {
+        let mut line_html = String::new();
+        let mut last_end: Option<f64> = None;
+        let mut current_color: Option<[u8; 4]> = None;
+        let mut run = String::new();
+        for glyph in line {
+            let color = glyph.color.filter(|color| !is_default_color(*color));
+            if color != current_color {
+                flush_color_run(&mut run, current_color, &mut line_html);
+                current_color = color;
+            }
+            if let Some(previous_end) = last_end {
+                if glyph.x > previous_end + glyph.font_size * 0.1
+                    && !run.ends_with(' ')
+                    && !glyph.text.starts_with(char::is_whitespace)
+                {
+                    run.push(' ');
+                }
+            }
+            run.push_str(&glyph.text);
+            last_end = Some(glyph.x + glyph.advance);
+        }
+        flush_color_run(&mut run, current_color, &mut line_html);
+        let line_html = collapse_whitespace(&line_html);
+        if !line_html.is_empty() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(&line_html);
+        }
+    }
+    out
+}
+
+fn is_default_color(color: [u8; 4]) -> bool {
+    let [red, green, blue, _] = color;
+    (red < 64 && green < 64 && blue < 64) || (red == green && green == blue)
+}
+
+fn flush_color_run(run: &mut String, color: Option<[u8; 4]>, out: &mut String) {
+    if run.is_empty() {
+        return;
+    }
+    let escaped = escape_xml(run);
+    if let Some([red, green, blue, _]) = color {
+        out.push_str(&format!(
+            "<span style=\"color:#{red:02x}{green:02x}{blue:02x}\">{escaped}</span>"
+        ));
+    } else {
+        out.push_str(&escaped);
+    }
+    run.clear();
 }
 
 fn tagged_page_title(

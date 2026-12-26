@@ -166,6 +166,7 @@ pub(crate) struct TaggedGlyph {
     pub(crate) y: f64,
     pub(crate) font_size: f64,
     pub(crate) advance: f64,
+    pub(crate) color: Option<[u8; 4]>,
     pub(crate) text: String,
 }
 
@@ -255,6 +256,10 @@ impl<'pdf> Device<'pdf> for TaggedDevice<'_> {
         let Some(mcid) = self.current_mcid() else {
             return;
         };
+        let color = match &props.paint {
+            Paint::Color(color) => Some(color.to_rgba().to_rgba8()),
+            Paint::Pattern(_) => None,
+        };
         for glyph in glyph_run.glyphs() {
             let Some(unicode) = glyph.as_unicode() else {
                 continue;
@@ -300,6 +305,7 @@ impl<'pdf> Device<'pdf> for TaggedDevice<'_> {
                     y: origin.y,
                     font_size,
                     advance,
+                    color,
                     text,
                 });
         }
