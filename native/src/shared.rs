@@ -82,6 +82,10 @@ pub(crate) fn is_audio_extension(extension: &str) -> bool {
     input_extensions::AUDIO_INPUT_EXTENSIONS.contains(&extension)
 }
 
+pub(crate) fn is_ffmpeg_audio_extension(extension: &str) -> bool {
+    input_extensions::FFMPEG_AUDIO_INPUT_EXTENSIONS.contains(&extension)
+}
+
 pub(crate) fn is_pdf_extension(extension: &str) -> bool {
     input_extensions::PDF_INPUT_EXTENSIONS.contains(&extension)
 }
