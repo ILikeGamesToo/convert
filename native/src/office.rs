@@ -268,6 +268,7 @@ fn is_text_or_data_target(target: OutputFormat) -> bool {
             | OutputFormat::TextUtf32Be
             | OutputFormat::Csv
             | OutputFormat::Json
+            | OutputFormat::Markdown
     )
 }
 
@@ -512,6 +513,7 @@ fn document_output(
         // A document is text, so its JSON is that text as a JSON string, the
         // same value a `.txt` input gives.
         OutputFormat::Json => serde_json::to_vec_pretty(&Value::String(text))?,
+        OutputFormat::Markdown => text.into_bytes(),
         _ => encode_text(&text, target)?,
     };
     Ok(vec![ConvertedFile {
@@ -1581,9 +1583,14 @@ fn workbook_output(
                     text.push('\n');
                 }
             }
+            let bytes = if target == OutputFormat::Markdown {
+                text.into_bytes()
+            } else {
+                encode_text(&text, target)?
+            };
             Ok(vec![ConvertedFile {
                 name: output_name(input_name, target.extension()),
-                bytes: encode_text(&text, target)?,
+                bytes,
             }])
         }
     }
@@ -1775,6 +1782,40 @@ mod tests {
             detect("note.docx", b"hello"),
             Err(ConvertError::OfficeCorrupt { .. })
         ));
+    }
+
+    #[test]
+    fn docx_becomes_html_markdown_and_epub() {
+        let input = fixture("sample-office.docx");
+        let html = convert_bytes("report.docx", &input, OutputFormat::Html).unwrap();
+        let html = String::from_utf8(html[0].bytes.clone()).unwrap();
+        assert!(html.contains("Quarterly report"), "{html}");
+        assert!(html.contains("<table"), "{html}");
+        assert!(html.contains("Widgets"), "{html}");
+
+        let markdown = convert_bytes("report.docx", &input, OutputFormat::Markdown).unwrap();
+        let markdown = String::from_utf8(markdown[0].bytes.clone()).unwrap();
+        assert!(markdown.contains("# Quarterly report"), "{markdown}");
+        assert!(markdown.contains("| Widgets | 3 | new |"), "{markdown}");
+
+        let epub = convert_bytes("report.docx", &input, OutputFormat::Epub).unwrap();
+        assert!(crate::ebook::is_epub_container(&epub[0].bytes));
+    }
+
+    #[test]
+    fn text_and_svg_become_html() {
+        let html = convert_bytes("note.txt", b"hello <world>", OutputFormat::Html).unwrap();
+        let html = String::from_utf8(html[0].bytes.clone()).unwrap();
+        assert!(html.contains("<pre>hello &lt;world&gt;</pre>"), "{html}");
+
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>"#;
+        let html = convert_bytes("icon.svg", svg, OutputFormat::Html).unwrap();
+        let html = String::from_utf8(html[0].bytes.clone()).unwrap();
+        assert!(
+            html.contains("<template shadowrootmode=\"open\">"),
+            "{html}"
+        );
+        assert!(html.contains("<svg"), "{html}");
     }
 
     #[test]
