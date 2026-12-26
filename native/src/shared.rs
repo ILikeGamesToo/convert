@@ -110,6 +110,16 @@ pub(crate) fn is_rtf_extension(extension: &str) -> bool {
     input_extensions::RTF_INPUT_EXTENSIONS.contains(&extension)
 }
 
+/// Document inputs that render to PDF pages and therefore to a video.
+pub(crate) fn is_document_video_source(extension: &str) -> bool {
+    is_pdf_extension(extension)
+        || crate::office_pdf::supports_extension(extension)
+        || is_html_extension(extension)
+        || is_markdown_extension(extension)
+        || is_epub_extension(extension)
+        || extension == "txt"
+}
+
 pub(crate) fn is_latex_extension(extension: &str) -> bool {
     input_extensions::LATEX_INPUT_EXTENSIONS.contains(&extension)
 }

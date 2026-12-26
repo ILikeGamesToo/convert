@@ -21,11 +21,11 @@ use crate::office;
 use crate::options::ConversionOptions;
 use crate::pdf;
 use crate::shared::{
-    file_extension, is_archive_name, is_audio_extension, is_data_extension, is_ebook_extension,
-    is_epub_extension, is_ffmpeg_audio_extension, is_font_extension, is_html_extension,
-    is_image_input_extension, is_latex_extension, is_markdown_extension, is_pdf_extension,
-    is_rtf_extension, is_video_input_extension, output_name, page_output_name, safe_file_name,
-    unsupported,
+    file_extension, is_archive_name, is_audio_extension, is_data_extension,
+    is_document_video_source, is_ebook_extension, is_epub_extension, is_ffmpeg_audio_extension,
+    is_font_extension, is_html_extension, is_image_input_extension, is_latex_extension,
+    is_markdown_extension, is_pdf_extension, is_rtf_extension, is_video_input_extension,
+    output_name, page_output_name, safe_file_name, unsupported,
 };
 use crate::text::{convert_text, encode_text};
 use crate::trace;
@@ -111,7 +111,7 @@ pub fn convert_bytes_with_video_control(
     target: OutputFormat,
     options: ConversionOptions,
     video: &VideoToolConfig,
-    control: Option<&mut VideoControl<'_>>,
+    mut control: Option<&mut VideoControl<'_>>,
 ) -> Result<Vec<ConvertedFile>, ConvertError> {
     let extension = file_extension(input_name);
     if extension == "rpgmvp" {
@@ -140,7 +140,7 @@ pub fn convert_bytes_with_video_control(
                 OutputFormat::Pdf,
                 options,
                 video,
-                control,
+                control.as_deref_mut(),
             )?[0]
                 .bytes
                 .clone()
@@ -274,6 +274,36 @@ pub fn convert_bytes_with_video_control(
             name: output_name(input_name, target.extension()),
             bytes: pdf,
         }]);
+    }
+
+    if target.is_video_target()
+        && !is_video_input_extension(&extension)
+        && video_container_source(target, &extension).is_none()
+        && is_document_video_source(&extension)
+    {
+        let pdf = if is_pdf_extension(&extension) {
+            input.to_vec()
+        } else {
+            convert_bytes_with_video_control(
+                input_name,
+                input,
+                OutputFormat::Pdf,
+                options,
+                video,
+                control.as_deref_mut(),
+            )?[0]
+                .bytes
+                .clone()
+        };
+        let pages = render_pdf_pages(input_name, &pdf, OutputFormat::Png, options)?;
+        let page_bytes: Vec<Vec<u8>> = pages.into_iter().map(|page| page.bytes).collect();
+        return crate::video::encode_pages_to_video(
+            input_name,
+            &page_bytes,
+            target,
+            video,
+            control,
+        );
     }
 
     if is_pdf_extension(&extension) {

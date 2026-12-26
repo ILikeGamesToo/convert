@@ -587,10 +587,12 @@ impl OutputFormat {
             Self::Mp4 | Self::Webm | Self::Mkv => {
                 is_video_input_extension(&extension)
                     || video_container_source(self, &extension).is_some()
+                    || crate::shared::is_document_video_source(&extension)
             }
             Self::Mov | Self::Avi => {
                 is_video_input_extension(&extension)
                     || video_container_source(self, &extension).is_some()
+                    || crate::shared::is_document_video_source(&extension)
             }
             Self::Zip | Self::Tar | Self::TarGz | Self::Gzip => true,
             Self::Cbz => {
