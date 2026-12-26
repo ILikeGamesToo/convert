@@ -22,6 +22,8 @@ pub enum InputFormat {
     Svg,
     Avif,
     Heic,
+    /// Animated PNG, recognised by the `acTL` chunk before the first `IDAT`.
+    Apng,
     Text,
     Csv,
     Json,
@@ -70,7 +72,7 @@ pub enum InputFormat {
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 49] = [
+    pub const SELECTABLE: [Self; 50] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -88,6 +90,7 @@ impl InputFormat {
         Self::Svg,
         Self::Avif,
         Self::Heic,
+        Self::Apng,
         Self::Text,
         Self::Csv,
         Self::Json,
@@ -140,6 +143,7 @@ impl InputFormat {
             Self::Svg => "SVG image",
             Self::Avif => "AVIF image",
             Self::Heic => "HEIC image",
+            Self::Apng => "APNG image",
             Self::Text => "Plain text",
             Self::Csv => "CSV data",
             Self::Json => "JSON data",
@@ -195,6 +199,7 @@ impl InputFormat {
             Self::Svg => "Scalable Vector Graphics",
             Self::Avif => "AV1 Image File Format",
             Self::Heic => "High Efficiency Image File Format (HEVC)",
+            Self::Apng => "Animated Portable Network Graphics",
             Self::Text => "Plain text and text encodings",
             Self::Csv => "Comma-separated values",
             Self::Json => "JavaScript Object Notation",
@@ -249,6 +254,7 @@ impl InputFormat {
             Self::Svg => "SVG",
             Self::Avif => "AVIF",
             Self::Heic => "HEIC",
+            Self::Apng => "APNG",
             Self::Text => "TXT",
             Self::Csv => "CSV",
             Self::Json => "JSON",
@@ -304,6 +310,7 @@ impl InputFormat {
             Self::Svg => "svg",
             Self::Avif => "avif",
             Self::Heic => "heic",
+            Self::Apng => "apng",
             Self::Text => "txt",
             Self::Csv => "csv",
             Self::Json => "json",
@@ -359,6 +366,7 @@ impl InputFormat {
                 | Self::Svg
                 | Self::Avif
                 | Self::Heic
+                | Self::Apng
         )
     }
 
@@ -432,6 +440,7 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "svg" => InputFormat::Svg,
         "avif" => InputFormat::Avif,
         "heic" | "heif" => InputFormat::Heic,
+        "apng" => InputFormat::Apng,
         "txt" => InputFormat::Text,
         "csv" => InputFormat::Csv,
         "json" => InputFormat::Json,
@@ -493,7 +502,11 @@ fn sniff(bytes: &[u8]) -> Option<InputFormat> {
         });
     }
     if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
-        return Some(InputFormat::Png);
+        return Some(if crate::shared::is_apng_input(bytes) {
+            InputFormat::Apng
+        } else {
+            InputFormat::Png
+        });
     }
     if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
         return Some(InputFormat::Jpeg);
@@ -671,6 +684,7 @@ mod tests {
             ("image.avif", InputFormat::Avif),
             ("image.heic", InputFormat::Heic),
             ("image.heif", InputFormat::Heic),
+            ("image.apng", InputFormat::Apng),
             ("notes.txt", InputFormat::Text),
             ("data.csv", InputFormat::Csv),
             ("data.json", InputFormat::Json),
@@ -733,6 +747,12 @@ mod tests {
     fn content_signatures_win_over_misleading_extensions() {
         let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
         assert_eq!(detect_from_bytes("mystery.jpg", &png), InputFormat::Png);
+
+        let mut apng = png.to_vec();
+        apng.extend_from_slice(&8_u32.to_be_bytes());
+        apng.extend_from_slice(b"acTL");
+        apng.extend_from_slice(&[0; 8]);
+        assert_eq!(detect_from_bytes("mystery.bin", &apng), InputFormat::Apng);
 
         let jpeg = [0xff, 0xd8, 0xff, 0xe0];
         assert_eq!(detect_from_bytes("mystery.png", &jpeg), InputFormat::Jpeg);

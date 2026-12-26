@@ -9,6 +9,8 @@ use crate::options::ConversionOptions;
 use image::ImageEncoder;
 use std::io::Cursor;
 
+pub(crate) mod anim;
+pub(crate) mod apng;
 pub(crate) mod avif;
 pub(crate) mod gif_anim;
 pub(crate) mod heic;
@@ -50,35 +52,32 @@ pub(crate) fn is_webp_bytes(input: &[u8]) -> bool {
     input.starts_with(b"RIFF") && input.get(8..12) == Some(b"WEBP")
 }
 
-/// Encodes an animated GIF as an animated WebP, or returns `None` when the GIF
-/// has a single frame and the still-image path should handle it.
-pub(crate) fn encode_animated_gif_to_webp(
-    input: &[u8],
-    options: ConversionOptions,
-) -> Result<Option<Vec<u8>>, ConvertError> {
-    webp_anim::encode_gif(input, options)
+/// Decodes every frame of an animated input, or returns `None` when the input
+/// is not one of the animated-capable formats.
+pub(crate) fn decode_animation(input: &[u8]) -> Result<Option<anim::Animation>, ConvertError> {
+    anim::decode(input)
 }
 
-/// Encodes an animated WebP as an animated WebP, or returns `None` when the
-/// input has a single frame and the still-image path should handle it.
-pub(crate) fn encode_animated_webp_to_webp(
-    input: &[u8],
+/// Encodes a decoded animation as an animated GIF. A single frame keeps its
+/// delay and gets no loop extension.
+pub(crate) fn encode_animation_gif(animation: &anim::Animation) -> Result<Vec<u8>, ConvertError> {
+    gif_anim::encode_animation(animation)
+}
+
+/// Encodes a decoded animation as an animated WebP, or returns `None` when it
+/// has a single frame and the still-image path should handle it.
+pub(crate) fn encode_animation_webp(
+    animation: &anim::Animation,
     metadata: &ImageMetadata,
     options: ConversionOptions,
 ) -> Result<Option<Vec<u8>>, ConvertError> {
-    webp_anim::encode_webp(input, metadata, options)
+    webp_anim::encode_animation(animation, metadata, options)
 }
 
-/// Encodes an animated GIF as an animated GIF, or returns `None` when the
-/// input has a single frame and the still-image path should handle it.
-pub(crate) fn encode_animated_gif_from_gif(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
-    gif_anim::encode_from_gif(input)
-}
-
-/// Encodes an animated WebP as an animated GIF, or returns `None` when the
-/// input has a single frame and the still-image path should handle it.
-pub(crate) fn encode_animated_gif_from_webp(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
-    gif_anim::encode_from_webp(input)
+/// Encodes a decoded animation as an APNG. A single frame becomes a still PNG
+/// with no `acTL` chunk.
+pub(crate) fn encode_animation_apng(animation: &anim::Animation) -> Result<Vec<u8>, ConvertError> {
+    apng::encode(animation)
 }
 
 pub(crate) fn load_image(
@@ -89,6 +88,20 @@ pub(crate) fn load_image(
         avif::decode(input)?
     } else if crate::shared::is_heic_input(input) {
         heic::decode(input)?
+    } else if crate::shared::is_apng_input(input) {
+        // A still PNG target takes the first animation frame, not a separate
+        // default image that APNG uses as a thumbnail.
+        match apng::decode(input) {
+            Ok(Some(animation)) if !animation.frames.is_empty() => image::DynamicImage::ImageRgba8(
+                animation
+                    .frames
+                    .into_iter()
+                    .next()
+                    .expect("checked non-empty")
+                    .image,
+            ),
+            _ => decode_guessed_image(input)?,
+        }
     } else {
         decode_guessed_image(input)?
     };
@@ -2062,5 +2075,160 @@ mod tests {
         for (x, expected) in pixels.iter().enumerate() {
             assert_eq!(decoded.get_pixel(x as u32, 0).0[3], expected[3]);
         }
+    }
+
+    fn test_apng(frames: &[(u16, [u8; 4])], loop_count: u32) -> Vec<u8> {
+        let mut output = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut output, 2, 2);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder
+                .set_animated(frames.len() as u32, loop_count)
+                .unwrap();
+            encoder.set_sep_def_img(false).unwrap();
+            let mut writer = encoder.write_header().unwrap();
+            for (delay_ms, color) in frames {
+                writer.set_frame_delay(*delay_ms, 1000).unwrap();
+                writer.set_dispose_op(png::DisposeOp::None).unwrap();
+                writer.set_blend_op(png::BlendOp::Source).unwrap();
+                let image = image::RgbaImage::from_pixel(2, 2, image::Rgba(*color));
+                writer.write_image_data(image.as_raw()).unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        output
+    }
+
+    #[test]
+    fn animated_apng_round_trip_keeps_frames_delays_and_loop() {
+        let apng = test_apng(
+            &[
+                (30, [255, 0, 0, 255]),
+                (50, [0, 255, 0, 255]),
+                (100, [0, 0, 255, 255]),
+            ],
+            3,
+        );
+        let converted = convert_bytes("animated.apng", &apng, OutputFormat::Apng).unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("animated.apng"));
+        assert!(crate::shared::is_apng_input(&converted[0].bytes));
+
+        let animation = apng::decode(&converted[0].bytes).unwrap().unwrap();
+        assert_eq!(animation.loop_count, 3);
+        assert_eq!(animation.frames.len(), 3);
+        for (frame, (delay, color)) in animation.frames.iter().zip([
+            (30, [255, 0, 0, 255]),
+            (50, [0, 255, 0, 255]),
+            (100, [0, 0, 255, 255]),
+        ]) {
+            assert_eq!(frame.delay, image::Delay::from_numer_denom_ms(delay, 1));
+            assert_eq!(frame.image.get_pixel(0, 0).0, color);
+        }
+    }
+
+    #[test]
+    fn animated_gif_converts_to_an_animated_apng() {
+        let gif = test_gif(
+            image::codecs::gif::Repeat::Finite(2),
+            &[
+                (40, [255, 0, 0, 255]),
+                (60, [0, 255, 0, 255]),
+                (80, [0, 0, 255, 255]),
+            ],
+        );
+        let converted = convert_bytes("animated.gif", &gif, OutputFormat::Apng).unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("animated.apng"));
+        let animation = apng::decode(&converted[0].bytes).unwrap().unwrap();
+        assert_eq!(animation.loop_count, 2);
+        assert_eq!(animation.frames.len(), 3);
+        for (frame, (delay, color)) in animation.frames.iter().zip([
+            (40, [255, 0, 0, 255]),
+            (60, [0, 255, 0, 255]),
+            (80, [0, 0, 255, 255]),
+        ]) {
+            assert_eq!(frame.delay, image::Delay::from_numer_denom_ms(delay, 1));
+            assert_eq!(frame.image.get_pixel(0, 0).0, color);
+        }
+    }
+
+    #[test]
+    fn animated_apng_converts_to_gif_and_webp() {
+        use image::AnimationDecoder;
+
+        let apng = test_apng(
+            &[
+                (30, [255, 0, 0, 255]),
+                (50, [0, 255, 0, 255]),
+                (100, [0, 0, 255, 255]),
+            ],
+            3,
+        );
+
+        let gif = convert_bytes("animated.apng", &apng, OutputFormat::Gif).unwrap();
+        assert_eq!(gif[0].name, PathBuf::from("animated.gif"));
+        let decoder = image::codecs::gif::GifDecoder::new(Cursor::new(&gif[0].bytes)).unwrap();
+        match decoder.loop_count() {
+            image::metadata::LoopCount::Finite(count) => assert_eq!(count.get(), 3),
+            image::metadata::LoopCount::Infinite => panic!("the finite loop count was lost"),
+        }
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 3);
+        for (frame, (delay, color)) in frames.iter().zip([
+            (30, [255, 0, 0, 255]),
+            (50, [0, 255, 0, 255]),
+            (100, [0, 0, 255, 255]),
+        ]) {
+            assert_eq!(frame.delay(), image::Delay::from_numer_denom_ms(delay, 1));
+            assert_eq!(frame.buffer().get_pixel(0, 0).0, color);
+        }
+
+        let webp = convert_bytes_with_options(
+            "animated.apng",
+            &apng,
+            OutputFormat::Webp,
+            ConversionOptions {
+                webp_lossless: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(webp[0].name, PathBuf::from("animated.webp"));
+        let decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(&webp[0].bytes)).unwrap();
+        match decoder.loop_count() {
+            image::metadata::LoopCount::Finite(count) => assert_eq!(count.get(), 3),
+            image::metadata::LoopCount::Infinite => panic!("the finite loop count was lost"),
+        }
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 3);
+        for (frame, (delay, color)) in frames.iter().zip([
+            (30, [255, 0, 0, 255]),
+            (50, [0, 255, 0, 255]),
+            (100, [0, 0, 255, 255]),
+        ]) {
+            assert_eq!(frame.delay(), image::Delay::from_numer_denom_ms(delay, 1));
+            assert_eq!(frame.buffer().get_pixel(0, 0).0, color);
+        }
+    }
+
+    #[test]
+    fn still_png_to_apng_stays_still_and_apng_to_png_takes_the_first_frame() {
+        let still = convert_bytes("still.png", &png_fixture(), OutputFormat::Apng).unwrap();
+        assert_eq!(still[0].name, PathBuf::from("still.apng"));
+        assert!(
+            !crate::shared::is_apng_input(&still[0].bytes),
+            "a still PNG gained an acTL chunk"
+        );
+        let decoded =
+            image::load_from_memory_with_format(&still[0].bytes, image::ImageFormat::Png).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (2, 2));
+
+        let apng = test_apng(&[(30, [255, 0, 0, 255]), (30, [0, 0, 255, 255])], 0);
+        let png = convert_bytes("animated.apng", &apng, OutputFormat::Png).unwrap();
+        assert_eq!(png[0].name, PathBuf::from("animated.png"));
+        assert!(!crate::shared::is_apng_input(&png[0].bytes));
+        let decoded =
+            image::load_from_memory_with_format(&png[0].bytes, image::ImageFormat::Png).unwrap();
+        assert_eq!(decoded.to_rgba8().get_pixel(0, 0).0, [255, 0, 0, 255]);
     }
 }

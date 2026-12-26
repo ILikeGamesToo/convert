@@ -180,8 +180,8 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // an archive's entries out
         "cbz" | "files" => FormatIcon::Zip,
         // image/vnd.radiance, image/qoi, image/x-portable-arbitrarymap,
-        // image/x-farbfeld
-        "ff" | "hdr" | "pam" | "qoi" => FormatIcon::Image,
+        // image/x-farbfeld, image/png (APNG)
+        "apng" | "ff" | "hdr" | "pam" | "qoi" => FormatIcon::Image,
         _ => return None,
     })
 }
@@ -370,6 +370,7 @@ mod tests {
             InputFormat::Svg,
             InputFormat::Avif,
             InputFormat::Heic,
+            InputFormat::Apng,
             InputFormat::Text,
             InputFormat::Csv,
             InputFormat::Json,

@@ -78,10 +78,12 @@ pub enum OutputFormat {
     Markdown,
     /// Trace a raster image into an SVG vector document.
     SvgTrace,
+    /// Animated PNG: every frame, delay and loop count, written as an APNG.
+    Apng,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 51] = [
+    pub const ALL: [Self; 52] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -133,6 +135,7 @@ impl OutputFormat {
         Self::Html,
         Self::Markdown,
         Self::SvgTrace,
+        Self::Apng,
     ];
 
     pub fn label(self) -> &'static str {
@@ -188,12 +191,18 @@ impl OutputFormat {
             Self::Html => "HTML document",
             Self::Markdown => "Markdown document",
             Self::SvgTrace => "SVG trace",
+            Self::Apng => "APNG image",
         }
+    }
+
+    /// Whether this target is an image format.
+    pub fn is_image_target(self) -> bool {
+        self.image_format().is_some()
     }
 
     pub(crate) fn image_format(self) -> Option<image::ImageFormat> {
         match self {
-            Self::Png => Some(image::ImageFormat::Png),
+            Self::Png | Self::Apng => Some(image::ImageFormat::Png),
             Self::Jpeg => Some(image::ImageFormat::Jpeg),
             Self::Webp => Some(image::ImageFormat::WebP),
             Self::Gif => Some(image::ImageFormat::Gif),
@@ -280,6 +289,7 @@ impl OutputFormat {
             Self::Woff => "woff",
             Self::Woff2 => "woff2",
             Self::Svg | Self::SvgPage | Self::SvgTrace => "svg",
+            Self::Apng => "apng",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -330,6 +340,9 @@ impl OutputFormat {
                     || is_video_input_extension(&extension)
                     || is_pdf_extension(&extension)
             }
+            // APNG is an image target: a video source would only give a still
+            // frame, so video inputs do not offer it.
+            Self::Apng => is_image_input_extension(&extension) || is_pdf_extension(&extension),
             Self::Bmp
             | Self::Tiff
             | Self::Ico
@@ -736,5 +749,34 @@ mod tests {
                 "the file picker is missing .{extension}"
             );
         }
+    }
+
+    #[test]
+    fn apng_is_an_animated_png_target_for_image_inputs() {
+        assert_eq!(OutputFormat::Apng.extension(), "apng");
+        assert_eq!(OutputFormat::Apng.label(), "APNG image");
+        assert_eq!(
+            OutputFormat::from_extension("apng"),
+            Some(OutputFormat::Apng)
+        );
+        assert!(OutputFormat::Apng.supports_input("animation.gif"));
+        assert!(OutputFormat::Apng.supports_input("animation.webp"));
+        assert!(OutputFormat::Apng.supports_input("animation.apng"));
+        assert!(OutputFormat::Apng.supports_input("photo.png"));
+        assert!(OutputFormat::Png.supports_input("animation.apng"));
+        assert!(OutputFormat::Gif.supports_input("animation.apng"));
+        assert!(OutputFormat::Webp.supports_input("animation.apng"));
+        assert!(!OutputFormat::Apng.supports_input("song.mp3"));
+
+        let registry = native_format_registry();
+        let apng = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Apng)
+            .unwrap();
+        assert_eq!(apng.canonical_extension, Some("apng"));
+        assert!(apng.outputs.contains(&OutputFormat::Apng));
+        assert!(apng.outputs.contains(&OutputFormat::Png));
+        assert!(apng.outputs.contains(&OutputFormat::Gif));
+        assert!(apng.outputs.contains(&OutputFormat::Webp));
     }
 }

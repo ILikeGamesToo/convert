@@ -116,6 +116,38 @@ pub(crate) fn is_ebook_extension(extension: &str) -> bool {
     is_epub_extension(extension) || is_html_extension(extension) || is_markdown_extension(extension)
 }
 
+/// Whether `bytes` are a PNG carrying an `acTL` chunk, i.e. an APNG. The
+/// animation control chunk must appear before the first `IDAT`; a PNG without
+/// one is a still image.
+pub(crate) fn is_apng_input(bytes: &[u8]) -> bool {
+    if !bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
+        return false;
+    }
+    let mut position = 8;
+    while position + 8 <= bytes.len() {
+        let length = u32::from_be_bytes(
+            bytes[position..position + 4]
+                .try_into()
+                .expect("four bytes"),
+        ) as usize;
+        let kind = &bytes[position + 4..position + 8];
+        if kind == b"acTL" {
+            return true;
+        }
+        if kind == b"IDAT" || kind == b"IEND" {
+            return false;
+        }
+        position = match position
+            .checked_add(12)
+            .and_then(|next| next.checked_add(length))
+        {
+            Some(next) => next,
+            None => return false,
+        };
+    }
+    false
+}
+
 /// Whether `bytes` begin with an ISO BMFF `ftyp` box naming the AVIF still
 /// image brand (`avif`) or the AVIF image sequence brand (`avis`), as either
 /// the major brand or one of the compatible brands.

@@ -186,7 +186,7 @@ pub fn convert_bytes_with_video_control(
         if target == OutputFormat::SvgPage {
             return render_pdf_svg_pages(input_name, input);
         }
-        if target.image_format().is_some() {
+        if target.is_image_target() {
             return render_pdf_pages(input_name, input, target, options);
         }
         let text = extract_pdf_text(input)?;
@@ -248,7 +248,7 @@ pub fn convert_bytes_with_video_control(
         );
     }
 
-    if target.image_format().is_some() && is_video_input_extension(&extension) {
+    if target.is_image_target() && is_video_input_extension(&extension) {
         return extract_video_frame(input_name, input, target, options, video);
     }
 
@@ -266,41 +266,41 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
-    if target.image_format().is_some() {
+    if target.is_image_target() {
         if !is_image_input_extension(&extension) {
             return Err(unsupported(&extension, target));
         }
-        // GIF and WebP hold animations, so an animated GIF or WebP keeps every
-        // frame and its timing instead of collapsing to the first frame.
-        if target == OutputFormat::Gif {
-            let animated = if crate::images::is_gif_bytes(input) {
-                crate::images::encode_animated_gif_from_gif(input)?
-            } else if crate::images::is_webp_bytes(input) {
-                crate::images::encode_animated_gif_from_webp(input)?
-            } else {
-                None
-            };
-            if let Some(bytes) = animated {
-                return Ok(vec![ConvertedFile {
-                    name: output_name(input_name, target.extension()),
-                    bytes,
-                }]);
-            }
-        }
-        if target == OutputFormat::Webp {
-            let animated = if crate::images::is_gif_bytes(input) {
-                crate::images::encode_animated_gif_to_webp(input, options)?
-            } else if crate::images::is_webp_bytes(input) {
-                let metadata = image_metadata::extract(input);
-                crate::images::encode_animated_webp_to_webp(input, &metadata, options)?
-            } else {
-                None
-            };
-            if let Some(bytes) = animated {
-                return Ok(vec![ConvertedFile {
-                    name: output_name(input_name, target.extension()),
-                    bytes,
-                }]);
+        // GIF, WebP, APNG, JPEG XL and AVIF hold animations, so an animated
+        // source keeps every frame, its per-frame delays and its loop count
+        // instead of collapsing to the first frame.
+        if let Some(animation) = crate::images::decode_animation(input)? {
+            let metadata = image_metadata::extract(input);
+            match target {
+                OutputFormat::Gif => {
+                    let bytes = crate::images::encode_animation_gif(&animation)?;
+                    return Ok(vec![ConvertedFile {
+                        name: output_name(input_name, target.extension()),
+                        bytes,
+                    }]);
+                }
+                OutputFormat::Webp if animation.is_animated() => {
+                    if let Some(bytes) =
+                        crate::images::encode_animation_webp(&animation, &metadata, options)?
+                    {
+                        return Ok(vec![ConvertedFile {
+                            name: output_name(input_name, target.extension()),
+                            bytes,
+                        }]);
+                    }
+                }
+                OutputFormat::Apng if animation.is_animated() => {
+                    let bytes = crate::images::encode_animation_apng(&animation)?;
+                    return Ok(vec![ConvertedFile {
+                        name: output_name(input_name, target.extension()),
+                        bytes,
+                    }]);
+                }
+                _ => {}
             }
         }
         let image = if extension == "svg" {
@@ -442,8 +442,7 @@ fn render_pdf_svg_pages(
 pub fn planned_output_count(path: &Path, target: OutputFormat) -> Option<usize> {
     let file_name = path.to_string_lossy();
     let extension = file_extension(&file_name);
-    if (target == OutputFormat::SvgPage || target.image_format().is_some())
-        && is_pdf_extension(&extension)
+    if (target == OutputFormat::SvgPage || target.is_image_target()) && is_pdf_extension(&extension)
     {
         return pdf::page_count(&std::fs::read(path).ok()?).ok();
     }

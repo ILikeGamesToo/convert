@@ -1,83 +1,33 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-//! Animated WebP output for animated GIF and WebP input.
+//! Animated WebP output for animated GIF, WebP, APNG, JPEG XL and AVIF input.
 //!
-//! `image`'s WebP encoder writes one still frame, so an animated GIF or WebP
+//! `image`'s WebP encoder writes one still frame, so an animated source
 //! converted through the still-image path kept only its first frame. This
-//! module decodes every frame, encodes each one as a lossy VP8 or lossless
-//! VP8L image and wraps them in the RIFF `VP8X`/`ANIM`/`ANMF` container,
-//! preserving the per-frame delays, the loop count and any EXIF/ICC blocks.
+//! module encodes each frame as a lossy VP8 or lossless VP8L image and wraps
+//! them in the RIFF `VP8X`/`ANIM`/`ANMF` container, preserving the per-frame
+//! delays, the loop count and any EXIF/ICC blocks.
 
 use crate::error::ConvertError;
 use crate::image_metadata::ImageMetadata;
+use crate::images::anim::Animation;
 use crate::options::ConversionOptions;
-use image::{AnimationDecoder, ImageDecoder, ImageEncoder};
+use image::ImageEncoder;
 use std::io::Cursor;
 
-/// Encodes an animated GIF as an animated WebP. Returns `None` when the GIF
-/// holds a single frame, leaving it to the still-image path.
-pub(crate) fn encode_gif(
-    input: &[u8],
-    options: ConversionOptions,
-) -> Result<Option<Vec<u8>>, ConvertError> {
-    let mut decoder = image::codecs::gif::GifDecoder::new(Cursor::new(input))?;
-    decoder.set_limits(super::animation_limits())?;
-    let (width, height) = decoder.dimensions();
-    let loop_count = super::loop_count_u16(decoder.loop_count());
-    encode_frames(
-        width,
-        height,
-        loop_count,
-        decoder.into_frames(),
-        &ImageMetadata::default(),
-        options,
-    )
-}
-
-/// Encodes an animated WebP as an animated WebP, keeping its frames, timing,
-/// loop count and metadata. Returns `None` when the input holds a single
-/// frame, leaving it to the still-image path.
-pub(crate) fn encode_webp(
-    input: &[u8],
+/// Encodes a decoded animation as an animated WebP, keeping its frames,
+/// timing, loop count and metadata. Returns `None` when the animation has a
+/// single frame, leaving it to the still-image path.
+pub(crate) fn encode_animation(
+    animation: &Animation,
     metadata: &ImageMetadata,
     options: ConversionOptions,
 ) -> Result<Option<Vec<u8>>, ConvertError> {
-    let mut decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(input))?;
-    decoder.set_limits(super::animation_limits())?;
-    let (width, height) = decoder.dimensions();
-    let loop_count = super::loop_count_u16(decoder.loop_count());
-    encode_frames(
-        width,
-        height,
-        loop_count,
-        decoder.into_frames(),
-        metadata,
-        options,
-    )
-}
-
-fn encode_frames<I>(
-    width: u32,
-    height: u32,
-    loop_count: u16,
-    mut frames: I,
-    metadata: &ImageMetadata,
-    options: ConversionOptions,
-) -> Result<Option<Vec<u8>>, ConvertError>
-where
-    I: Iterator<Item = image::ImageResult<image::Frame>>,
-{
-    if width == 0 || height == 0 {
+    let width = animation.width;
+    let height = animation.height;
+    if width == 0 || height == 0 || animation.frames.len() < 2 {
         return Ok(None);
     }
-    let Some(first) = frames.next() else {
-        return Ok(None);
-    };
-    let first = first?;
-    let Some(second) = frames.next() else {
-        return Ok(None);
-    };
-    let second = second?;
 
     let mut body = Vec::new();
     body.extend_from_slice(b"WEBP");
@@ -94,20 +44,19 @@ where
 
     let mut anim = Vec::with_capacity(6);
     anim.extend_from_slice(&[0, 0, 0, 0]);
-    anim.extend_from_slice(&loop_count.to_le_bytes());
+    anim.extend_from_slice(&animation.loop_count.to_le_bytes());
     push_chunk(&mut body, b"ANIM", &anim);
 
     let mut has_alpha = false;
-    for frame in [Ok(first), Ok(second)].into_iter().chain(frames) {
-        let frame = frame?;
-        has_alpha |= frame.buffer().pixels().any(|pixel| pixel[3] != 255);
-        let image_chunks = encode_frame(frame.buffer(), options)?;
+    for frame in &animation.frames {
+        has_alpha |= frame.image.pixels().any(|pixel| pixel[3] != 255);
+        let image_chunks = encode_frame(&frame.image, options)?;
         let mut anmf = Vec::with_capacity(16 + image_chunks.len());
         anmf.extend_from_slice(&[0, 0, 0]);
         anmf.extend_from_slice(&[0, 0, 0]);
         push_u24_le(&mut anmf, width - 1);
         push_u24_le(&mut anmf, height - 1);
-        push_u24_le(&mut anmf, delay_ms(frame.delay()));
+        push_u24_le(&mut anmf, delay_ms(frame.delay));
         anmf.push(0x02);
         anmf.extend_from_slice(&image_chunks);
         push_chunk(&mut body, b"ANMF", &anmf);

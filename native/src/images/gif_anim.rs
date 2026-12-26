@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-//! Animated GIF output for animated GIF and WebP input.
+//! Animated GIF output for animated GIF, WebP, APNG, JPEG XL and AVIF input.
 //!
-//! The still-image path writes one frame, so an animated GIF or WebP converted
-//! to GIF kept only its first frame. This module decodes every frame and
-//! re-encodes the animation with `image`'s GIF encoder, preserving the
-//! per-frame delays and the loop count.
+//! The still-image path writes one frame, so an animated source converted to
+//! GIF kept only its first frame. This module re-encodes every frame of a
+//! decoded animation with `image`'s GIF encoder, preserving the per-frame
+//! delays and the loop count.
 //!
 //! GIF is palette-based: 256 colours per frame, 1-bit transparency and delays
 //! in centiseconds. There is no lossy/lossless or quality setting for GIF
@@ -14,65 +14,35 @@
 //! its best-quality quantizer.
 
 use crate::error::ConvertError;
-use crate::images::{animation_limits, loop_count_u16};
-use image::{AnimationDecoder, ImageDecoder};
-use std::io::Cursor;
+use crate::images::anim::Animation;
 
-/// Encodes an animated GIF as an animated GIF. Returns `None` when the input
-/// holds a single frame, leaving it to the still-image path.
-pub(crate) fn encode_from_gif(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
-    let mut decoder = image::codecs::gif::GifDecoder::new(Cursor::new(input))?;
-    decoder.set_limits(animation_limits())?;
-    let (width, height) = decoder.dimensions();
-    let loop_count = loop_count_u16(decoder.loop_count());
-    encode_frames(width, height, loop_count, decoder.into_frames())
-}
-
-/// Encodes an animated WebP as an animated GIF. Returns `None` when the input
-/// holds a single frame, leaving it to the still-image path.
-pub(crate) fn encode_from_webp(input: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
-    let mut decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(input))?;
-    decoder.set_limits(animation_limits())?;
-    let (width, height) = decoder.dimensions();
-    let loop_count = loop_count_u16(decoder.loop_count());
-    encode_frames(width, height, loop_count, decoder.into_frames())
-}
-
-fn encode_frames<I>(
-    width: u32,
-    height: u32,
-    loop_count: u16,
-    mut frames: I,
-) -> Result<Option<Vec<u8>>, ConvertError>
-where
-    I: Iterator<Item = image::ImageResult<image::Frame>>,
-{
-    if width == 0 || height == 0 {
-        return Ok(None);
+/// Encodes a decoded animation as an animated GIF. A single frame keeps its
+/// delay and gets no loop extension.
+pub(crate) fn encode_animation(animation: &Animation) -> Result<Vec<u8>, ConvertError> {
+    if animation.width == 0 || animation.height == 0 || animation.frames.is_empty() {
+        return Err(ConvertError::Image(image::ImageError::Encoding(
+            image::error::EncodingError::new(
+                image::ImageFormat::Gif.into(),
+                "the animation has no frames",
+            ),
+        )));
     }
-    let Some(first) = frames.next() else {
-        return Ok(None);
-    };
-    let first = first?;
-    let second = frames.next();
-
     let mut output = Vec::new();
     {
         let mut encoder = image::codecs::gif::GifEncoder::new(&mut output);
-        if second.is_some() {
-            encoder.set_repeat(if loop_count == 0 {
+        if animation.frames.len() > 1 {
+            encoder.set_repeat(if animation.loop_count == 0 {
                 image::codecs::gif::Repeat::Infinite
             } else {
-                image::codecs::gif::Repeat::Finite(loop_count)
+                image::codecs::gif::Repeat::Finite(animation.loop_count)
             })?;
         }
-        for frame in [Ok(first)].into_iter().chain(second).chain(frames) {
-            let frame = frame?;
-            let delay = gif_delay(frame.delay());
-            encoder.encode_frame(image::Frame::from_parts(frame.into_buffer(), 0, 0, delay))?;
+        for frame in &animation.frames {
+            let delay = gif_delay(frame.delay);
+            encoder.encode_frame(image::Frame::from_parts(frame.image.clone(), 0, 0, delay))?;
         }
     }
-    Ok(Some(output))
+    Ok(output)
 }
 
 /// GIF stores delays in centiseconds, so round the source delay to the nearest

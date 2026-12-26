@@ -1129,6 +1129,7 @@ dependencies = [
  "opus-pure",
  "pdf-extract",
  "pdf-writer",
+ "png 0.18.1",
  "pulldown-cmark",
  "quick-xml 0.42.0",
  "rars",

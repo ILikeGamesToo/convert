@@ -78,6 +78,9 @@ mp3lame-encoder = "0.3"
 opus-pure = "0.2.3"
 pdf-extract = "0.12"
 pdf-writer = "0.15"
+# APNG encoding writes the `acTL`/`fcTL`/`fdAT` chunks itself; the `png` crate
+# is already in the tree through `image`, so this adds no crate to the lock.
+png = "0.18"
 # WordprocessingML, PresentationML and OpenDocument text are read directly on
 # `quick-xml` (MIT, pure Rust) over the ZIP package the archive path already
 # opens. The parts this app needs are a handful of elements each, so a format
