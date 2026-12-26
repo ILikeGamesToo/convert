@@ -144,8 +144,8 @@ pub fn video_container_source(
     extension: &str,
 ) -> Option<VideoContainerSource> {
     match (target, extension) {
-        (OutputFormat::Mp4, "gif") => Some(VideoContainerSource::Image),
-        (OutputFormat::Mp4, "mp3" | "m4a") => Some(VideoContainerSource::Audio),
+        (OutputFormat::Mp4 | OutputFormat::Mkv, "gif") => Some(VideoContainerSource::Image),
+        (OutputFormat::Mp4 | OutputFormat::Mkv, "mp3" | "m4a") => Some(VideoContainerSource::Audio),
         _ => None,
     }
 }
@@ -283,6 +283,12 @@ pub(crate) const REMUX_VIDEO_TO_MOV: &[&str] = &["h264", "hevc"];
 
 pub(crate) const REMUX_AUDIO_TO_MOV: &[&str] = &["aac", "mp3", "ac3", "eac3", "vorbis"];
 
+/// Matroska takes the codecs MP4 and WebM take together, plus FLAC and Vorbis.
+pub(crate) const REMUX_VIDEO_TO_MKV: &[&str] = &["h264", "hevc", "vp8", "vp9", "av1"];
+
+pub(crate) const REMUX_AUDIO_TO_MKV: &[&str] =
+    &["aac", "mp3", "opus", "vorbis", "flac", "ac3", "eac3"];
+
 /// Containers whose codecs are read in-process, so a compatible pair can be
 /// stream-copied without starting ffmpeg.
 const PARSED_VIDEO_CONTAINERS: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm"];
@@ -302,6 +308,7 @@ fn remux_codecs(
         OutputFormat::Mp4 => Some((REMUX_VIDEO_TO_MP4, REMUX_AUDIO_TO_MP4)),
         OutputFormat::Webm => Some((REMUX_VIDEO_TO_WEBM, REMUX_AUDIO_TO_WEBM)),
         OutputFormat::Mov => Some((REMUX_VIDEO_TO_MOV, REMUX_AUDIO_TO_MOV)),
+        OutputFormat::Mkv => Some((REMUX_VIDEO_TO_MKV, REMUX_AUDIO_TO_MKV)),
         _ => None,
     }
 }
@@ -324,6 +331,7 @@ pub fn native_video_routes() -> Vec<VideoRouteInfo> {
             OutputFormat::Webm,
             OutputFormat::Mov,
             OutputFormat::Avi,
+            OutputFormat::Mkv,
         ] {
             let remux = parsed && remux_codecs(target).is_some();
             let (video_codecs, audio_codecs) = match remux_codecs(target) {
@@ -364,6 +372,20 @@ pub fn native_video_routes() -> Vec<VideoRouteInfo> {
         routes.push(VideoRouteInfo {
             source_extension,
             target: OutputFormat::Mp4,
+            route,
+            video_codecs: &[],
+            audio_codecs,
+            fallback: None,
+        });
+    }
+    for (source_extension, route, audio_codecs) in [
+        ("gif", VideoRoute::Transcode, &[][..]),
+        ("mp3", VideoRoute::Remux, REMUX_AUDIO_TO_MKV),
+        ("m4a", VideoRoute::Remux, REMUX_AUDIO_TO_MKV),
+    ] {
+        routes.push(VideoRouteInfo {
+            source_extension,
+            target: OutputFormat::Mkv,
             route,
             video_codecs: &[],
             audio_codecs,
@@ -501,6 +523,9 @@ pub(crate) fn remux_video(
         OutputFormat::Webm => {
             command.args(["-f", "webm"]);
         }
+        OutputFormat::Mkv => {
+            command.args(["-f", "matroska"]);
+        }
         _ => unreachable!("only a video container reaches remux_video"),
     }
     command.arg(output_path.path());
@@ -559,7 +584,10 @@ fn encode_audio_container(
         OutputFormat::Mp4 => {
             command.args(["-movflags", "+faststart", "-f", "mp4"]);
         }
-        _ => unreachable!("only MP4 accepts an audio-only source"),
+        OutputFormat::Mkv => {
+            command.args(["-f", "matroska"]);
+        }
+        _ => unreachable!("only MP4 and MKV accept an audio-only source"),
     }
     command.arg(output_path.path());
     run_encode(&mut command, &ffmpeg, control)?;
@@ -695,16 +723,18 @@ fn encode_video(
 
     match target {
         OutputFormat::Gif => encode_gif(&ffmpeg, input_path.path(), output_path.path(), control)?,
-        OutputFormat::Mp4 | OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi => {
-            encode_container(
-                &ffmpeg,
-                input_path.path(),
-                output_path.path(),
-                target,
-                codecs.as_ref(),
-                control,
-            )?
-        }
+        OutputFormat::Mp4
+        | OutputFormat::Webm
+        | OutputFormat::Mov
+        | OutputFormat::Avi
+        | OutputFormat::Mkv => encode_container(
+            &ffmpeg,
+            input_path.path(),
+            output_path.path(),
+            target,
+            codecs.as_ref(),
+            control,
+        )?,
         _ => unreachable!("only a video target or GIF reaches encode_video"),
     }
 
@@ -724,7 +754,7 @@ fn validate_video_output(bytes: &[u8], target: OutputFormat) -> Result<(), Conve
         OutputFormat::Mp4 | OutputFormat::M4a => bytes.get(4..8) == Some(b"ftyp"),
         OutputFormat::Aac => bytes.len() >= 2 && bytes[0] == 0xff && (bytes[1] & 0xf0) == 0xf0,
         OutputFormat::Mov => bytes.get(4..8) == Some(b"ftyp") && bytes.get(8..12) == Some(b"qt  "),
-        OutputFormat::Webm => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
+        OutputFormat::Webm | OutputFormat::Mkv => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
         OutputFormat::Avi => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"AVI "),
         OutputFormat::Gif => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
         _ => true,
@@ -803,7 +833,7 @@ fn encode_container(
         command.args(["-c:v", "copy"]);
     } else {
         match target {
-            OutputFormat::Mp4 | OutputFormat::Mov => {
+            OutputFormat::Mp4 | OutputFormat::Mov | OutputFormat::Mkv => {
                 command.args([
                     "-c:v",
                     "libx264",
@@ -850,7 +880,7 @@ fn encode_container(
         command.args(["-c:a", "copy"]);
     } else {
         match target {
-            OutputFormat::Mp4 | OutputFormat::Mov => {
+            OutputFormat::Mp4 | OutputFormat::Mov | OutputFormat::Mkv => {
                 command.args(["-c:a", "aac", "-b:a", "128k"]);
             }
             OutputFormat::Webm => {
@@ -875,6 +905,9 @@ fn encode_container(
         OutputFormat::Avi => {
             command.args(["-f", "avi"]);
         }
+        OutputFormat::Mkv => {
+            command.args(["-f", "matroska"]);
+        }
         _ => unreachable!("only a video container reaches encode_container"),
     }
     command.arg(output);
@@ -885,8 +918,10 @@ fn encode_container(
     };
     // Only a build without libx264 is worth a second attempt: any other
     // failure would fail the same way with a different encoder.
-    if !matches!(target, OutputFormat::Mp4 | OutputFormat::Mov)
-        || !matches!(&error, ConvertError::FfmpegFailed { stderr, .. } if h264_missing(stderr))
+    if !matches!(
+        target,
+        OutputFormat::Mp4 | OutputFormat::Mov | OutputFormat::Mkv
+    ) || !matches!(&error, ConvertError::FfmpegFailed { stderr, .. } if h264_missing(stderr))
     {
         return Err(error);
     }
@@ -923,7 +958,10 @@ fn encode_container(
         OutputFormat::Mov => {
             retry.args(["-movflags", "+faststart", "-f", "mov"]);
         }
-        _ => unreachable!("only MP4 and MOV retry without libx264"),
+        OutputFormat::Mkv => {
+            retry.args(["-f", "matroska"]);
+        }
+        _ => unreachable!("only MP4, MOV and MKV retry without libx264"),
     }
     retry.arg(output);
     run_encode(&mut retry, ffmpeg, control)
@@ -3007,6 +3045,157 @@ mod tests {
             error,
             ConvertError::FfmpegInvalidOutput { container: "m4a" }
         ));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn matroska_remuxes_compatible_video_and_audio() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-mkv-test-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let prepared = directory.join("prepared.mkv");
+        let log = directory.join("args.log");
+        let prepared_bytes = b"\x1aE\xdf\xa3stub-mkv".to_vec();
+        std::fs::write(&prepared, &prepared_bytes).unwrap();
+        let mut env = EnvVars::new();
+        env.set("STUB_LOG", &log)
+            .set("STUB_OUTPUT", &prepared)
+            .remove("STUB_EXIT")
+            .remove("STUB_EMPTY");
+
+        let converted = convert_bytes_with_video_config(
+            "sample-vp9-opus.mp4",
+            &video_testdata("sample-vp9-opus.mp4"),
+            OutputFormat::Mkv,
+            ConversionOptions::default(),
+            &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+        )
+        .unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("sample-vp9-opus.mkv"));
+        assert_eq!(converted[0].bytes, prepared_bytes);
+        let args = std::fs::read_to_string(&log).unwrap();
+        let args: Vec<&str> = args.lines().collect();
+        assert!(args.windows(2).any(|pair| pair == ["-c", "copy"]));
+        assert!(args.windows(2).any(|pair| pair == ["-f", "matroska"]));
+
+        let converted = convert_bytes_with_video_config(
+            "metadata-tone.mp3",
+            &video_testdata("metadata-tone.mp3"),
+            OutputFormat::Mkv,
+            ConversionOptions::default(),
+            &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+        )
+        .unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("metadata-tone.mkv"));
+        let args = std::fs::read_to_string(&log).unwrap();
+        let args: Vec<&str> = args.lines().collect();
+        assert!(args.windows(2).any(|pair| pair == ["-map", "0:a"]));
+        assert!(args.windows(2).any(|pair| pair == ["-c", "copy"]));
+        assert!(args.windows(2).any(|pair| pair == ["-f", "matroska"]));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_writes_matroska_from_video_and_audio() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("matroska test") else {
+            return;
+        };
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-real-mkv-test-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let ffprobe = ffprobe_for(&ffmpeg);
+        for (name, expected) in [
+            ("sample-vp9-opus.mp4", "codec_name=vp9"),
+            ("metadata-tone.mp3", "codec_name=mp3"),
+        ] {
+            let input = video_testdata(name);
+            let converted = convert_bytes_with_video_config(
+                name,
+                &input,
+                OutputFormat::Mkv,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap();
+            assert!(converted[0].bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]));
+            let output_path = directory.join(format!("{}.mkv", &name[..name.rfind('.').unwrap()]));
+            std::fs::write(&output_path, &converted[0].bytes).unwrap();
+            let decoded = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-i"])
+                .arg(&output_path)
+                .args(["-f", "null", "-"])
+                .output()
+                .unwrap();
+            assert!(
+                decoded.status.success() && decoded.stderr.is_empty(),
+                "{name} -> mkv does not decode cleanly: {}",
+                String::from_utf8_lossy(&decoded.stderr)
+            );
+            if let Some(ffprobe) = ffprobe.as_ref() {
+                let probe = ffprobe_streams(ffprobe, &output_path);
+                assert!(probe.contains(expected), "{name}: {probe}");
+            }
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_reads_more_video_containers() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("video container input test") else {
+            return;
+        };
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-real-video-inputs-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let source = directory.join("source.mp4");
+        std::fs::write(&source, video_testdata("sample-video.mp4")).unwrap();
+        for (extension, muxer) in [("ts", "mpegts"), ("flv", "flv"), ("3gp", "3gp")] {
+            let path = directory.join(format!("clip.{extension}"));
+            let output = std::process::Command::new(&ffmpeg)
+                .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+                .arg(&source)
+                .args(["-c", "copy", "-f", muxer])
+                .arg(&path)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "ffmpeg could not make a {extension} fixture: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let input = std::fs::read(&path).unwrap();
+            let name = format!("clip.{extension}");
+            let converted = convert_bytes_with_video_config(
+                &name,
+                &input,
+                OutputFormat::Mp4,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap();
+            assert_eq!(converted[0].name, PathBuf::from("clip.mp4"));
+            assert_eq!(converted[0].bytes.get(4..8), Some(b"ftyp".as_slice()));
+            let output_path = directory.join(format!("out-{extension}.mp4"));
+            std::fs::write(&output_path, &converted[0].bytes).unwrap();
+            let decoded = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-i"])
+                .arg(&output_path)
+                .args(["-f", "null", "-"])
+                .output()
+                .unwrap();
+            assert!(
+                decoded.status.success() && decoded.stderr.is_empty(),
+                "{name} -> mp4 does not decode cleanly: {}",
+                String::from_utf8_lossy(&decoded.stderr)
+            );
+        }
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

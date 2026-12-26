@@ -456,9 +456,11 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Ogg
         | OutputFormat::M4a
         | OutputFormat::Aac => FormatCategory::Audio,
-        OutputFormat::Mp4 | OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi => {
-            FormatCategory::Video
-        }
+        OutputFormat::Mp4
+        | OutputFormat::Webm
+        | OutputFormat::Mov
+        | OutputFormat::Avi
+        | OutputFormat::Mkv => FormatCategory::Video,
         OutputFormat::Zip
         | OutputFormat::Tar
         | OutputFormat::TarGz
@@ -532,6 +534,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Webm => "WEBM",
         OutputFormat::Mov => "MOV",
         OutputFormat::Avi => "AVI",
+        OutputFormat::Mkv => "MKV",
         OutputFormat::Ttf => "TTF",
         OutputFormat::Otf => "OTF",
         OutputFormat::Woff => "WOFF",
@@ -603,6 +606,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Webm => "WebM video (copied when possible)",
         OutputFormat::Mov => "MOV video (copied when possible)",
         OutputFormat::Avi => "AVI video (MPEG-4 + MP3)",
+        OutputFormat::Mkv => "Matroska video (copied when possible)",
         OutputFormat::Ttf => "TrueType font",
         OutputFormat::Otf => "OpenType font",
         OutputFormat::Woff => "WOFF font",
@@ -727,7 +731,7 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
             options.archive_compression.is_some()
         }
         OutputFormat::Mp4 => options.audio_container_codec != AudioContainerCodec::Auto,
-        OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi => false,
+        OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi | OutputFormat::Mkv => false,
         OutputFormat::Wav | OutputFormat::Flac => {
             options.audio_sample_rate.is_some()
                 || options.audio_channels.is_some()
@@ -1822,7 +1826,11 @@ impl ConvertApp {
                     );
                 }
             }
-            OutputFormat::Mp4 | OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi => {
+            OutputFormat::Mp4
+            | OutputFormat::Webm
+            | OutputFormat::Mov
+            | OutputFormat::Avi
+            | OutputFormat::Mkv => {
                 let audio_container = self
                     .effective_input_format()
                     .and_then(InputFormat::canonical_extension)
@@ -5475,6 +5483,7 @@ fn main() {
         for input in [InputFormat::Mp3, InputFormat::M4a] {
             let mut expected = audio.to_vec();
             expected.push(OutputFormat::Mp4);
+            expected.push(OutputFormat::Mkv);
             expected.extend([
                 OutputFormat::Zip,
                 OutputFormat::Tar,
@@ -5522,6 +5531,7 @@ fn main() {
                 OutputFormat::Webm,
                 OutputFormat::Mov,
                 OutputFormat::Avi,
+                OutputFormat::Mkv,
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
@@ -5801,6 +5811,7 @@ fn main() {
                 OutputFormat::M4a,
                 OutputFormat::Aac,
                 OutputFormat::Mp4,
+                OutputFormat::Mkv,
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
