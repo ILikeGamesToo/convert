@@ -195,7 +195,7 @@ fn print_format_registry() {
          HTML/PDF path. tex output writes a standalone LaTeX article from HTML or extracted PDF \
          text with sections, itemize/enumerate, tabular tables and escaped special characters. \
          rtf output writes Rich Text Format from HTML or extracted PDF text with headings, \
-         inline formatting, lists and tables."
+         inline formatting, lists and tables; bbcode output writes pandoc-shaped BBCode."
     );
     println!();
     println!(

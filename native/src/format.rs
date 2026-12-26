@@ -123,10 +123,12 @@ pub enum OutputFormat {
     Latex,
     /// Rich Text Format document.
     Rtf,
+    /// BBCode markup.
+    Bbcode,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 72] = [
+    pub const ALL: [Self; 73] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -199,6 +201,7 @@ impl OutputFormat {
         Self::Eps,
         Self::Latex,
         Self::Rtf,
+        Self::Bbcode,
     ];
 
     pub fn label(self) -> &'static str {
@@ -275,6 +278,7 @@ impl OutputFormat {
             Self::Eps => "Encapsulated PostScript",
             Self::Latex => "LaTeX document",
             Self::Rtf => "Rich Text Format document",
+            Self::Bbcode => "BBCode markup",
         }
     }
 
@@ -435,6 +439,7 @@ impl OutputFormat {
             Self::Eps => "eps",
             Self::Latex => "tex",
             Self::Rtf => "rtf",
+            Self::Bbcode => "bbcode",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -682,6 +687,16 @@ impl OutputFormat {
                     || is_latex_extension(&extension)
             }
             Self::Rtf => {
+                is_pdf_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_epub_extension(&extension)
+                    || is_rtf_extension(&extension)
+                    || is_latex_extension(&extension)
+                    || extension == "txt"
+            }
+            Self::Bbcode => {
                 is_pdf_extension(&extension)
                     || is_office_extension(&extension)
                     || is_html_extension(&extension)

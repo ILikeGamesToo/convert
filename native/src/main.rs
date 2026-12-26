@@ -436,9 +436,11 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Svg
         | OutputFormat::Svgz
         | OutputFormat::Eps => FormatCategory::Image,
-        OutputFormat::Pdf | OutputFormat::Ai | OutputFormat::Latex | OutputFormat::Rtf => {
-            FormatCategory::Document
-        }
+        OutputFormat::Pdf
+        | OutputFormat::Ai
+        | OutputFormat::Latex
+        | OutputFormat::Rtf
+        | OutputFormat::Bbcode => FormatCategory::Document,
         OutputFormat::Text
         | OutputFormat::TextUtf8NoBom
         | OutputFormat::TextUtf8Bom
@@ -512,6 +514,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Ai => "AI",
         OutputFormat::Latex => "TEX",
         OutputFormat::Rtf => "RTF",
+        OutputFormat::Bbcode => "BBCODE",
         OutputFormat::Text => "TXT",
         OutputFormat::TextUtf8NoBom => "UTF8",
         OutputFormat::TextUtf8Bom => "UTF8 BOM",
@@ -589,6 +592,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Ai => "Adobe Illustrator (PDF-compatible)",
         OutputFormat::Latex => "LaTeX document",
         OutputFormat::Rtf => "Rich Text Format document",
+        OutputFormat::Bbcode => "BBCode markup",
         OutputFormat::Text => "Plain text",
         OutputFormat::TextUtf8NoBom => "Plain text, UTF-8 without BOM",
         OutputFormat::TextUtf8Bom => "Plain text, UTF-8 with BOM",
@@ -4881,7 +4885,8 @@ fn main() {
                 OutputFormat::Xlsx,
                 OutputFormat::Eps,
                 OutputFormat::Latex,
-                OutputFormat::Rtf
+                OutputFormat::Rtf,
+                OutputFormat::Bbcode
             ]
         );
     }
@@ -4931,6 +4936,7 @@ fn main() {
                 OutputFormat::Pptx,
                 OutputFormat::Latex,
                 OutputFormat::Rtf,
+                OutputFormat::Bbcode,
             ]
         );
     }
@@ -4994,7 +5000,8 @@ fn main() {
                 OutputFormat::Ai,
                 OutputFormat::Eps,
                 OutputFormat::Latex,
-                OutputFormat::Rtf
+                OutputFormat::Rtf,
+                OutputFormat::Bbcode
             ]
         );
     }
