@@ -528,11 +528,44 @@ pub fn convert_bytes_with_video_control(
     }
 
     if target == OutputFormat::Html {
-        if extension == "svg" {
+        if extension == "svg" || extension == "svgz" {
+            let svg = if extension == "svgz" {
+                gunzip_bytes(input)?
+            } else {
+                input.to_vec()
+            };
             let html = format!(
                 "<meta charset=\"utf-8\"><div><template shadowrootmode=\"open\">{}</template></div><br>",
-                String::from_utf8_lossy(input)
+                String::from_utf8_lossy(&svg)
             );
+            return Ok(vec![ConvertedFile {
+                name: output_name(input_name, target.extension()),
+                bytes: html.into_bytes(),
+            }]);
+        }
+        if is_image_input_extension(&extension) {
+            let mime = image_mime(&extension);
+            let html = format!(
+                "<meta charset=\"utf-8\"><img src=\"data:{mime};base64,{}\"><br>",
+                crate::shared::base64_encode(input)
+            );
+            return Ok(vec![ConvertedFile {
+                name: output_name(input_name, target.extension()),
+                bytes: html.into_bytes(),
+            }]);
+        }
+        if is_audio_extension(&extension) || is_video_input_extension(&extension) {
+            let mime = media_mime(&extension);
+            let encoded = crate::shared::base64_encode(input);
+            let html = if is_video_input_extension(&extension) {
+                format!(
+                    "<meta charset=\"utf-8\"><video controls><source src=\"data:{mime};base64,{encoded}\" type=\"{mime}\"></source></video><br>"
+                )
+            } else {
+                format!(
+                    "<meta charset=\"utf-8\"><audio controls><source src=\"data:{mime};base64,{encoded}\" type=\"{mime}\"></source></audio><br>"
+                )
+            };
             return Ok(vec![ConvertedFile {
                 name: output_name(input_name, target.extension()),
                 bytes: html.into_bytes(),
@@ -589,6 +622,70 @@ fn render_pdf_pages(
         Ok(())
     })?;
     Ok(pages)
+}
+
+fn image_mime(extension: &str) -> &'static str {
+    match extension {
+        "png" | "apng" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" | "gif87" => "image/gif",
+        "bmp" => "image/bmp",
+        "tif" | "tiff" => "image/tiff",
+        "ico" => "image/x-icon",
+        "svg" | "svgz" => "image/svg+xml",
+        "avif" => "image/avif",
+        "heic" | "heif" => "image/heic",
+        "jxl" => "image/jxl",
+        "psd" => "image/vnd.adobe.photoshop",
+        "dds" => "image/vnd-ms.dds",
+        "tga" => "image/x-tga",
+        "qoi" => "image/qoi",
+        "hdr" => "image/vnd.radiance",
+        "jng" => "image/x-jng",
+        "pnm" | "pbm" | "pgm" | "ppm" | "pam" => "image/x-portable-anymap",
+        "ff" => "image/x-farbfeld",
+        "rpgmvp" => "image/png",
+        _ => "application/octet-stream",
+    }
+}
+
+fn media_mime(extension: &str) -> &'static str {
+    match extension {
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "flac" => "audio/flac",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "m4a" | "aac" | "alac" => "audio/mp4",
+        "aiff" | "aif" => "audio/aiff",
+        "ac3" | "eac3" | "ec3" => "audio/ac3",
+        "amr" | "amrnb" | "amrwb" => "audio/amr",
+        "caf" => "audio/x-caf",
+        "ape" => "audio/ape",
+        "wv" => "audio/x-wavpack",
+        "tta" => "audio/x-tta",
+        "dts" => "audio/x-dts",
+        "mp2" => "audio/mpeg",
+        "mka" => "audio/x-matroska",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "webm" => "video/webm",
+        "mkv" => "video/x-matroska",
+        "avi" => "video/x-msvideo",
+        "wmv" | "asf" => "video/x-ms-wmv",
+        "mpeg" | "mpg" | "m2v" | "vob" => "video/mpeg",
+        "ts" | "mts" | "m2ts" => "video/mp2t",
+        "flv" | "f4v" => "video/x-flv",
+        "3gp" | "3g2" => "video/3gpp",
+        "ogv" => "video/ogg",
+        "mxf" => "application/mxf",
+        "wtv" => "video/x-ms-wtv",
+        "bik" => "video/x-bink",
+        "mvi" => "video/x-mvi",
+        "mod" => "video/mpeg",
+        "hevc" => "video/hevc",
+        _ => "application/octet-stream",
+    }
 }
 
 /// Writes the one SVG target for the input kind: a font becomes the web

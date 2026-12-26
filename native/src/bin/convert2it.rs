@@ -145,7 +145,8 @@ fn print_format_registry() {
          images also become ASCII art text through the website's image-to-txt shape table. \
          RPG Maker MV encrypted images (rpgmvp) are decrypted before the normal image path. \
          ai is written as a PDF-compatible Illustrator document: a PDF is copied unchanged and \
-         an image or SVG is embedded in a PDF page; EPS/PS/AI input is not read."
+         an image or SVG is embedded in a PDF page; EPS/PS/AI input is not read. Images, audio \
+         and video also become the website's htmlEmbed wrapper with a base64 data URL."
     );
     println!();
     println!(
