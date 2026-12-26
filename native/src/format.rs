@@ -470,6 +470,7 @@ impl OutputFormat {
                     || is_office_extension(&extension)
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
+                    || is_latex_extension(&extension)
                     || extension == "txt"
             }
             // APNG is an image target: a video source would only give a still
@@ -487,6 +488,7 @@ impl OutputFormat {
                     || is_office_extension(&extension)
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
+                    || is_latex_extension(&extension)
                     || extension == "txt"
             }
             Self::Bmp
@@ -505,6 +507,7 @@ impl OutputFormat {
                     || is_office_extension(&extension)
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
+                    || is_latex_extension(&extension)
                     || extension == "txt"
             }
             Self::Pdf => {
@@ -573,6 +576,7 @@ impl OutputFormat {
                     || is_office_extension(&extension)
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
+                    || is_latex_extension(&extension)
                     || extension == "txt"
                     || extension == "svg"
                     || extension == "svgz"
@@ -616,6 +620,7 @@ impl OutputFormat {
                     || is_office_extension(&extension)
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
+                    || is_latex_extension(&extension)
                     || extension == "txt"
             }
             Self::Latex => {
