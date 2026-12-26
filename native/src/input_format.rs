@@ -31,6 +31,7 @@ pub enum InputFormat {
     Text,
     Csv,
     Json,
+    Xml,
     Yaml,
     Toml,
     Pdf,
@@ -76,7 +77,7 @@ pub enum InputFormat {
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 52] = [
+    pub const SELECTABLE: [Self; 53] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -100,6 +101,7 @@ impl InputFormat {
         Self::Text,
         Self::Csv,
         Self::Json,
+        Self::Xml,
         Self::Yaml,
         Self::Toml,
         Self::Pdf,
@@ -155,6 +157,7 @@ impl InputFormat {
             Self::Text => "Plain text",
             Self::Csv => "CSV data",
             Self::Json => "JSON data",
+            Self::Xml => "XML data",
             Self::Yaml => "YAML data",
             Self::Toml => "TOML data",
             Self::Pdf => "PDF document",
@@ -213,6 +216,7 @@ impl InputFormat {
             Self::Text => "Plain text and text encodings",
             Self::Csv => "Comma-separated values",
             Self::Json => "JavaScript Object Notation",
+            Self::Xml => "Extensible Markup Language",
             Self::Yaml => "YAML data",
             Self::Toml => "TOML data",
             Self::Pdf => "PDF text, images and pages",
@@ -270,6 +274,7 @@ impl InputFormat {
             Self::Text => "TXT",
             Self::Csv => "CSV",
             Self::Json => "JSON",
+            Self::Xml => "XML",
             Self::Yaml => "YAML",
             Self::Toml => "TOML",
             Self::Pdf => "PDF",
@@ -328,6 +333,7 @@ impl InputFormat {
             Self::Text => "txt",
             Self::Csv => "csv",
             Self::Json => "json",
+            Self::Xml => "xml",
             Self::Yaml => "yaml",
             Self::Toml => "toml",
             Self::Pdf => "pdf",
@@ -465,8 +471,9 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "jxl" => InputFormat::Jxl,
         "jng" => InputFormat::Jng,
         "txt" => InputFormat::Text,
-        "csv" => InputFormat::Csv,
+        "csv" | "tsv" => InputFormat::Csv,
         "json" => InputFormat::Json,
+        "xml" => InputFormat::Xml,
         "yaml" | "yml" => InputFormat::Yaml,
         "toml" => InputFormat::Toml,
         "pdf" => InputFormat::Pdf,
@@ -643,6 +650,9 @@ fn sniff(bytes: &[u8]) -> Option<InputFormat> {
     if looks_like_svg(bytes) {
         return Some(InputFormat::Svg);
     }
+    if looks_like_xml(bytes) {
+        return Some(InputFormat::Xml);
+    }
     None
 }
 
@@ -665,6 +675,12 @@ fn looks_like_svg(bytes: &[u8]) -> bool {
     let lower = String::from_utf8_lossy(bytes).to_ascii_lowercase();
     let trimmed = lower.trim_start_matches('\u{feff}').trim_start();
     (trimmed.starts_with("<svg") || trimmed.starts_with("<?xml")) && lower.contains("<svg")
+}
+
+fn looks_like_xml(bytes: &[u8]) -> bool {
+    let lower = String::from_utf8_lossy(bytes).to_ascii_lowercase();
+    let trimmed = lower.trim_start_matches('\u{feff}').trim_start();
+    (trimmed.starts_with("<?xml") || trimmed.starts_with('<')) && lower.contains("</")
 }
 
 fn looks_like_text(bytes: &[u8]) -> bool {
@@ -719,7 +735,9 @@ mod tests {
             ("image.jng", InputFormat::Jng),
             ("notes.txt", InputFormat::Text),
             ("data.csv", InputFormat::Csv),
+            ("data.tsv", InputFormat::Csv),
             ("data.json", InputFormat::Json),
+            ("data.xml", InputFormat::Xml),
             ("data.yaml", InputFormat::Yaml),
             ("data.yml", InputFormat::Yaml),
             ("data.toml", InputFormat::Toml),

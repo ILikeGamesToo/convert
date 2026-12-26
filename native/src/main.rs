@@ -439,9 +439,11 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::TextUtf16Be
         | OutputFormat::TextUtf32Le
         | OutputFormat::TextUtf32Be => FormatCategory::Text,
-        OutputFormat::Csv | OutputFormat::Json | OutputFormat::Yaml | OutputFormat::Toml => {
-            FormatCategory::Data
-        }
+        OutputFormat::Csv
+        | OutputFormat::Json
+        | OutputFormat::Xml
+        | OutputFormat::Yaml
+        | OutputFormat::Toml => FormatCategory::Data,
         OutputFormat::Wav
         | OutputFormat::Flac
         | OutputFormat::Aiff
@@ -499,6 +501,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::TextUtf32Be => "UTF32BE",
         OutputFormat::Csv => "CSV",
         OutputFormat::Json => "JSON",
+        OutputFormat::Xml => "XML",
         OutputFormat::Yaml => "YAML",
         OutputFormat::Toml => "TOML",
         OutputFormat::Wav => "WAV",
@@ -563,6 +566,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::TextUtf32Be => "Plain text, UTF-32 big-endian",
         OutputFormat::Csv => "Comma-separated values",
         OutputFormat::Json => "JavaScript Object Notation",
+        OutputFormat::Xml => "XML document",
         OutputFormat::Yaml => "YAML data",
         OutputFormat::Toml => "TOML data",
         OutputFormat::Wav => "WAV audio",

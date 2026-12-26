@@ -131,6 +131,13 @@ fn print_format_registry() {
     );
     println!();
     println!(
+        "Data: CSV, TSV, JSON, XML, YAML and TOML convert between each other. XML is read \
+         into the website's parseXML shape (an array of elements with _tag, attributes and \
+         _children) and written back with the fromJson rules; XML to CSV flattens repeated \
+         elements into rows."
+    );
+    println!();
+    println!(
         "Video: png/jpg/webp are frame thumbnails; mp4/webm/mov copy the streams when the codecs \
          already fit and re-encode otherwise; avi is re-encoded to MPEG-4 Part 2 video and MP3 \
          audio; gif is an animated 12 fps GIF. A GIF's frames become an MP4 instead of a single \

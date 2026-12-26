@@ -3,7 +3,9 @@
 //! Text encoding conversions.
 
 use crate::convert::ConvertedFile;
-use crate::data::{json_to_csv, json_to_toml, parse_data_to_json, text_to_csv};
+use crate::data::{
+    json_to_csv, json_to_toml, json_to_xml, parse_data_to_json, text_to_csv, xml_to_rows,
+};
 use crate::error::ConvertError;
 use crate::format::OutputFormat;
 use crate::shared::{file_extension, is_data_extension, output_name, unsupported};
@@ -51,6 +53,7 @@ pub(crate) fn convert_text(
                     value => serde_json::to_vec_pretty(&value)?,
                 }
             }
+            "xml" => serde_json::to_vec_pretty(&parse_data_to_json(&extension, &text)?)?,
             "yaml" | "yml" | "toml" | "txt" => text.into_bytes(),
             _ => input.to_vec(),
         },
@@ -60,7 +63,15 @@ pub(crate) fn convert_text(
         }
         OutputFormat::Csv => match extension.as_str() {
             "csv" => input.to_vec(),
+            "tsv" => {
+                let value = parse_data_to_json(&extension, &text)?;
+                json_to_csv(&value)?
+            }
             "txt" => text_to_csv(&text)?,
+            "xml" => {
+                let value = parse_data_to_json(&extension, &text)?;
+                json_to_csv(&xml_to_rows(&value))?
+            }
             _ => {
                 let value = parse_data_to_json(&extension, &text)?;
                 json_to_csv(&value)?
@@ -73,6 +84,10 @@ pub(crate) fn convert_text(
         OutputFormat::Toml => {
             let value = parse_data_to_json(&extension, &text)?;
             json_to_toml(&value)?.into_bytes()
+        }
+        OutputFormat::Xml => {
+            let value = parse_data_to_json(&extension, &text)?;
+            json_to_xml(&value).into_bytes()
         }
         _ => return Err(unsupported(&extension, target)),
     };
