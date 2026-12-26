@@ -529,6 +529,7 @@ impl OutputFormat {
             Self::Pdf => {
                 is_data_extension(&extension)
                     || is_image_input_extension(&extension)
+                    || is_video_input_extension(&extension)
                     || is_epub_extension(&extension)
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)

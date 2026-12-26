@@ -3046,6 +3046,27 @@ mod tests {
     }
 
     #[test]
+    fn real_ffmpeg_makes_a_pdf_from_a_video_frame() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("library video-to-PDF test") else {
+            return;
+        };
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let input =
+            std::fs::read(crate::test_support::fixture_path("sample-vp9-opus.mp4")).unwrap();
+        let pdf = convert_bytes_with_video_config(
+            "clip.mp4",
+            &input,
+            OutputFormat::Pdf,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(pdf[0].name, PathBuf::from("clip.pdf"));
+        assert!(pdf[0].bytes.starts_with(b"%PDF-"));
+    }
+
+    #[test]
     fn real_ffmpeg_makes_an_animated_gif_from_mp4_mov_and_webm() {
         let _lock = VIDEO_ENV_LOCK.lock().unwrap();
         let Some(ffmpeg) = ffmpeg_for_real_test("library video-to-GIF test") else {
