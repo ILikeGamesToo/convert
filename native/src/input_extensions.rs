@@ -8,7 +8,8 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
 ];
 
 /// Text and data extensions accepted by the conversion engine.
-pub const DATA_INPUT_EXTENSIONS: &[&str] = &["txt", "csv", "json", "yaml", "yml", "toml"];
+pub const DATA_INPUT_EXTENSIONS: &[&str] =
+    &["txt", "csv", "tsv", "json", "xml", "yaml", "yml", "toml"];
 
 /// PDF documents. Their text is extracted for the text targets, and their pages
 /// are rasterised in-process for the image targets.

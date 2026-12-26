@@ -19,6 +19,8 @@ pub enum ConvertError {
     JsonNotTabular,
     #[error("CSV contains duplicate column names")]
     DuplicateCsvHeader,
+    #[error("could not read the XML: {0}")]
+    Xml(String),
     #[error("multiple input files are named {0:?}")]
     DuplicateArchiveEntryName(String),
     #[error("no input files were provided")]

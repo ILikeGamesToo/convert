@@ -41,12 +41,13 @@ pub enum FormatIcon {
     Toml,
     Video,
     Word,
+    Xml,
     Yaml,
     Zip,
 }
 
 impl FormatIcon {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Audio,
         Self::Document,
         Self::Epub,
@@ -63,6 +64,7 @@ impl FormatIcon {
         Self::Toml,
         Self::Video,
         Self::Word,
+        Self::Xml,
         Self::Yaml,
         Self::Zip,
     ];
@@ -87,6 +89,7 @@ impl FormatIcon {
             Self::Toml => "toml",
             Self::Video => "video",
             Self::Word => "word",
+            Self::Xml => "xml",
             Self::Yaml => "yaml",
             Self::Zip => "zip",
         }

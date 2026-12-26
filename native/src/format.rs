@@ -38,6 +38,7 @@ pub enum OutputFormat {
     TextUtf32Be,
     Csv,
     Json,
+    Xml,
     Yaml,
     Toml,
     Wav,
@@ -100,7 +101,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 59] = [
+    pub const ALL: [Self; 60] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -126,6 +127,7 @@ impl OutputFormat {
         Self::TextUtf32Be,
         Self::Csv,
         Self::Json,
+        Self::Xml,
         Self::Yaml,
         Self::Toml,
         Self::Wav,
@@ -189,6 +191,7 @@ impl OutputFormat {
             Self::TextUtf32Be => "UTF-32 BE",
             Self::Csv => "CSV",
             Self::Json => "JSON",
+            Self::Xml => "XML document",
             Self::Yaml => "YAML",
             Self::Toml => "TOML",
             Self::Wav => "WAV audio",
@@ -308,6 +311,7 @@ impl OutputFormat {
             | Self::TextUtf32Be => "txt",
             Self::Csv => "csv",
             Self::Json => "json",
+            Self::Xml => "xml",
             Self::Yaml => "yaml",
             Self::Toml => "toml",
             Self::Wav => "wav",
@@ -415,6 +419,7 @@ impl OutputFormat {
             Self::Csv | Self::Json => {
                 is_data_extension(&extension) || is_office_extension(&extension)
             }
+            Self::Xml => is_data_extension(&extension),
             Self::Yaml | Self::Toml => is_data_extension(&extension),
             Self::TextUtf8NoBom
             | Self::TextUtf8Bom
