@@ -505,8 +505,19 @@ impl OutputFormat {
                     || is_data_extension(&extension)
                     || extension == "txt"
             }
+            Self::Avif => {
+                is_image_input_extension(&extension)
+                    || is_video_input_extension(&extension)
+                    || is_pdf_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_latex_extension(&extension)
+                    || is_rtf_extension(&extension)
+                    || is_data_extension(&extension)
+                    || extension == "txt"
+            }
             Self::Jxl
-            | Self::Avif
             | Self::Gif87
             | Self::Jng
             | Self::Dds
@@ -1235,7 +1246,7 @@ mod tests {
         assert!(OutputFormat::Avif.supports_input("photo.png"));
         assert!(OutputFormat::Avif.supports_input("animation.gif"));
         assert!(OutputFormat::Avif.supports_input("photo.avif"));
-        assert!(!OutputFormat::Avif.supports_input("movie.mp4"));
+        assert!(OutputFormat::Avif.supports_input("movie.mp4"));
         assert!(!OutputFormat::Avif.supports_input("song.mp3"));
         assert!(OutputFormat::Png.supports_input("photo.avif"));
         assert!(OutputFormat::Gif.supports_input("photo.avif"));
