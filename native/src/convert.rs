@@ -266,6 +266,22 @@ pub fn convert_bytes_with_video_control(
         return crate::docx_write::convert(input_name, input, &extension, options);
     }
 
+    if target == OutputFormat::Pptx && !is_pdf_extension(&extension) {
+        let pdf = convert_bytes_with_video_control(
+            input_name,
+            input,
+            OutputFormat::Pdf,
+            options,
+            video,
+            control,
+        )?;
+        let bytes = crate::office_write::pdf_to_pptx(&pdf[0].bytes)?;
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
+
     if target.is_video_target() {
         // A GIF and an audio-only file are not video containers, but the
         // target is: the image kind's frames are encoded and the audio stream

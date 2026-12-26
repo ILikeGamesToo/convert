@@ -571,7 +571,15 @@ impl OutputFormat {
                     || is_epub_extension(&extension)
                     || is_rtf_extension(&extension)
             }
-            Self::Pptx => is_pdf_extension(&extension),
+            Self::Pptx => {
+                is_pdf_extension(&extension)
+                    || matches!(extension.as_str(), "docx" | "pptx" | "xlsx")
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || extension == "txt"
+                    || is_rtf_extension(&extension)
+                    || is_epub_extension(&extension)
+            }
             Self::Xlsx => {
                 is_data_extension(&extension)
                     || matches!(
@@ -1245,7 +1253,10 @@ mod tests {
             Some(OutputFormat::Pptx)
         );
         assert!(OutputFormat::Pptx.supports_input("report.pdf"));
-        assert!(!OutputFormat::Pptx.supports_input("report.pptx"));
+        assert!(OutputFormat::Pptx.supports_input("report.docx"));
+        assert!(OutputFormat::Pptx.supports_input("page.html"));
+        assert!(OutputFormat::Pptx.supports_input("note.rtf"));
+        assert!(OutputFormat::Pptx.supports_input("book.epub"));
         assert!(!OutputFormat::Pptx.supports_input("photo.png"));
         assert!(!OutputFormat::Pptx.supports_input("song.mp3"));
 
@@ -1255,6 +1266,15 @@ mod tests {
             .find(|handler| handler.input == input_format::InputFormat::Pdf)
             .unwrap();
         assert!(pdf.outputs.contains(&OutputFormat::Pptx));
+
+        let docx = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/sample-office.docx"),
+        )
+        .unwrap();
+        let files =
+            crate::convert::convert_bytes("report.docx", &docx, OutputFormat::Pptx).unwrap();
+        assert_eq!(files[0].name, std::path::PathBuf::from("report.pptx"));
+        assert!(files[0].bytes.starts_with(b"PK"));
     }
     #[test]
     fn ogg_mov_and_avi_are_audio_and_video_targets() {

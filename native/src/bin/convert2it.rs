@@ -181,7 +181,9 @@ fn print_format_registry() {
          Text, markup, office, EPUB and image inputs also become an editable DOCX (headings, \
          paragraphs, list items, tables and inline PNG pictures); PDF keeps the page-image path. \
          RTF is read into paragraphs, headings, inline formatting and simple tables and rendered \
-         through the same HTML, PDF, DOCX, XLSX, EPUB, Markdown and text paths."
+         through the same HTML, PDF, DOCX, XLSX, EPUB, Markdown and text paths. DOCX, PPTX, XLSX, \
+         HTML, Markdown, text, RTF and EPUB also become a page-image PPTX by rendering to PDF and \
+         turning each page into a PNG slide."
     );
     println!();
     println!(

@@ -4850,6 +4850,7 @@ fn main() {
                 OutputFormat::Icns,
                 OutputFormat::Cur,
                 OutputFormat::Docx,
+                OutputFormat::Pptx,
                 OutputFormat::Xlsx
             ]
         );
@@ -4891,6 +4892,7 @@ fn main() {
                 OutputFormat::Html,
                 OutputFormat::Markdown,
                 OutputFormat::Docx,
+                OutputFormat::Pptx,
             ]
         );
     }
