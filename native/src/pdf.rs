@@ -100,6 +100,19 @@ pub(crate) fn render_svg_pages<F>(bytes: &[u8], mut emit: F) -> Result<(), Conve
 where
     F: FnMut(usize, String) -> Result<(), ConvertError>,
 {
+    render_svg_pages_with_dimensions(bytes, |index, _width, _height, svg| emit(index, svg))
+}
+
+/// Writes every page of a PDF as a standalone SVG document, also handing the
+/// caller the page's own size in points. A package writer needs that size to
+/// place the page on a sheet; the standalone SVG target ignores it.
+pub(crate) fn render_svg_pages_with_dimensions<F>(
+    bytes: &[u8],
+    mut emit: F,
+) -> Result<(), ConvertError>
+where
+    F: FnMut(usize, f32, f32, String) -> Result<(), ConvertError>,
+{
     let render = || {
         let document = open(bytes)?;
         let cache = SvgRenderCache::new();
@@ -117,6 +130,8 @@ where
             }
             emit(
                 index,
+                width,
+                height,
                 hayro_svg::convert(page, &cache, &settings, &render_settings),
             )?;
         }

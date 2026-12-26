@@ -44,6 +44,12 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         assert!(outputs.contains(&"mp4"), "{line}");
         assert!(!outputs.contains(&"webm"), "{line}");
     }
+    let pdf = stdout
+        .lines()
+        .find(|line| line.starts_with("PDF document\tpdf\t"))
+        .unwrap_or_else(|| panic!("the PDF row is missing from\n{stdout}"));
+    let pdf_outputs: Vec<&str> = pdf.split('\t').nth(2).unwrap().split(',').collect();
+    assert!(pdf_outputs.contains(&"docx"), "{pdf}");
     // All three SVG targets write `.svg`, so the registry prints the `--format`
     // spelling that selects one of them.
     assert!(stdout.contains("--audio-container"), "{stdout}");

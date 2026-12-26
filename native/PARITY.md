@@ -20,7 +20,7 @@ The same data is available from the library as `native_format_registry()`.
 | Raster images | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, DDS, SVG, AVIF, HEIC/HEIF, JPEG XL, JNG | PNG, APNG, JPEG, WebP, GIF, GIF87a, BMP, TIFF, ICO, PBM/PGM/PPM/PAM, TGA, QOI, HDR, Farbfeld, PDF, SVG trace, MP4 (from GIF), JPEG XL, AVIF, JNG | SVG input is rasterized with a size/pixel limit, and every raster input can also be traced to a new SVG with its own limits; see [Vector tracing](#vector-tracing). DDS is input-only. AVIF and HEIC are decoded in-process by pure-Rust crates, with no external tool and no C library to install; AVIF is also encoded in-process (still and animated), while HEIC is input-only. EXIF and ICC profiles are carried between the targets that store them; see [Metadata](#metadata). A GIF is also an animation, so it fills an MP4 container: its frames are re-encoded to H.264 with the source size and frame timing kept. WebP output is lossy VP8 at quality 75 by default, with a per-conversion quality setting (1-100) and a lossless toggle; an animated GIF or WebP converted to WebP keeps every frame, its per-frame delays, its loop count and its EXIF/ICC blocks, and a single-frame source still produces a still WebP. Animated GIF and WebP converted to GIF keep every frame, per-frame delays (rounded to GIF's 10 ms centiseconds) and loop count; GIF output is palette-based (256 colours per frame, 1-bit alpha) and has no quality or lossless setting, matching the website's GIF writer. APNG is read and written in pure Rust; see [Animated images](#animated-images). |
 | Text and data | TXT, CSV, JSON, YAML, TOML | PDF, text encodings, CSV, JSON, YAML, TOML | CSV/JSON/YAML/TOML conversions use the same tabular rules as the web handlers. |
 | Office documents | DOCX, XLSX/XLS, PPTX, ODT, ODS | Text and the text encodings, CSV, JSON | Content is extracted, never rendered. A document becomes Markdown-shaped text with its headings, lists and tables in reading order, a presentation becomes its slides' text in presentation order, and a workbook becomes one CSV per sheet or one JSON document. The container's own parts decide which format a file is, before its extension does. See [Office documents as data](#office-documents-as-data). |
-| PDF | PDF | PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, SVG pages, text encodings | Text extraction uses `pdf-extract`. Pages rasterise in-process through `hayro` or vectorise through `hayro-svg`, one file per page; see [PDF rasterisation](#pdf-rasterisation) and [PDF page SVGs](#pdf-page-svgs) for the scale, the naming and the limits. |
+| PDF | PDF | PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, SVG pages, page-image DOCX, text encodings | Text extraction uses `pdf-extract`. Pages rasterise in-process through `hayro`, vectorise through `hayro-svg`, or become a page-image DOCX, one file per page for the image targets; see [PDF rasterisation](#pdf-rasterisation), [PDF page SVGs](#pdf-page-svgs) and [PDF to Office page images](#pdf-to-office-page-images) for the scale, the naming and the limits. |
 | Audio | WAV, FLAC, MP3, OGG/Opus, M4A/AAC, AIFF, AC-3/E-AC-3, video containers | WAV, FLAC, AIFF, AU, Opus, MP3, MP4 (audio copied or encoded per the setting) | Multichannel layouts are downmixed explicitly; video inputs are used for their audio track only. Tags are carried between MP3, FLAC and Opus; see [Audio tags](#audio-tags). MP3 and M4A also fill an MP4 container; a cover picture travels as the MP4's attached picture. An M4A's AAC is copied bit for bit under every value of the audio-container setting, while an MP3 follows it: Auto (the default) encodes to AAC, Copy keeps the MP3 stream exactly, AAC always encodes. |
 | Archives | ZIP, TAR, TAR.GZ/TGZ, GZIP, RAR 4/5, 7z | ZIP, CBZ, TAR, TAR.GZ, GZIP, extracted files | Extraction rejects absolute paths, `..`, drive prefixes, duplicates, oversized entries and excessive entry counts. RAR and 7z are read-only and decoded in-process by pure-Rust crates, so nothing external is installed. An archive input re-packs into the target container instead of being nested, which is what turns a CBR or CB7 into a readable CBZ. Encrypted archives are refused with a typed error, and a decode is bounded by a 120 s deadline and a 512 MiB dictionary cap. |
 | Video | MP4, MOV, M4V, WebM, MKV, AVI, WMV, MPEG, raw AV1 (AV1/IVF/OBU) | MP4, WebM, animated GIF, PNG/JPEG/WebP thumbnails, audio outputs | A pair whose codecs the target container already takes is stream-copied with `ffmpeg -c copy`; anything else is re-encoded (H.264/AAC for MP4, VP9/Opus for WebM, a palette GIF at 12 fps). AVI/WMV/MPEG and raw AV1 (AV1/IVF/OBU) always encode because only ffmpeg reads their codecs; raw AV1 carries no timestamps, so ffmpeg's 25 fps default applies. The copy decision is per stream, so an AV1+PCM MP4 copies its video and encodes only the audio. Frame/thumbnail extraction uses `ffmpeg` and then the normal image encoder; the GIF target produces the whole clip, not one frame. A GIF source becomes an MP4 and an MP3 or M4A source becomes an audio-only MP4 through the same route table, which is why those pairs need no second input kind. Requires `ffmpeg` on PATH, `CONVERT2IT_FFMPEG`/`FFMPEG`, or the CLI `--ffmpeg` override. Frame-accurate editing, quality selection and hardware encoders are not implemented. |
@@ -224,6 +224,19 @@ outlines real glyphs. The committed fixture converts to a valid 388 KB SVG, and
 `native/src/pdf.rs` asserts the viewBox, the vector fill and the absence of a
 raster fallback.
 
+## PDF to Office page images
+
+A PDF has no editable layout this app can reconstruct, so `pdf → docx` writes
+each page as a picture rather than inventing Word paragraphs. The DOCX writer
+uses the same `hayro-svg` page SVGs as `svg-page`, one
+`word/media/imageN.svg` per page, placed in a DrawingML picture with
+`asvg:svgBlip`; the first page sets the section size with zero margins and
+later pages start on a new Word page. The package is assembled directly with
+`zip` and `quick-xml` — no LibreOffice, no pandoc, no external binary. Text in
+the result is not selectable; the page is an image. `pdf → xlsx` remains
+unsupported: there is no spreadsheet layout to reconstruct and no xlsx writer
+in the app.
+
 ## The three SVG outputs
 
 Three targets write a `.svg` file and each means something different, so each
@@ -359,11 +372,12 @@ materialised — LibreOffice pads every sheet out to a million empty rows.
 - Headings deeper than six levels are written as level six, because that is as
   far as Markdown goes.
 
-**What is deliberately not built:** writing an office format, converting between
-office formats, rendering a page to an image or a PDF, and mixed or multi-input
-output. Each of those needs either a layout engine or an office writer, and the
-one-format-in-one-format-out rule means a docx can become text but not a docx
-plus a PDF.
+**What is deliberately not built:** writing editable office content, converting
+between office formats, rendering an office document to an image or a PDF, and
+mixed or multi-input output. A PDF can be written as a page-image DOCX because
+each page is a picture, not reconstructed layout; see [PDF to Office page
+images](#pdf-to-office-page-images). A docx can become text but not a docx plus
+a PDF.
 
 ## Ebooks
 

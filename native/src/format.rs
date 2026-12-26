@@ -88,10 +88,12 @@ pub enum OutputFormat {
     Gif87,
     /// JPEG Network Graphics.
     Jng,
+    /// A PDF written as a Word document with one SVG page image per page.
+    Docx,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 56] = [
+    pub const ALL: [Self; 57] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -148,6 +150,7 @@ impl OutputFormat {
         Self::Avif,
         Self::Gif87,
         Self::Jng,
+        Self::Docx,
     ];
 
     pub fn label(self) -> &'static str {
@@ -208,6 +211,7 @@ impl OutputFormat {
             Self::Avif => "AVIF image",
             Self::Gif87 => "GIF87a image",
             Self::Jng => "JNG image",
+            Self::Docx => "DOCX document",
         }
     }
 
@@ -320,6 +324,7 @@ impl OutputFormat {
             Self::Avif => "avif",
             Self::Gif87 => "gif87",
             Self::Jng => "jng",
+            Self::Docx => "docx",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -425,7 +430,7 @@ impl OutputFormat {
             Self::Ttf | Self::Otf | Self::Woff | Self::Woff2 | Self::Svg => {
                 is_font_extension(&extension)
             }
-            Self::SvgPage => is_pdf_extension(&extension),
+            Self::SvgPage | Self::Docx => is_pdf_extension(&extension),
             Self::Epub => {
                 extension == "txt"
                     || is_markdown_extension(&extension)
@@ -936,5 +941,26 @@ mod tests {
         assert!(jng.outputs.contains(&OutputFormat::Png));
         assert!(jng.outputs.contains(&OutputFormat::Gif));
         assert!(jng.outputs.contains(&OutputFormat::Webp));
+    }
+
+    #[test]
+    fn docx_is_a_page_image_target_for_pdf_inputs() {
+        assert_eq!(OutputFormat::Docx.extension(), "docx");
+        assert_eq!(OutputFormat::Docx.label(), "DOCX document");
+        assert_eq!(
+            OutputFormat::from_extension("docx"),
+            Some(OutputFormat::Docx)
+        );
+        assert!(OutputFormat::Docx.supports_input("report.pdf"));
+        assert!(!OutputFormat::Docx.supports_input("report.docx"));
+        assert!(!OutputFormat::Docx.supports_input("photo.png"));
+        assert!(!OutputFormat::Docx.supports_input("song.mp3"));
+
+        let registry = native_format_registry();
+        let pdf = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Pdf)
+            .unwrap();
+        assert!(pdf.outputs.contains(&OutputFormat::Docx));
     }
 }

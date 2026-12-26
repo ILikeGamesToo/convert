@@ -189,6 +189,12 @@ pub fn convert_bytes_with_video_control(
         if target.is_image_target() {
             return render_pdf_pages(input_name, input, target, options);
         }
+        if target == OutputFormat::Docx {
+            return Ok(vec![ConvertedFile {
+                name: output_name(input_name, target.extension()),
+                bytes: crate::office_write::pdf_to_docx(input)?,
+            }]);
+        }
         let text = extract_pdf_text(input)?;
         let bytes = match target {
             OutputFormat::Text

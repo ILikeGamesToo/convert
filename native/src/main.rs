@@ -462,7 +462,7 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Woff
         | OutputFormat::Woff2
         | OutputFormat::Svg => FormatCategory::Font,
-        OutputFormat::Epub | OutputFormat::Html => FormatCategory::Document,
+        OutputFormat::Epub | OutputFormat::Html | OutputFormat::Docx => FormatCategory::Document,
         OutputFormat::Markdown => FormatCategory::Text,
     }
 }
@@ -525,6 +525,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Html => "HTML",
         OutputFormat::Markdown => "MD",
         OutputFormat::SvgTrace => "SVG TRACE",
+        OutputFormat::Docx => "DOCX",
     }
 }
 
@@ -586,6 +587,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Html => "HTML document",
         OutputFormat::Markdown => "Markdown document",
         OutputFormat::SvgTrace => "Traced vector image",
+        OutputFormat::Docx => "Word document (page images)",
     }
 }
 
@@ -4691,7 +4693,8 @@ fn main() {
                 OutputFormat::Jxl,
                 OutputFormat::Avif,
                 OutputFormat::Gif87,
-                OutputFormat::Jng
+                OutputFormat::Jng,
+                OutputFormat::Docx
             ]
         );
     }
