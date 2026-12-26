@@ -90,10 +90,12 @@ pub enum OutputFormat {
     Jng,
     /// A PDF written as a Word document with one SVG page image per page.
     Docx,
+    /// A PDF written as a PowerPoint presentation with one PNG page per slide.
+    Pptx,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 57] = [
+    pub const ALL: [Self; 58] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -151,6 +153,7 @@ impl OutputFormat {
         Self::Gif87,
         Self::Jng,
         Self::Docx,
+        Self::Pptx,
     ];
 
     pub fn label(self) -> &'static str {
@@ -212,6 +215,7 @@ impl OutputFormat {
             Self::Gif87 => "GIF87a image",
             Self::Jng => "JNG image",
             Self::Docx => "DOCX document",
+            Self::Pptx => "PPTX presentation",
         }
     }
 
@@ -325,6 +329,7 @@ impl OutputFormat {
             Self::Gif87 => "gif87",
             Self::Jng => "jng",
             Self::Docx => "docx",
+            Self::Pptx => "pptx",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -430,7 +435,7 @@ impl OutputFormat {
             Self::Ttf | Self::Otf | Self::Woff | Self::Woff2 | Self::Svg => {
                 is_font_extension(&extension)
             }
-            Self::SvgPage | Self::Docx => is_pdf_extension(&extension),
+            Self::SvgPage | Self::Docx | Self::Pptx => is_pdf_extension(&extension),
             Self::Epub => {
                 extension == "txt"
                     || is_markdown_extension(&extension)
@@ -962,5 +967,26 @@ mod tests {
             .find(|handler| handler.input == input_format::InputFormat::Pdf)
             .unwrap();
         assert!(pdf.outputs.contains(&OutputFormat::Docx));
+    }
+
+    #[test]
+    fn pptx_is_a_page_image_target_for_pdf_inputs() {
+        assert_eq!(OutputFormat::Pptx.extension(), "pptx");
+        assert_eq!(OutputFormat::Pptx.label(), "PPTX presentation");
+        assert_eq!(
+            OutputFormat::from_extension("pptx"),
+            Some(OutputFormat::Pptx)
+        );
+        assert!(OutputFormat::Pptx.supports_input("report.pdf"));
+        assert!(!OutputFormat::Pptx.supports_input("report.pptx"));
+        assert!(!OutputFormat::Pptx.supports_input("photo.png"));
+        assert!(!OutputFormat::Pptx.supports_input("song.mp3"));
+
+        let registry = native_format_registry();
+        let pdf = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Pdf)
+            .unwrap();
+        assert!(pdf.outputs.contains(&OutputFormat::Pptx));
     }
 }

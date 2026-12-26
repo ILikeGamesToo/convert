@@ -195,6 +195,12 @@ pub fn convert_bytes_with_video_control(
                 bytes: crate::office_write::pdf_to_docx(input)?,
             }]);
         }
+        if target == OutputFormat::Pptx {
+            return Ok(vec![ConvertedFile {
+                name: output_name(input_name, target.extension()),
+                bytes: crate::office_write::pdf_to_pptx(input)?,
+            }]);
+        }
         let text = extract_pdf_text(input)?;
         let bytes = match target {
             OutputFormat::Text

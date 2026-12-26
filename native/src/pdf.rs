@@ -48,6 +48,16 @@ pub(crate) fn render_pages<F>(bytes: &[u8], mut emit: F) -> Result<(), ConvertEr
 where
     F: FnMut(usize, DynamicImage) -> Result<(), ConvertError>,
 {
+    render_pages_with_dimensions(bytes, |index, _width, _height, image| emit(index, image))
+}
+
+/// Renders every page of a PDF to an RGBA image, also handing the caller the
+/// page's own size in points. A package writer needs that size to place the
+/// page on a slide; the per-page image targets ignore it.
+pub(crate) fn render_pages_with_dimensions<F>(bytes: &[u8], mut emit: F) -> Result<(), ConvertError>
+where
+    F: FnMut(usize, f32, f32, DynamicImage) -> Result<(), ConvertError>,
+{
     let render = || {
         let document = open(bytes)?;
         let cache = RenderCache::new();
@@ -55,6 +65,7 @@ where
         let render_settings = RenderSettings::default();
         for (index, page) in document.pages().iter().enumerate() {
             check_page_size(page, index)?;
+            let (width, height) = page.render_dimensions();
             let pixmap = hayro::render(
                 page,
                 &cache,
@@ -66,7 +77,7 @@ where
                     bg_color: WHITE,
                 },
             );
-            emit(index, to_image(pixmap)?)?;
+            emit(index, width, height, to_image(pixmap)?)?;
         }
         Ok(())
     };

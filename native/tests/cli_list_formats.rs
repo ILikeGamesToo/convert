@@ -50,6 +50,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         .unwrap_or_else(|| panic!("the PDF row is missing from\n{stdout}"));
     let pdf_outputs: Vec<&str> = pdf.split('\t').nth(2).unwrap().split(',').collect();
     assert!(pdf_outputs.contains(&"docx"), "{pdf}");
+    assert!(pdf_outputs.contains(&"pptx"), "{pdf}");
     // All three SVG targets write `.svg`, so the registry prints the `--format`
     // spelling that selects one of them.
     assert!(stdout.contains("--audio-container"), "{stdout}");
