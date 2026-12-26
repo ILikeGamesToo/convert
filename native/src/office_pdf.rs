@@ -2373,6 +2373,30 @@ mod tests {
     }
 
     #[test]
+    fn office_html_and_text_render_to_images_and_svg() {
+        let docx = fixture("sample-office.docx");
+        let jpeg = convert_bytes("report.docx", &docx, OutputFormat::Jpeg).unwrap();
+        assert_eq!(jpeg.len(), 1);
+        assert_eq!(jpeg[0].name.to_string_lossy(), "report_0.jpg");
+        assert!(jpeg[0].bytes.starts_with(&[0xff, 0xd8, 0xff]));
+
+        let svg = convert_bytes("report.docx", &docx, OutputFormat::Svg).unwrap();
+        assert_eq!(svg.len(), 1);
+        assert!(String::from_utf8_lossy(&svg[0].bytes).contains("<svg"));
+
+        let html = b"<html><body><h1>Hello</h1></body></html>";
+        let png = convert_bytes("page.html", html, OutputFormat::Png).unwrap();
+        assert!(png[0].bytes.starts_with(&[0x89, b'P', b'N', b'G']));
+        let html_svg = convert_bytes("page.html", html, OutputFormat::Svg).unwrap();
+        assert!(String::from_utf8_lossy(&html_svg[0].bytes).contains("<svg"));
+
+        let text = convert_bytes("note.txt", b"hello", OutputFormat::Png).unwrap();
+        assert!(text[0].bytes.starts_with(&[0x89, b'P', b'N', b'G']));
+        let text_svg = convert_bytes("note.txt", b"hello", OutputFormat::Svg).unwrap();
+        assert!(String::from_utf8_lossy(&text_svg[0].bytes).contains("<svg"));
+    }
+
+    #[test]
     fn renders_docx_to_pdf_with_headings_lists_and_tables() {
         let pdf = convert_to_pdf("sample-office.docx", &fixture("sample-office.docx"));
         assert_eq!(page_count(&pdf).unwrap(), 1);

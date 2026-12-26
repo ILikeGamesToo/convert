@@ -278,6 +278,26 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
+    if target.is_image_target()
+        && !is_image_input_extension(&extension)
+        && !is_video_input_extension(&extension)
+    {
+        if let Some(kind) = office::detect(input_name, input)? {
+            if crate::office_pdf::supports_kind(kind) {
+                let pdf = crate::office_pdf::convert(input_name, input, kind, options)?;
+                return render_pdf_pages(input_name, &pdf[0].bytes, target, options);
+            }
+        }
+        if is_html_extension(&extension) || is_markdown_extension(&extension) {
+            let pdf = crate::markup_pdf::convert(input_name, input, &extension, options)?;
+            return render_pdf_pages(input_name, &pdf[0].bytes, target, options);
+        }
+        if extension == "txt" {
+            let pdf = text_to_pdf(input, options)?;
+            return render_pdf_pages(input_name, &pdf, target, options);
+        }
+    }
+
     if target.is_image_target() {
         if !is_image_input_extension(&extension) {
             return Err(unsupported(&extension, target));
@@ -527,6 +547,23 @@ fn convert_svg_target(
 
     if is_pdf_extension(&extension) {
         return render_pdf_svg_pages(input_name, input, target, options);
+    }
+
+    if let Some(kind) = office::detect(input_name, input)? {
+        if crate::office_pdf::supports_kind(kind) {
+            let pdf = crate::office_pdf::convert(input_name, input, kind, options)?;
+            return render_pdf_svg_pages(input_name, &pdf[0].bytes, target, options);
+        }
+    }
+
+    if is_html_extension(&extension) || is_markdown_extension(&extension) {
+        let pdf = crate::markup_pdf::convert(input_name, input, &extension, options)?;
+        return render_pdf_svg_pages(input_name, &pdf[0].bytes, target, options);
+    }
+
+    if extension == "txt" {
+        let pdf = text_to_pdf(input, options)?;
+        return render_pdf_svg_pages(input_name, &pdf, target, options);
     }
 
     if extension == "svg" {

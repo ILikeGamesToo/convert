@@ -158,8 +158,10 @@ fn print_format_registry() {
          become one CSV per sheet, one JSON document, or one text file of tab-separated rows \
          per sheet. DOCX, PPTX and XLSX also become one self-contained HTML file (images \
          inlined as data URLs), Markdown, or EPUB; ODT/ODS/XLS fall back to text-shaped HTML. \
-         Text and SVG become HTML with the website's htmlEmbed wrapper. A PDF can be written \
-         as a page-image DOCX (one SVG page per Word page) or PPTX (one PNG page per slide)."
+         Text and SVG become HTML with the website's htmlEmbed wrapper. DOCX, PPTX, XLSX, \
+         HTML, Markdown and plain text also render to every image target and to SVG/SVGZ \
+         through the same layout engine and PDF rasteriser, one file per page. A PDF can be \
+         written as a page-image DOCX (one SVG page per Word page) or PPTX (one PNG page per slide)."
     );
     println!();
     println!(
