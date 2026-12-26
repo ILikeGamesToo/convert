@@ -150,8 +150,9 @@ fn print_format_registry() {
          audio; gif is an animated 12 fps GIF. A GIF's frames become an MP4 instead of a single \
          thumbnail. An audio-only source into MP4 follows --audio-container: auto (the default) \
          encodes MP3 audio to AAC because MP4 players do not all take MP3, copy keeps the original \
-         stream, and AAC is already copied as it is. avi/wmv/mpeg and raw AV1 (av1/ivf/obu) are \
-         always re-encoded; all require ffmpeg (PATH, CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg)."
+         stream, and AAC is already copied as it is. m4a and aac encode the first audio track to \
+         AAC at 192 kbps through ffmpeg. avi/wmv/mpeg and raw AV1 (av1/ivf/obu) are always \
+         re-encoded; all require ffmpeg (PATH, CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg)."
     );
     println!();
     println!(

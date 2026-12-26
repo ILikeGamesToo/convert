@@ -572,6 +572,69 @@ fn encode_audio_container(
     }])
 }
 
+/// Encodes an audio-only target that has no in-process encoder: M4A (an MP4
+/// container holding AAC) and raw ADTS AAC. The first audio track is selected,
+/// video streams are dropped, and the shared sample-rate and channel options
+/// are passed through to ffmpeg.
+pub(crate) fn convert_audio_target(
+    input_name: &str,
+    input: &[u8],
+    target: OutputFormat,
+    video: &VideoToolConfig,
+    control: Option<&mut VideoControl<'_>>,
+    options: ConversionOptions,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let ffmpeg = resolve_ffmpeg(video)?;
+    let extension = file_extension(input_name);
+    let input_path = TempVideoPath::new(if extension.is_empty() {
+        "bin"
+    } else {
+        &extension
+    });
+    std::fs::write(input_path.path(), input)?;
+    let output_path = TempVideoPath::new(target.extension());
+
+    let mut command = ffmpeg_command(&ffmpeg);
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+        .args(progress_args(control.is_some()))
+        .arg("-i")
+        .arg(input_path.path())
+        .args([
+            "-map",
+            &format!("0:a:{}", options.audio_track.unwrap_or(0)),
+            "-vn",
+            "-c:a",
+            "aac",
+            "-b:a",
+            AUDIO_CONTAINER_AAC_BITRATE,
+        ]);
+    if let Some(rate) = options.audio_sample_rate {
+        command.args(["-ar", &rate.to_string()]);
+    }
+    if let Some(channels) = options.audio_channels {
+        command.args(["-ac", &channels.count().to_string()]);
+    }
+    match target {
+        OutputFormat::M4a => {
+            command.args(["-movflags", "+faststart", "-f", "ipod"]);
+        }
+        OutputFormat::Aac => {
+            command.args(["-f", "adts"]);
+        }
+        _ => unreachable!("only M4A and AAC reach convert_audio_target"),
+    }
+    command.arg(output_path.path());
+    run_encode(&mut command, &ffmpeg, control)?;
+
+    let bytes = std::fs::read(output_path.path()).map_err(|_| ConvertError::FfmpegEmptyOutput)?;
+    validate_video_output(&bytes, target)?;
+    Ok(vec![ConvertedFile {
+        name: output_name(input_name, target.extension()),
+        bytes,
+    }])
+}
+
 /// Default frame rate for an animated GIF. Twelve frames a second is what a
 /// video-derived GIF usually ships at: motion still reads, and dropping five
 /// frames in six from a 30 fps source is the single largest size saving after
@@ -658,7 +721,8 @@ fn validate_video_output(bytes: &[u8], target: OutputFormat) -> Result<(), Conve
         return Err(ConvertError::FfmpegEmptyOutput);
     }
     let valid_container = match target {
-        OutputFormat::Mp4 => bytes.get(4..8) == Some(b"ftyp"),
+        OutputFormat::Mp4 | OutputFormat::M4a => bytes.get(4..8) == Some(b"ftyp"),
+        OutputFormat::Aac => bytes.len() >= 2 && bytes[0] == 0xff && (bytes[1] & 0xf0) == 0xf0,
         OutputFormat::Mov => bytes.get(4..8) == Some(b"ftyp") && bytes.get(8..12) == Some(b"qt  "),
         OutputFormat::Webm => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
         OutputFormat::Avi => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"AVI "),
@@ -1121,6 +1185,7 @@ pub(crate) fn matroska_codec_name(codec: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::AudioChannels;
     use crate::convert::convert_bytes_with_video_config;
     use crate::error::ConvertError;
     use crate::format::OutputFormat;
@@ -2865,6 +2930,176 @@ mod tests {
             );
         }
 
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn audio_targets_encode_aac_through_ffmpeg() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-audio-target-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let log = directory.join("args.log");
+        let m4a = directory.join("prepared.m4a");
+        let aac = directory.join("prepared.aac");
+        let m4a_bytes = b"\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00M4A isom".to_vec();
+        let aac_bytes = vec![0xff, 0xf1, 0x50, 0x80, 0x02, 0x1f, 0xfc];
+        std::fs::write(&m4a, &m4a_bytes).unwrap();
+        std::fs::write(&aac, &aac_bytes).unwrap();
+        let mut env = EnvVars::new();
+        env.set("STUB_LOG", &log)
+            .set("STUB_OUTPUT", &m4a)
+            .remove("STUB_EXIT")
+            .remove("STUB_EMPTY");
+
+        let converted = convert_bytes_with_video_config(
+            "tone.mp3",
+            &video_testdata("metadata-tone.mp3"),
+            OutputFormat::M4a,
+            ConversionOptions {
+                audio_sample_rate: Some(48_000),
+                audio_channels: Some(AudioChannels::Mono),
+                audio_track: Some(0),
+                ..Default::default()
+            },
+            &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+        )
+        .unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("tone.m4a"));
+        assert_eq!(converted[0].bytes, m4a_bytes);
+        let args = std::fs::read_to_string(&log).unwrap();
+        let args: Vec<&str> = args.lines().collect();
+        assert!(args.windows(2).any(|pair| pair == ["-map", "0:a:0"]));
+        assert!(args.contains(&"-vn"));
+        assert!(args.windows(2).any(|pair| pair == ["-c:a", "aac"]));
+        assert!(args.windows(2).any(|pair| pair == ["-b:a", "192k"]));
+        assert!(args.windows(2).any(|pair| pair == ["-ar", "48000"]));
+        assert!(args.windows(2).any(|pair| pair == ["-ac", "1"]));
+        assert!(args.windows(2).any(|pair| pair == ["-f", "ipod"]));
+
+        env.set("STUB_OUTPUT", &aac);
+        let converted = convert_bytes_with_video_config(
+            "tone.mp3",
+            &video_testdata("metadata-tone.mp3"),
+            OutputFormat::Aac,
+            ConversionOptions::default(),
+            &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+        )
+        .unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("tone.aac"));
+        assert_eq!(converted[0].bytes, aac_bytes);
+        let args = std::fs::read_to_string(&log).unwrap();
+        let args: Vec<&str> = args.lines().collect();
+        assert!(args.windows(2).any(|pair| pair == ["-f", "adts"]));
+
+        let invalid = directory.join("invalid.bin");
+        std::fs::write(&invalid, b"not-audio").unwrap();
+        env.set("STUB_OUTPUT", &invalid);
+        let error = convert_bytes_with_video_config(
+            "tone.mp3",
+            &video_testdata("metadata-tone.mp3"),
+            OutputFormat::M4a,
+            ConversionOptions::default(),
+            &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            ConvertError::FfmpegInvalidOutput { container: "m4a" }
+        ));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_encodes_m4a_and_aac_audio_targets() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("audio target test") else {
+            return;
+        };
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-real-audio-target-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let ffprobe = ffprobe_for(&ffmpeg);
+
+        for (name, target) in [
+            ("metadata-tone.mp3", OutputFormat::M4a),
+            ("metadata-tone.mp3", OutputFormat::Aac),
+            ("sample-aac.m4a", OutputFormat::M4a),
+        ] {
+            let input = video_testdata(name);
+            let converted = convert_bytes_with_video_config(
+                name,
+                &input,
+                target,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap();
+            let stem = &name[..name.rfind('.').unwrap()];
+            assert_eq!(
+                converted[0].name,
+                PathBuf::from(format!("{stem}.{}", target.extension()))
+            );
+            if target == OutputFormat::M4a {
+                assert_eq!(converted[0].bytes.get(4..8), Some(b"ftyp".as_slice()));
+            } else {
+                assert_eq!(converted[0].bytes[0], 0xff);
+                assert_eq!(converted[0].bytes[1] & 0xf0, 0xf0);
+            }
+            let output_path = directory.join(format!("{stem}.{}", target.extension()));
+            std::fs::write(&output_path, &converted[0].bytes).unwrap();
+            let decoded = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-i"])
+                .arg(&output_path)
+                .args(["-map", "0:a", "-f", "null", "-"])
+                .output()
+                .unwrap();
+            assert!(
+                decoded.status.success() && decoded.stderr.is_empty(),
+                "{name} -> {} does not decode cleanly: {}",
+                target.extension(),
+                String::from_utf8_lossy(&decoded.stderr)
+            );
+            if let Some(ffprobe) = ffprobe.as_ref() {
+                let probe = ffprobe_streams(ffprobe, &output_path);
+                assert!(probe.contains("codec_name=aac"), "{name}: {probe}");
+            }
+        }
+
+        let converted = convert_bytes_with_video_config(
+            "metadata-tone.mp3",
+            &video_testdata("metadata-tone.mp3"),
+            OutputFormat::M4a,
+            ConversionOptions {
+                audio_sample_rate: Some(48_000),
+                audio_channels: Some(AudioChannels::Mono),
+                ..Default::default()
+            },
+            &config,
+        )
+        .unwrap();
+        let output_path = directory.join("mono.m4a");
+        std::fs::write(&output_path, &converted[0].bytes).unwrap();
+        if let Some(ffprobe) = ffprobe.as_ref() {
+            let output = std::process::Command::new(ffprobe)
+                .args([
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "stream=sample_rate,channels",
+                    "-of",
+                    "default=noprint_wrappers=1",
+                ])
+                .arg(&output_path)
+                .output()
+                .unwrap();
+            let probe = String::from_utf8_lossy(&output.stdout);
+            assert!(probe.contains("sample_rate=48000"), "{probe}");
+            assert!(probe.contains("channels=1"), "{probe}");
+        }
         std::fs::remove_dir_all(&directory).unwrap();
     }
 }
