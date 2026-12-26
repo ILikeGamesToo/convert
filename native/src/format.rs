@@ -49,6 +49,10 @@ pub enum OutputFormat {
     Mp3,
     /// Ogg audio, written as Ogg Opus.
     Ogg,
+    /// M4A audio: an MP4 container holding an AAC track, encoded with ffmpeg.
+    M4a,
+    /// Raw AAC audio in an ADTS stream, encoded with ffmpeg.
+    Aac,
     /// Remux a compatible video into an MP4 container without re-encoding.
     Mp4,
     /// Remux a compatible video into WebM without re-encoding. Incompatible
@@ -109,7 +113,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 64] = [
+    pub const ALL: [Self; 66] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -145,6 +149,8 @@ impl OutputFormat {
         Self::Opus,
         Self::Mp3,
         Self::Ogg,
+        Self::M4a,
+        Self::Aac,
         Self::Mp4,
         Self::Webm,
         Self::Mov,
@@ -213,6 +219,8 @@ impl OutputFormat {
             Self::Opus => "Opus audio",
             Self::Mp3 => "MP3 audio",
             Self::Ogg => "Ogg audio",
+            Self::M4a => "M4A audio",
+            Self::Aac => "AAC audio",
             Self::Mp4 => "MP4 video (stream copy)",
             Self::Webm => "WebM video (stream copy)",
             Self::Mov => "MOV video",
@@ -346,6 +354,8 @@ impl OutputFormat {
             Self::Opus => "opus",
             Self::Mp3 => "mp3",
             Self::Ogg => "ogg",
+            Self::M4a => "m4a",
+            Self::Aac => "aac",
             Self::Mp4 => "mp4",
             Self::Webm => "webm",
             Self::Mov => "mov",
@@ -390,6 +400,7 @@ impl OutputFormat {
             "jpeg" => "jpg",
             "tif" => "tiff",
             "aif" => "aiff",
+            "adts" => "aac",
             "yml" => "yaml",
             "tgz" => "tar.gz",
             "gzip" => "gz",
@@ -484,9 +495,15 @@ impl OutputFormat {
                     || is_office_extension(&extension)
                     || is_ebook_extension(&extension)
             }
-            Self::Wav | Self::Flac | Self::Aiff | Self::Au | Self::Opus | Self::Mp3 | Self::Ogg => {
-                is_audio_extension(&extension)
-            }
+            Self::Wav
+            | Self::Flac
+            | Self::Aiff
+            | Self::Au
+            | Self::Opus
+            | Self::Mp3
+            | Self::Ogg
+            | Self::M4a
+            | Self::Aac => is_audio_extension(&extension),
             // A GIF's frames and an audio-only stream fill an MP4 as well, so
             // the container targets accept them; see
             // [`crate::video::video_container_source`].

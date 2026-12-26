@@ -393,6 +393,15 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
+    if matches!(target, OutputFormat::M4a | OutputFormat::Aac) {
+        if !is_audio_extension(&extension) {
+            return Err(unsupported(&extension, target));
+        }
+        return crate::video::convert_audio_target(
+            input_name, input, target, video, control, options,
+        );
+    }
+
     if matches!(
         target,
         OutputFormat::Wav

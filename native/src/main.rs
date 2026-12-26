@@ -453,7 +453,9 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Au
         | OutputFormat::Opus
         | OutputFormat::Mp3
-        | OutputFormat::Ogg => FormatCategory::Audio,
+        | OutputFormat::Ogg
+        | OutputFormat::M4a
+        | OutputFormat::Aac => FormatCategory::Audio,
         OutputFormat::Mp4 | OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi => {
             FormatCategory::Video
         }
@@ -519,6 +521,8 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Opus => "OPUS",
         OutputFormat::Mp3 => "MP3",
         OutputFormat::Ogg => "OGG",
+        OutputFormat::M4a => "M4A",
+        OutputFormat::Aac => "AAC",
         OutputFormat::Zip => "ZIP",
         OutputFormat::Tar => "TAR",
         OutputFormat::TarGz => "TAR.GZ",
@@ -588,6 +592,8 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Opus => "Opus audio",
         OutputFormat::Mp3 => "MP3 audio",
         OutputFormat::Ogg => "Ogg audio (Opus)",
+        OutputFormat::M4a => "M4A audio (AAC)",
+        OutputFormat::Aac => "AAC audio",
         OutputFormat::Zip => "ZIP archive",
         OutputFormat::Tar => "TAR archive",
         OutputFormat::TarGz => "Gzipped TAR archive",
@@ -728,7 +734,12 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
                 || options.audio_track.is_some()
                 || options.audio_bit_depth != AudioBitDepth::Bit16
         }
-        OutputFormat::Aiff | OutputFormat::Au | OutputFormat::Opus | OutputFormat::Ogg => {
+        OutputFormat::Aiff
+        | OutputFormat::Au
+        | OutputFormat::Opus
+        | OutputFormat::Ogg
+        | OutputFormat::M4a
+        | OutputFormat::Aac => {
             options.audio_sample_rate.is_some()
                 || options.audio_channels.is_some()
                 || options.audio_track.is_some()
@@ -1788,7 +1799,9 @@ impl ConvertApp {
             | OutputFormat::Au
             | OutputFormat::Opus
             | OutputFormat::Mp3
-            | OutputFormat::Ogg => {
+            | OutputFormat::Ogg
+            | OutputFormat::M4a
+            | OutputFormat::Aac => {
                 settings_section_heading(ui, "Audio", None);
                 ui.add_space(10.0);
                 self.audio_track_setting(ui);
@@ -5454,6 +5467,8 @@ fn main() {
             OutputFormat::Opus,
             OutputFormat::Mp3,
             OutputFormat::Ogg,
+            OutputFormat::M4a,
+            OutputFormat::Aac,
         ];
         // MP3 and M4A also fill an MP4 container, which copies the stream
         // rather than decoding it.
@@ -5501,6 +5516,8 @@ fn main() {
                 OutputFormat::Opus,
                 OutputFormat::Mp3,
                 OutputFormat::Ogg,
+                OutputFormat::M4a,
+                OutputFormat::Aac,
                 OutputFormat::Mp4,
                 OutputFormat::Webm,
                 OutputFormat::Mov,
@@ -5781,6 +5798,8 @@ fn main() {
                 OutputFormat::Opus,
                 OutputFormat::Mp3,
                 OutputFormat::Ogg,
+                OutputFormat::M4a,
+                OutputFormat::Aac,
                 OutputFormat::Mp4,
                 OutputFormat::Zip,
                 OutputFormat::Tar,
