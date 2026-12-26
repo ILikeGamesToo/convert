@@ -491,6 +491,9 @@ pub(crate) fn encode_image_with_metadata(
     if target == OutputFormat::Dds {
         return Ok(encode_dds(&image));
     }
+    if target == OutputFormat::Psd {
+        return Ok(crate::psd::encode(&image));
+    }
     if target == OutputFormat::Icns {
         return encode_icns(&image);
     }

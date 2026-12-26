@@ -368,6 +368,37 @@ pub(crate) fn decode(input: &[u8]) -> Result<image::DynamicImage, ConvertError> 
     Ok(image::DynamicImage::ImageRgba8(image))
 }
 
+/// Writes a single-layer, 8-bit RGB Photoshop document with raw (uncompressed)
+/// planar channel data. The file has no color mode data, image resources or
+/// layer records, which is the minimal PSD that Photoshop, GIMP and
+/// ImageMagick open as a flat image. An opaque image uses three channels; an
+/// image with transparency uses four.
+pub(crate) fn encode(image: &image::DynamicImage) -> Vec<u8> {
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let has_alpha = rgba.pixels().any(|pixel| pixel[3] != 255);
+    let channels: u16 = if has_alpha { 4 } else { 3 };
+    let mut output = Vec::with_capacity(26 + 2 + usize::from(channels) * rgba.len());
+    output.extend_from_slice(SIGNATURE);
+    output.extend_from_slice(&1u16.to_be_bytes());
+    output.extend_from_slice(&[0u8; 6]);
+    output.extend_from_slice(&channels.to_be_bytes());
+    output.extend_from_slice(&height.to_be_bytes());
+    output.extend_from_slice(&width.to_be_bytes());
+    output.extend_from_slice(&8u16.to_be_bytes());
+    output.extend_from_slice(&3u16.to_be_bytes());
+    output.extend_from_slice(&0u32.to_be_bytes());
+    output.extend_from_slice(&0u32.to_be_bytes());
+    output.extend_from_slice(&0u32.to_be_bytes());
+    output.extend_from_slice(&0u16.to_be_bytes());
+    for channel in 0..usize::from(channels) {
+        for pixel in rgba.pixels() {
+            output.push(pixel[channel]);
+        }
+    }
+    output
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,6 +495,59 @@ mod tests {
         assert!(pdf[0].bytes.starts_with(b"%PDF-"));
         let svg = convert_bytes("art.psd", &psd, OutputFormat::Svg).unwrap();
         assert!(String::from_utf8_lossy(&svg[0].bytes).contains("<svg"));
+    }
+
+    #[test]
+    fn writes_psd_that_decodes_back() {
+        let mut rgba = image::RgbaImage::new(2, 1);
+        rgba.put_pixel(0, 0, image::Rgba([10, 20, 30, 255]));
+        rgba.put_pixel(1, 0, image::Rgba([40, 50, 60, 128]));
+        let bytes = encode(&image::DynamicImage::ImageRgba8(rgba));
+        assert_eq!(&bytes[..4], b"8BPS");
+        assert_eq!(u16::from_be_bytes([bytes[12], bytes[13]]), 4);
+        let decoded = decode(&bytes).unwrap().to_rgba8();
+        assert_eq!(decoded.get_pixel(0, 0).0, [10, 20, 30, 255]);
+        assert_eq!(decoded.get_pixel(1, 0).0, [40, 50, 60, 128]);
+
+        let opaque = image::RgbImage::from_pixel(1, 1, image::Rgb([1, 2, 3]));
+        let bytes = encode(&image::DynamicImage::ImageRgb8(opaque));
+        assert_eq!(u16::from_be_bytes([bytes[12], bytes[13]]), 3);
+        assert_eq!(
+            decode(&bytes).unwrap().to_rgba8().get_pixel(0, 0).0,
+            [1, 2, 3, 255]
+        );
+    }
+
+    #[test]
+    fn converts_png_and_jpeg_to_psd() {
+        let source = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            1,
+            1,
+            image::Rgb([255, 0, 0]),
+        ));
+        let mut png_bytes = Vec::new();
+        source
+            .write_to(
+                &mut std::io::Cursor::new(&mut png_bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        let png = convert_bytes("art.png", &png_bytes, OutputFormat::Psd).unwrap();
+        assert_eq!(png[0].name, std::path::PathBuf::from("art.psd"));
+        assert_eq!(&png[0].bytes[..4], b"8BPS");
+        let decoded = decode(&png[0].bytes).unwrap().to_rgba8();
+        assert_eq!(decoded.get_pixel(0, 0).0, [255, 0, 0, 255]);
+
+        let mut jpeg_bytes = Vec::new();
+        source
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpeg_bytes),
+                image::ImageFormat::Jpeg,
+            )
+            .unwrap();
+        let jpeg = convert_bytes("art.jpg", &jpeg_bytes, OutputFormat::Psd).unwrap();
+        assert_eq!(jpeg[0].name, std::path::PathBuf::from("art.psd"));
+        assert_eq!(&jpeg[0].bytes[..4], b"8BPS");
     }
 
     #[test]
