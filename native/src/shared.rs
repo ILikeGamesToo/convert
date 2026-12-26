@@ -106,6 +106,10 @@ pub(crate) fn is_epub_extension(extension: &str) -> bool {
     input_extensions::EPUB_INPUT_EXTENSIONS.contains(&extension)
 }
 
+pub(crate) fn is_rtf_extension(extension: &str) -> bool {
+    input_extensions::RTF_INPUT_EXTENSIONS.contains(&extension)
+}
+
 pub(crate) fn is_html_extension(extension: &str) -> bool {
     input_extensions::HTML_INPUT_EXTENSIONS.contains(&extension)
 }

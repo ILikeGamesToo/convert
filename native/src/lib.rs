@@ -32,6 +32,7 @@ mod options;
 mod pdf;
 mod psd;
 mod rpgmvp;
+mod rtf;
 mod shared;
 mod streaming;
 #[cfg(test)]
