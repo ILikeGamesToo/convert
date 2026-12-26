@@ -2113,12 +2113,14 @@ A paragraph with   three spaces and a tab\there.
 
     #[test]
     fn office_inputs_get_only_the_text_and_data_targets() {
-        for target in [
+        let png = convert_bytes(
+            "report.docx",
+            &fixture("sample-office.docx"),
             OutputFormat::Png,
-            OutputFormat::Mp3,
-            OutputFormat::Yaml,
-            OutputFormat::Toml,
-        ] {
+        )
+        .unwrap();
+        assert!(png[0].bytes.starts_with(&[0x89, b'P', b'N', b'G']));
+        for target in [OutputFormat::Mp3, OutputFormat::Yaml, OutputFormat::Toml] {
             let error =
                 convert_bytes("report.docx", &fixture("sample-office.docx"), target).unwrap_err();
             assert!(

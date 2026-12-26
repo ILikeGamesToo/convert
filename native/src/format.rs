@@ -388,11 +388,20 @@ impl OutputFormat {
                 is_image_input_extension(&extension)
                     || is_video_input_extension(&extension)
                     || is_pdf_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || extension == "txt"
             }
             // APNG is an image target: a video source would only give a still
             // frame, so video inputs do not offer it.
             Self::Apng | Self::Jxl | Self::Avif | Self::Gif87 | Self::Jng => {
-                is_image_input_extension(&extension) || is_pdf_extension(&extension)
+                is_image_input_extension(&extension)
+                    || is_pdf_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || extension == "txt"
             }
             Self::Bmp
             | Self::Tiff
@@ -405,7 +414,12 @@ impl OutputFormat {
             | Self::Qoi
             | Self::Hdr
             | Self::Farbfeld => {
-                is_image_input_extension(&extension) || is_pdf_extension(&extension)
+                is_image_input_extension(&extension)
+                    || is_pdf_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || extension == "txt"
             }
             Self::Pdf => {
                 extension == "txt"
@@ -455,6 +469,10 @@ impl OutputFormat {
                 is_font_extension(&extension)
                     || is_pdf_extension(&extension)
                     || crate::trace::is_traceable_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || extension == "txt"
                     || extension == "svg"
                     || extension == "svgz"
             }
