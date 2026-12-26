@@ -113,6 +113,22 @@ pub fn convert_bytes_with_video_control(
     control: Option<&mut VideoControl<'_>>,
 ) -> Result<Vec<ConvertedFile>, ConvertError> {
     let extension = file_extension(input_name);
+    if extension == "rpgmvp" {
+        let decrypted = crate::rpgmvp::decrypt(input)?;
+        let stem = Path::new(input_name)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("image");
+        let decrypted_name = format!("{stem}.png");
+        return convert_bytes_with_video_control(
+            &decrypted_name,
+            &decrypted,
+            target,
+            options,
+            video,
+            control,
+        );
+    }
     if matches!(target, OutputFormat::Zip | OutputFormat::Cbz) {
         let entries = archive_entries(input_name, input)?;
         let bytes = create_zip(&entries, options.archive_compression)?;
