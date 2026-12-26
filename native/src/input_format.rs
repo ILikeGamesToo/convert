@@ -46,6 +46,9 @@ pub enum InputFormat {
     Aac,
     Aiff,
     Ac3,
+    /// Audio containers that only ffmpeg demuxes: AMR, AAX, CAF, APE, WV,
+    /// TTA, DTS, MP2, MKA and AC-4.
+    Audio,
     Video,
     Archive,
     /// RAR, including the CBR comic extension. Read-only: the native build
@@ -79,7 +82,7 @@ pub enum InputFormat {
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 54] = [
+    pub const SELECTABLE: [Self; 55] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -117,6 +120,7 @@ impl InputFormat {
         Self::Aac,
         Self::Aiff,
         Self::Ac3,
+        Self::Audio,
         Self::Video,
         Self::Archive,
         Self::Rar,
@@ -174,6 +178,7 @@ impl InputFormat {
             Self::Aac => "AAC audio",
             Self::Aiff => "AIFF audio",
             Self::Ac3 => "Dolby audio",
+            Self::Audio => "Audio file",
             Self::Video => "Video",
             Self::Archive => "Archive file",
             Self::Rar => "RAR archive",
@@ -234,6 +239,7 @@ impl InputFormat {
             Self::Aac => "Advanced Audio Coding",
             Self::Aiff => "Audio Interchange File Format",
             Self::Ac3 => "AC-3 or E-AC-3 audio",
+            Self::Audio => "AMR, AAX, CAF, APE, WV, TTA, DTS, MP2, MKA or AC-4 audio",
             Self::Video => "MP4, MOV, MKV, WebM, AVI, WMV, MPEG, or raw AV1 (AV1/IVF/OBU)",
             Self::Archive => "ZIP, TAR, TAR.GZ, or GZIP; archive creation only",
             Self::Rar => "RAR version 4 or 5; extraction and re-packing only",
@@ -293,6 +299,7 @@ impl InputFormat {
             Self::Aac => "AAC",
             Self::Aiff => "AIFF",
             Self::Ac3 => "AC3",
+            Self::Audio => "AUDIO",
             Self::Video => "VIDEO",
             Self::Archive => "ARCHIVE",
             Self::Rar => "RAR",
@@ -353,6 +360,7 @@ impl InputFormat {
             Self::Aac => "aac",
             Self::Aiff => "aiff",
             Self::Ac3 => "ac3",
+            Self::Audio => "amr",
             Self::Video => "mp4",
             Self::Archive => "zip",
             Self::Rar => "rar",
@@ -495,6 +503,8 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "aac" => InputFormat::Aac,
         "aiff" | "aif" => InputFormat::Aiff,
         "ac3" | "eac3" | "ec3" => InputFormat::Ac3,
+        "amr" | "amrnb" | "amrwb" | "aax" | "caf" | "ape" | "wv" | "tta" | "dts" | "mp2"
+        | "mka" | "ac4" => InputFormat::Audio,
         "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "wmv" | "mpeg" | "mpg" | "av1" | "ivf"
         | "obu" | "ts" | "mts" | "m2ts" | "flv" | "f4v" | "3gp" | "3g2" | "hevc" | "vob"
         | "ogv" | "mxf" | "asf" | "wtv" | "bik" | "mvi" | "m2v" | "mod" => InputFormat::Video,

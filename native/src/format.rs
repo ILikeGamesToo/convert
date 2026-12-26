@@ -299,6 +299,22 @@ impl OutputFormat {
         matches!(self, Self::Ttf | Self::Otf | Self::Woff | Self::Woff2)
     }
 
+    /// Whether this target is an audio format.
+    pub fn is_audio_target(self) -> bool {
+        matches!(
+            self,
+            Self::Wav
+                | Self::Flac
+                | Self::Aiff
+                | Self::Au
+                | Self::Opus
+                | Self::Mp3
+                | Self::Ogg
+                | Self::M4a
+                | Self::Aac
+        )
+    }
+
     /// Whether this target is a video container handled by the external
     /// ffmpeg stream-copy remux path.
     pub fn is_video_target(self) -> bool {
@@ -704,6 +720,12 @@ mod tests {
         }
         assert!(OutputFormat::Mkv.supports_input("song.mp3"));
         assert!(OutputFormat::Mkv.supports_input("clip.mp4"));
+        for name in [
+            "clip.amr", "clip.aax", "clip.caf", "clip.flv", "clip.ts", "clip.3gp",
+        ] {
+            assert!(OutputFormat::Mp3.supports_input(name), "{name}");
+            assert!(OutputFormat::M4a.supports_input(name), "{name}");
+        }
     }
     #[test]
     fn raw_av1_extensions_are_video_inputs() {

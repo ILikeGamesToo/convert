@@ -32,7 +32,17 @@ pub const VIDEO_INPUT_EXTENSIONS: &[&str] = &[
 /// containers whose audio track can be extracted.
 pub const AUDIO_INPUT_EXTENSIONS: &[&str] = &[
     "wav", "mp3", "flac", "ogg", "oga", "opus", "m4a", "aac", "mp4", "m4v", "mov", "mkv", "webm",
-    "alac", "aiff", "aif", "ac3", "eac3", "ec3",
+    "alac", "aiff", "aif", "ac3", "eac3", "ec3", "amr", "amrnb", "amrwb", "aax", "caf", "ape",
+    "wv", "tta", "dts", "mp2", "mka", "ac4", "flv", "f4v", "ts", "mts", "m2ts", "3gp", "3g2",
+    "hevc", "vob", "ogv", "mxf", "asf", "wtv", "bik", "mvi", "m2v", "mod", "gif",
+];
+
+/// Audio extensions that only ffmpeg can demux or decode. The pure-Rust audio
+/// path handles the rest; these route to the ffmpeg audio encoder.
+pub const FFMPEG_AUDIO_INPUT_EXTENSIONS: &[&str] = &[
+    "amr", "amrnb", "amrwb", "aax", "caf", "ape", "wv", "tta", "dts", "mp2", "mka", "ac4", "flv",
+    "f4v", "ts", "mts", "m2ts", "3gp", "3g2", "hevc", "vob", "ogv", "mxf", "asf", "wtv", "bik",
+    "mvi", "m2v", "mod", "gif",
 ];
 
 /// Font extensions accepted by the conversion engine. Collections are listed

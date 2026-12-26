@@ -22,9 +22,9 @@ use crate::options::ConversionOptions;
 use crate::pdf;
 use crate::shared::{
     file_extension, is_archive_name, is_audio_extension, is_data_extension, is_ebook_extension,
-    is_epub_extension, is_font_extension, is_html_extension, is_image_input_extension,
-    is_markdown_extension, is_pdf_extension, is_video_input_extension, output_name,
-    page_output_name, safe_file_name, unsupported,
+    is_epub_extension, is_ffmpeg_audio_extension, is_font_extension, is_html_extension,
+    is_image_input_extension, is_markdown_extension, is_pdf_extension, is_video_input_extension,
+    output_name, page_output_name, safe_file_name, unsupported,
 };
 use crate::text::{convert_text, encode_text};
 use crate::trace;
@@ -393,7 +393,10 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
-    if matches!(target, OutputFormat::M4a | OutputFormat::Aac) {
+    if target.is_audio_target()
+        && (matches!(target, OutputFormat::M4a | OutputFormat::Aac)
+            || is_ffmpeg_audio_extension(&extension))
+    {
         if !is_audio_extension(&extension) {
             return Err(unsupported(&extension, target));
         }

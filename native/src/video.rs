@@ -600,10 +600,12 @@ fn encode_audio_container(
     }])
 }
 
-/// Encodes an audio-only target that has no in-process encoder: M4A (an MP4
-/// container holding AAC) and raw ADTS AAC. The first audio track is selected,
-/// video streams are dropped, and the shared sample-rate and channel options
-/// are passed through to ffmpeg.
+/// Encodes an audio target through ffmpeg. This serves the targets that have
+/// no in-process encoder (M4A and raw ADTS AAC) and every input extension that
+/// only ffmpeg demuxes or decodes (AMR, AAX, CAF, FLV, MPEG-TS and the rest of
+/// [`crate::input_extensions::FFMPEG_AUDIO_INPUT_EXTENSIONS`]). The first
+/// audio track is selected, video streams are dropped, and the shared
+/// sample-rate, channel, bit-depth and bitrate options are passed through.
 pub(crate) fn convert_audio_target(
     input_name: &str,
     input: &[u8],
@@ -632,26 +634,104 @@ pub(crate) fn convert_audio_target(
             "-map",
             &format!("0:a:{}", options.audio_track.unwrap_or(0)),
             "-vn",
-            "-c:a",
-            "aac",
-            "-b:a",
-            AUDIO_CONTAINER_AAC_BITRATE,
         ]);
-    if let Some(rate) = options.audio_sample_rate {
+
+    let mut codec_args: Vec<String> = Vec::new();
+    let mut sample_rate = options.audio_sample_rate;
+    match target {
+        OutputFormat::Wav => {
+            let codec = match options.audio_bit_depth {
+                crate::audio::AudioBitDepth::Bit16 => "pcm_s16le",
+                crate::audio::AudioBitDepth::Bit24 => "pcm_s24le",
+                crate::audio::AudioBitDepth::Float32 => "pcm_f32le",
+            };
+            codec_args.extend(["-c:a".into(), codec.into(), "-f".into(), "wav".into()]);
+        }
+        OutputFormat::Flac => {
+            let format = match options.audio_bit_depth {
+                crate::audio::AudioBitDepth::Bit16 => "s16",
+                crate::audio::AudioBitDepth::Bit24 | crate::audio::AudioBitDepth::Float32 => "s32",
+            };
+            codec_args.extend([
+                "-c:a".into(),
+                "flac".into(),
+                "-sample_fmt".into(),
+                format.into(),
+                "-f".into(),
+                "flac".into(),
+            ]);
+        }
+        OutputFormat::Aiff => {
+            let codec = match options.audio_bit_depth {
+                crate::audio::AudioBitDepth::Bit16 => "pcm_s16be",
+                crate::audio::AudioBitDepth::Bit24 => "pcm_s24be",
+                crate::audio::AudioBitDepth::Float32 => "pcm_f32be",
+            };
+            codec_args.extend(["-c:a".into(), codec.into(), "-f".into(), "aiff".into()]);
+        }
+        OutputFormat::Au => {
+            let codec = match options.audio_bit_depth {
+                crate::audio::AudioBitDepth::Bit16 => "pcm_s16be",
+                crate::audio::AudioBitDepth::Bit24 => "pcm_s24be",
+                crate::audio::AudioBitDepth::Float32 => "pcm_f32be",
+            };
+            codec_args.extend(["-c:a".into(), codec.into(), "-f".into(), "au".into()]);
+        }
+        OutputFormat::Opus | OutputFormat::Ogg => {
+            sample_rate = Some(crate::audio::opus_sample_rate(
+                options.audio_sample_rate.unwrap_or(48_000),
+            ));
+            codec_args.extend([
+                "-c:a".into(),
+                "libopus".into(),
+                "-b:a".into(),
+                "128k".into(),
+                "-f".into(),
+                "ogg".into(),
+            ]);
+        }
+        OutputFormat::Mp3 => {
+            sample_rate = options.audio_sample_rate.map(crate::audio::mp3_sample_rate);
+            codec_args.extend([
+                "-c:a".into(),
+                "libmp3lame".into(),
+                "-b:a".into(),
+                format!("{}k", options.mp3_bitrate.kbps()),
+                "-f".into(),
+                "mp3".into(),
+            ]);
+        }
+        OutputFormat::M4a => {
+            codec_args.extend([
+                "-c:a".into(),
+                "aac".into(),
+                "-b:a".into(),
+                AUDIO_CONTAINER_AAC_BITRATE.into(),
+                "-movflags".into(),
+                "+faststart".into(),
+                "-f".into(),
+                "ipod".into(),
+            ]);
+        }
+        OutputFormat::Aac => {
+            codec_args.extend([
+                "-c:a".into(),
+                "aac".into(),
+                "-b:a".into(),
+                AUDIO_CONTAINER_AAC_BITRATE.into(),
+                "-f".into(),
+                "adts".into(),
+            ]);
+        }
+        _ => unreachable!("only audio targets reach convert_audio_target"),
+    }
+    if let Some(rate) = sample_rate {
         command.args(["-ar", &rate.to_string()]);
     }
     if let Some(channels) = options.audio_channels {
         command.args(["-ac", &channels.count().to_string()]);
     }
-    match target {
-        OutputFormat::M4a => {
-            command.args(["-movflags", "+faststart", "-f", "ipod"]);
-        }
-        OutputFormat::Aac => {
-            command.args(["-f", "adts"]);
-        }
-        _ => unreachable!("only M4A and AAC reach convert_audio_target"),
-    }
+    command.args(&codec_args);
     command.arg(output_path.path());
     run_encode(&mut command, &ffmpeg, control)?;
 
@@ -757,6 +837,17 @@ fn validate_video_output(bytes: &[u8], target: OutputFormat) -> Result<(), Conve
         OutputFormat::Webm | OutputFormat::Mkv => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
         OutputFormat::Avi => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"AVI "),
         OutputFormat::Gif => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+        OutputFormat::Wav => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE"),
+        OutputFormat::Flac => bytes.starts_with(b"fLaC"),
+        OutputFormat::Aiff => {
+            bytes.starts_with(b"FORM") && matches!(bytes.get(8..12), Some(b"AIFF") | Some(b"AIFC"))
+        }
+        OutputFormat::Au => bytes.starts_with(b".snd"),
+        OutputFormat::Opus | OutputFormat::Ogg => bytes.starts_with(b"OggS"),
+        OutputFormat::Mp3 => {
+            bytes.starts_with(b"ID3")
+                || (bytes.len() >= 2 && bytes[0] == 0xff && (bytes[1] & 0xe0) == 0xe0)
+        }
         _ => true,
     };
     if !valid_container {
@@ -1223,7 +1314,7 @@ pub(crate) fn matroska_codec_name(codec: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::AudioChannels;
+    use crate::audio::{AudioBitDepth, AudioChannels, Mp3Bitrate};
     use crate::convert::convert_bytes_with_video_config;
     use crate::error::ConvertError;
     use crate::format::OutputFormat;
@@ -3193,6 +3284,184 @@ mod tests {
             assert!(
                 decoded.status.success() && decoded.stderr.is_empty(),
                 "{name} -> mp4 does not decode cleanly: {}",
+                String::from_utf8_lossy(&decoded.stderr)
+            );
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn ffmpeg_audio_targets_use_the_right_codecs() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-ffmpeg-audio-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let log = directory.join("args.log");
+        let prepared = directory.join("prepared.bin");
+        let mut env = EnvVars::new();
+        env.set("STUB_LOG", &log)
+            .set("STUB_OUTPUT", &prepared)
+            .remove("STUB_EXIT")
+            .remove("STUB_EMPTY");
+
+        let cases: [(OutputFormat, &[u8], &[&str]); 9] = [
+            (
+                OutputFormat::Wav,
+                b"RIFF\x00\x00\x00\x00WAVEfmt ",
+                &["-c:a", "pcm_s24le", "-f", "wav"],
+            ),
+            (
+                OutputFormat::Flac,
+                b"fLaC\x00\x00\x00\x00",
+                &["-c:a", "flac", "-sample_fmt", "s32", "-f", "flac"],
+            ),
+            (
+                OutputFormat::Aiff,
+                b"FORM\x00\x00\x00\x00AIFF",
+                &["-c:a", "pcm_s24be", "-f", "aiff"],
+            ),
+            (
+                OutputFormat::Au,
+                b".snd\x00\x00\x00\x00",
+                &["-c:a", "pcm_s24be", "-f", "au"],
+            ),
+            (
+                OutputFormat::Opus,
+                b"OggS\x00\x00\x00\x00",
+                &["-c:a", "libopus", "-b:a", "128k", "-f", "ogg"],
+            ),
+            (
+                OutputFormat::Ogg,
+                b"OggS\x00\x00\x00\x00",
+                &["-c:a", "libopus", "-b:a", "128k", "-f", "ogg"],
+            ),
+            (
+                OutputFormat::Mp3,
+                b"ID3\x04\x00\x00\x00\x00\x00\x00",
+                &["-c:a", "libmp3lame", "-b:a", "256k", "-f", "mp3"],
+            ),
+            (
+                OutputFormat::M4a,
+                b"\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00M4A isom",
+                &["-c:a", "aac", "-b:a", "192k", "-f", "ipod"],
+            ),
+            (
+                OutputFormat::Aac,
+                &[0xff, 0xf1, 0x50, 0x80, 0x02, 0x1f, 0xfc],
+                &["-c:a", "aac", "-b:a", "192k", "-f", "adts"],
+            ),
+        ];
+        for (target, bytes, expected) in cases {
+            std::fs::write(&prepared, bytes).unwrap();
+            let converted = convert_bytes_with_video_config(
+                "clip.amr",
+                b"not-really-amr",
+                target,
+                ConversionOptions {
+                    audio_sample_rate: Some(48_000),
+                    audio_channels: Some(AudioChannels::Stereo),
+                    audio_track: Some(1),
+                    audio_bit_depth: AudioBitDepth::Bit24,
+                    mp3_bitrate: Mp3Bitrate::Kbps256,
+                    ..Default::default()
+                },
+                &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+            )
+            .unwrap();
+            assert_eq!(
+                converted[0].name,
+                PathBuf::from(format!("clip.{}", target.extension()))
+            );
+            assert_eq!(converted[0].bytes, bytes, "{target:?}");
+            let args = std::fs::read_to_string(&log).unwrap();
+            let args: Vec<&str> = args.lines().collect();
+            assert!(
+                args.windows(2).any(|pair| pair == ["-map", "0:a:1"]),
+                "{target:?}: {args:?}"
+            );
+            assert!(args.contains(&"-vn"), "{target:?}: {args:?}");
+            assert!(
+                args.windows(2).any(|pair| pair == ["-ar", "48000"]),
+                "{target:?}: {args:?}"
+            );
+            assert!(
+                args.windows(2).any(|pair| pair == ["-ac", "2"]),
+                "{target:?}: {args:?}"
+            );
+            for pair in expected.chunks(2) {
+                assert!(
+                    args.windows(2).any(|window| window == pair),
+                    "{target:?} is missing {pair:?}: {args:?}"
+                );
+            }
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_extracts_audio_from_ffmpeg_containers() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("ffmpeg audio input test") else {
+            return;
+        };
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-real-ffmpeg-audio-inputs-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let source = directory.join("source.mp4");
+        std::fs::write(&source, video_testdata("sample-video.mp4")).unwrap();
+        for (extension, muxer, copy) in [
+            ("flv", "flv", true),
+            ("ts", "mpegts", true),
+            ("3gp", "3gp", true),
+            ("caf", "caf", false),
+        ] {
+            let path = directory.join(format!("clip.{extension}"));
+            let mut command = std::process::Command::new(&ffmpeg);
+            command
+                .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+                .arg(&source);
+            if copy {
+                command.args(["-c", "copy"]);
+            } else {
+                command.args(["-vn", "-c:a", "pcm_s16le"]);
+            }
+            command.args(["-f", muxer]).arg(&path);
+            let output = command.output().unwrap();
+            assert!(
+                output.status.success(),
+                "ffmpeg could not make a {extension} fixture: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let input = std::fs::read(&path).unwrap();
+            let name = format!("clip.{extension}");
+            let converted = convert_bytes_with_video_config(
+                &name,
+                &input,
+                OutputFormat::Mp3,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap();
+            assert_eq!(converted[0].name, PathBuf::from("clip.mp3"));
+            assert!(
+                converted[0].bytes.starts_with(b"ID3")
+                    || (converted[0].bytes[0] == 0xff && (converted[0].bytes[1] & 0xe0) == 0xe0),
+                "{name} did not produce an MP3"
+            );
+            let output_path = directory.join(format!("out-{extension}.mp3"));
+            std::fs::write(&output_path, &converted[0].bytes).unwrap();
+            let decoded = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-i"])
+                .arg(&output_path)
+                .args(["-f", "null", "-"])
+                .output()
+                .unwrap();
+            assert!(
+                decoded.status.success() && decoded.stderr.is_empty(),
+                "{name} -> mp3 does not decode cleanly: {}",
                 String::from_utf8_lossy(&decoded.stderr)
             );
         }
