@@ -509,7 +509,16 @@ impl OutputFormat {
                     || extension == "svg"
                     || extension == "svgz"
             }
-            Self::Docx | Self::Pptx => is_pdf_extension(&extension),
+            Self::Docx => {
+                is_pdf_extension(&extension)
+                    || is_image_input_extension(&extension)
+                    || is_data_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_epub_extension(&extension)
+            }
+            Self::Pptx => is_pdf_extension(&extension),
             Self::Xlsx => {
                 is_data_extension(&extension)
                     || matches!(
@@ -1083,8 +1092,10 @@ mod tests {
             Some(OutputFormat::Docx)
         );
         assert!(OutputFormat::Docx.supports_input("report.pdf"));
-        assert!(!OutputFormat::Docx.supports_input("report.docx"));
-        assert!(!OutputFormat::Docx.supports_input("photo.png"));
+        assert!(OutputFormat::Docx.supports_input("report.docx"));
+        assert!(OutputFormat::Docx.supports_input("photo.png"));
+        assert!(OutputFormat::Docx.supports_input("page.html"));
+        assert!(OutputFormat::Docx.supports_input("book.epub"));
         assert!(!OutputFormat::Docx.supports_input("song.mp3"));
 
         let registry = native_format_registry();
