@@ -5,7 +5,7 @@
 //! A PDF has no layout model this app can reconstruct as editable Word or
 //! PowerPoint content, so each page is rendered as a picture and placed on its
 //! own page or slide. The DOCX writer uses the same `hayro-svg` page SVGs the
-//! standalone SVG-page target writes, embedded as DrawingML pictures; the PPTX
+//! standalone SVG target writes, embedded as DrawingML pictures; the PPTX
 //! writer uses the rasteriser's PNG pages. Both packages are assembled directly
 //! with `zip` and `quick-xml`, with no office suite and no external binary.
 
