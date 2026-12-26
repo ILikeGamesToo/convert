@@ -36,6 +36,10 @@ pub struct ConversionOptions {
     pub pdf_image_fit: PdfImageFit,
     pub pdf_font_size: u32,
     pub pdf_margin: u32,
+    /// Add a visible table-of-contents page to EPUB output. Defaulted so
+    /// settings saved before this option existed still load.
+    #[serde(default)]
+    pub epub_toc: bool,
     /// Frame timestamp for video thumbnails. `0` starts at the beginning.
     pub video_frame_time_ms: u32,
     /// Optional width for video thumbnails. `0` keeps the source width.
@@ -68,6 +72,7 @@ impl Default for ConversionOptions {
             pdf_image_fit: Self::DEFAULT_PDF_IMAGE_FIT,
             pdf_font_size: Self::DEFAULT_PDF_FONT_SIZE,
             pdf_margin: Self::DEFAULT_PDF_MARGIN,
+            epub_toc: false,
             video_frame_time_ms: 0,
             video_thumbnail_width: 0,
             audio_container_codec: AudioContainerCodec::Auto,
@@ -114,6 +119,17 @@ mod tests {
             serde_json::from_value(serde_json::Value::Object(saved)).unwrap();
         assert_eq!(loaded, ConversionOptions::default());
         assert_eq!(loaded.audio_container_codec, AudioContainerCodec::Auto);
+    }
+
+    #[test]
+    fn settings_saved_before_the_epub_toc_option_still_load() {
+        let saved = serde_json::to_value(ConversionOptions::default()).unwrap();
+        let mut saved = saved.as_object().unwrap().clone();
+        assert!(saved.remove("epub_toc").is_some());
+        let loaded: ConversionOptions =
+            serde_json::from_value(serde_json::Value::Object(saved)).unwrap();
+        assert_eq!(loaded, ConversionOptions::default());
+        assert!(!loaded.epub_toc);
     }
 
     #[test]

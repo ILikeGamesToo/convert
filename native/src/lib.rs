@@ -9,6 +9,7 @@ mod convert;
 mod data;
 mod document;
 mod ebook;
+mod ebook_pdf;
 mod error;
 mod ffmpeg;
 mod fonts;

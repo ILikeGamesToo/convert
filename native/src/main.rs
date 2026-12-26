@@ -731,6 +731,7 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
                 || options.pdf_margin != ConversionOptions::DEFAULT_PDF_MARGIN
                 || image_changed
         }
+        OutputFormat::Epub => options.epub_toc,
         target if format_category(target) == FormatCategory::Image => {
             image_changed || options.video_frame_time_ms > 0 || options.video_thumbnail_width > 0
         }
@@ -1748,6 +1749,24 @@ impl ConvertApp {
                             &PdfImageFit::ALL,
                             PdfImageFit::label,
                         );
+                    } else if input_format == Some(InputFormat::Epub) {
+                        ui.add_space(14.0);
+                        pdf_choice_setting(
+                            ui,
+                            "Orientation",
+                            "pdf-orientation",
+                            &mut self.conversion_options.pdf_orientation,
+                            &PdfOrientation::ALL,
+                            PdfOrientation::label,
+                        );
+                        ui.add_space(14.0);
+                        number_setting(
+                            ui,
+                            "Margin",
+                            &mut self.conversion_options.pdf_margin,
+                            ConversionOptions::MIN_PDF_MARGIN..=ConversionOptions::MAX_PDF_MARGIN,
+                            "pt",
+                        );
                     } else if matches!(input_format, Some(InputFormat::Docx | InputFormat::Xlsx)) {
                         ui.add_space(14.0);
                         number_setting(
@@ -1797,6 +1816,19 @@ impl ConvertApp {
                     ui.add_space(10.0);
                     image_settings(ui, &mut self.conversion_options, true);
                 }
+            }
+            OutputFormat::Epub => {
+                settings_section_heading(ui, "Ebook", None);
+                ui.add_space(10.0);
+                ui.checkbox(
+                    &mut self.conversion_options.epub_toc,
+                    RichText::new("Table of contents").size(12.8).color(TEXT),
+                );
+                ui.label(
+                    RichText::new("Adds a contents page to the book.")
+                        .size(11.5)
+                        .color(MUTED),
+                );
             }
             _ if format_category(target) == FormatCategory::Image => {
                 if self.effective_input_format() == Some(InputFormat::Video) {
@@ -4308,6 +4340,7 @@ fn main() {
             pdf_image_fit: PdfImageFit::Cover,
             pdf_font_size: 14,
             pdf_margin: 24,
+            epub_toc: true,
             video_frame_time_ms: 1_250,
             video_thumbnail_width: 480,
             audio_container_codec: AudioContainerCodec::Aac,
@@ -4671,14 +4704,15 @@ fn main() {
     }
 
     #[test]
-    fn epub_files_offer_text_and_markup_outputs_only() {
-        // An ebook becomes text or a document, never an image: there is no
-        // layout path, and one conversion is one input format to one output.
-        // The archive targets every input offers stay available, so an EPUB can
-        // still be re-packed as one.
+    fn epub_files_offer_text_markup_and_pdf_outputs() {
+        // An ebook becomes text, a document or a PDF, never an image: one
+        // conversion is one input format to one output. The archive targets
+        // every input offers stay available, so an EPUB can still be re-packed
+        // as one.
         assert_eq!(
             available_targets(Some(InputFormat::Epub)),
             [
+                OutputFormat::Pdf,
                 OutputFormat::Text,
                 OutputFormat::TextUtf8NoBom,
                 OutputFormat::TextUtf8Bom,
@@ -4728,6 +4762,7 @@ fn main() {
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
                 OutputFormat::SvgPage,
+                OutputFormat::Epub,
                 OutputFormat::Apng,
                 OutputFormat::Jxl,
                 OutputFormat::Avif,
@@ -5055,6 +5090,49 @@ fn main() {
         };
         assert!(target_has_applied_setting(OutputFormat::Webp, &lossless));
         assert!(!target_has_applied_setting(OutputFormat::Png, &lossless));
+    }
+
+    #[test]
+    fn epub_settings_panel_offers_table_of_contents() {
+        fn texts(output: &egui::FullOutput) -> Vec<String> {
+            output
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect()
+        }
+
+        let context = egui::Context::default();
+        let mut app = ConvertApp {
+            target: Some(OutputFormat::Epub),
+            ..Default::default()
+        };
+        let rendered = texts(&context.run(Default::default(), |context| {
+            egui::CentralPanel::default().show(context, |ui| {
+                app.conversion_settings_body(ui);
+            });
+        }));
+        assert!(
+            rendered.iter().any(|text| text == "Table of contents"),
+            "the EPUB panel has no table-of-contents toggle: {rendered:?}"
+        );
+    }
+
+    #[test]
+    fn epub_toc_is_a_non_default_setting() {
+        assert!(!target_has_applied_setting(
+            OutputFormat::Epub,
+            &ConversionOptions::default()
+        ));
+        let toc = ConversionOptions {
+            epub_toc: true,
+            ..Default::default()
+        };
+        assert!(target_has_applied_setting(OutputFormat::Epub, &toc));
+        assert!(!target_has_applied_setting(OutputFormat::Pdf, &toc));
     }
 
     #[test]

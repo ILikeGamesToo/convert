@@ -190,6 +190,25 @@ pub(crate) fn render_html(
     }
 }
 
+pub(crate) fn escape_xml(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            '\t' => out.push_str("&#160;&#160;&#160;&#160;"),
+            '\n' | '\r' => out.push(' '),
+            character if (character as u32) < 0x20 => {}
+            character if matches!(character as u32, 0xFFFE | 0xFFFF) => {}
+            character => out.push(character),
+        }
+    }
+    out
+}
+
 pub(crate) type PreparedImage = (Vec<u8>, Option<(f64, f64)>);
 
 pub(crate) fn prepare_image(bytes: &[u8]) -> Option<PreparedImage> {
@@ -215,7 +234,7 @@ pub(crate) fn prepare_image(bytes: &[u8]) -> Option<PreparedImage> {
     Some((encode_png(image)?, dimensions))
 }
 
-fn encode_png(image: image::DynamicImage) -> Option<Vec<u8>> {
+pub(crate) fn encode_png(image: image::DynamicImage) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     image
         .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)

@@ -51,9 +51,17 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     let pdf_outputs: Vec<&str> = pdf.split('\t').nth(2).unwrap().split(',').collect();
     assert!(pdf_outputs.contains(&"docx"), "{pdf}");
     assert!(pdf_outputs.contains(&"pptx"), "{pdf}");
+    assert!(pdf_outputs.contains(&"epub"), "{pdf}");
+    let epub = stdout
+        .lines()
+        .find(|line| line.starts_with("EPUB ebook\tepub\t"))
+        .unwrap_or_else(|| panic!("the EPUB row is missing from\n{stdout}"));
+    let epub_outputs: Vec<&str> = epub.split('\t').nth(2).unwrap().split(',').collect();
+    assert!(epub_outputs.contains(&"pdf"), "{epub}");
     // All three SVG targets write `.svg`, so the registry prints the `--format`
     // spelling that selects one of them.
     assert!(stdout.contains("--audio-container"), "{stdout}");
+    assert!(stdout.contains("--epub-toc"), "{stdout}");
     assert!(stdout.contains("svg-trace"), "{stdout}");
     assert!(stdout.contains("svg-page"), "{stdout}");
     // The registry rows stay three tab-separated fields, so tooling that reads
@@ -62,6 +70,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         if line.starts_with("Metadata:")
             || line.starts_with("Video:")
             || line.starts_with("Office:")
+            || line.starts_with("Ebooks:")
             || line.starts_with("SVG:")
             || line.is_empty()
         {

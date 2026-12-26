@@ -152,7 +152,7 @@ pub fn convert_bytes_with_video_control(
             return Err(crate::ebook::refuse_mobi(input));
         }
         if target == OutputFormat::Epub && (extension == "txt" || is_ebook_extension(&extension)) {
-            return crate::ebook::convert_to_epub(input_name, input, &extension);
+            return crate::ebook::convert_to_epub(input_name, input, &extension, options);
         }
         if (is_html_extension(&extension) || is_markdown_extension(&extension))
             && matches!(
@@ -183,6 +183,9 @@ pub fn convert_bytes_with_video_control(
     }
 
     if is_pdf_extension(&extension) {
+        if target == OutputFormat::Epub {
+            return crate::ebook_pdf::pdf_to_epub(input_name, input, options);
+        }
         if target == OutputFormat::SvgPage {
             return render_pdf_svg_pages(input_name, input);
         }
@@ -265,6 +268,9 @@ pub fn convert_bytes_with_video_control(
     }
 
     if target == OutputFormat::Pdf {
+        if is_epub_extension(&extension) || crate::ebook::is_epub_container(input) {
+            return crate::ebook_pdf::epub_to_pdf(input_name, input, options);
+        }
         if let Some(kind) = office::detect(input_name, input)? {
             return crate::office_pdf::convert(input_name, input, kind, options);
         }

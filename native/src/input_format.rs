@@ -215,7 +215,7 @@ impl InputFormat {
             Self::Json => "JavaScript Object Notation",
             Self::Yaml => "YAML data",
             Self::Toml => "TOML data",
-            Self::Pdf => "PDF text extraction",
+            Self::Pdf => "PDF text, images and pages",
             Self::Wav => "Waveform audio",
             Self::Mp3 => "MPEG audio",
             Self::Flac => "Free Lossless Audio Codec",

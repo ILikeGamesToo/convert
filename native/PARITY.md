@@ -20,11 +20,11 @@ The same data is available from the library as `native_format_registry()`.
 | Raster images | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, DDS, SVG, AVIF, HEIC/HEIF, JPEG XL, JNG | PNG, APNG, JPEG, WebP, GIF, GIF87a, BMP, TIFF, ICO, PBM/PGM/PPM/PAM, TGA, QOI, HDR, Farbfeld, PDF, SVG trace, MP4 (from GIF), JPEG XL, AVIF, JNG | SVG input is rasterized with a size/pixel limit, and every raster input can also be traced to a new SVG with its own limits; see [Vector tracing](#vector-tracing). DDS is input-only. AVIF and HEIC are decoded in-process by pure-Rust crates, with no external tool and no C library to install; AVIF is also encoded in-process (still and animated), while HEIC is input-only. EXIF and ICC profiles are carried between the targets that store them; see [Metadata](#metadata). A GIF is also an animation, so it fills an MP4 container: its frames are re-encoded to H.264 with the source size and frame timing kept. WebP output is lossy VP8 at quality 75 by default, with a per-conversion quality setting (1-100) and a lossless toggle; an animated GIF or WebP converted to WebP keeps every frame, its per-frame delays, its loop count and its EXIF/ICC blocks, and a single-frame source still produces a still WebP. Animated GIF and WebP converted to GIF keep every frame, per-frame delays (rounded to GIF's 10 ms centiseconds) and loop count; GIF output is palette-based (256 colours per frame, 1-bit alpha) and has no quality or lossless setting, matching the website's GIF writer. APNG is read and written in pure Rust; see [Animated images](#animated-images). |
 | Text and data | TXT, CSV, JSON, YAML, TOML | PDF, text encodings, CSV, JSON, YAML, TOML | CSV/JSON/YAML/TOML conversions use the same tabular rules as the web handlers. |
 | Office documents | DOCX, XLSX/XLS, PPTX, ODT, ODS | PDF (DOCX, PPTX, XLSX), text and the text encodings, CSV, JSON | DOCX, PPTX and XLSX render to PDF through an office → HTML → PDF layout path; the text and data targets still extract content without layout. ODT, ODS and legacy XLS stay text/data only. A document becomes Markdown-shaped text with its headings, lists and tables in reading order, a presentation becomes its slides' text in presentation order, and a workbook becomes one CSV per sheet or one JSON document. The container's own parts decide which format a file is, before its extension does. See [Office documents as data](#office-documents-as-data) and [Office documents to PDF](#office-documents-to-pdf). |
-| PDF | PDF | PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, SVG pages, page-image DOCX and PPTX, text encodings | Text extraction uses `pdf-extract`. Pages rasterise in-process through `hayro`, vectorise through `hayro-svg`, or become a page-image DOCX or PPTX, one file per page for the image targets; see [PDF rasterisation](#pdf-rasterisation), [PDF page SVGs](#pdf-page-svgs) and [PDF to Office page images](#pdf-to-office-page-images) for the scale, the naming and the limits. |
+| PDF | PDF | PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, SVG pages, page-image DOCX and PPTX, EPUB, text encodings | Text extraction uses `pdf-extract`. Pages rasterise in-process through `hayro`, vectorise through `hayro-svg`, or become a page-image DOCX or PPTX, one file per page for the image targets; a PDF also becomes a reflowed EPUB with its text and raster images. See [PDF rasterisation](#pdf-rasterisation), [PDF page SVGs](#pdf-page-svgs), [PDF to Office page images](#pdf-to-office-page-images) and [PDF to EPUB](#pdf-to-epub) for the scale, the naming and the limits. |
 | Audio | WAV, FLAC, MP3, OGG/Opus, M4A/AAC, AIFF, AC-3/E-AC-3, video containers | WAV, FLAC, AIFF, AU, Opus, MP3, MP4 (audio copied or encoded per the setting) | Multichannel layouts are downmixed explicitly; video inputs are used for their audio track only. Tags are carried between MP3, FLAC and Opus; see [Audio tags](#audio-tags). MP3 and M4A also fill an MP4 container; a cover picture travels as the MP4's attached picture. An M4A's AAC is copied bit for bit under every value of the audio-container setting, while an MP3 follows it: Auto (the default) encodes to AAC, Copy keeps the MP3 stream exactly, AAC always encodes. |
 | Archives | ZIP, TAR, TAR.GZ/TGZ, GZIP, RAR 4/5, 7z | ZIP, CBZ, TAR, TAR.GZ, GZIP, extracted files | Extraction rejects absolute paths, `..`, drive prefixes, duplicates, oversized entries and excessive entry counts. RAR and 7z are read-only and decoded in-process by pure-Rust crates, so nothing external is installed. An archive input re-packs into the target container instead of being nested, which is what turns a CBR or CB7 into a readable CBZ. Encrypted archives are refused with a typed error, and a decode is bounded by a 120 s deadline and a 512 MiB dictionary cap. |
 | Video | MP4, MOV, M4V, WebM, MKV, AVI, WMV, MPEG, raw AV1 (AV1/IVF/OBU) | MP4, WebM, animated GIF, PNG/JPEG/WebP thumbnails, audio outputs | A pair whose codecs the target container already takes is stream-copied with `ffmpeg -c copy`; anything else is re-encoded (H.264/AAC for MP4, VP9/Opus for WebM, a palette GIF at 12 fps). AVI/WMV/MPEG and raw AV1 (AV1/IVF/OBU) always encode because only ffmpeg reads their codecs; raw AV1 carries no timestamps, so ffmpeg's 25 fps default applies. The copy decision is per stream, so an AV1+PCM MP4 copies its video and encodes only the audio. Frame/thumbnail extraction uses `ffmpeg` and then the normal image encoder; the GIF target produces the whole clip, not one frame. A GIF source becomes an MP4 and an MP3 or M4A source becomes an audio-only MP4 through the same route table, which is why those pairs need no second input kind. Requires `ffmpeg` on PATH, `CONVERT2IT_FFMPEG`/`FFMPEG`, or the CLI `--ffmpeg` override. Frame-accurate editing, quality selection and hardware encoders are not implemented. |
-| Ebooks | EPUB 2, EPUB 3 | EPUB, HTML, Markdown, text encodings | The container identifies the format, not the extension: a ZIP whose first entry is an uncompressed `mimetype` holding `application/epub+zip` is an EPUB. The spine gives the reading order and the navigation document or NCX gives the chapter titles. DRM is refused with a typed error and never attempted. MOBI and AZW3 are recognised by their PalmDOC header and refused by name, because no maintained crate reads them; see [Ebooks](#ebooks). |
+| Ebooks | EPUB 2, EPUB 3 | EPUB, HTML, Markdown, PDF, text encodings | The container identifies the format, not the extension: a ZIP whose first entry is an uncompressed `mimetype` holding `application/epub+zip` is an EPUB. The spine gives the reading order and the navigation document or NCX gives the chapter titles. EPUB 2 and 3 become text, Markdown, HTML or PDF; PDF becomes an EPUB with reflowed text and embedded images. DRM is refused with a typed error and never attempted. MOBI and AZW3 are recognised by their PalmDOC header and refused by name, because no maintained crate reads them; see [Ebooks](#ebooks). |
 | HTML and Markdown | HTML/XHTML, Markdown | PDF, EPUB, HTML, Markdown, text encodings | HTML and Markdown render to PDF through the same `printpdf`/`azul-layout` engine and vendored fonts as office documents; Markdown is parsed as CommonMark with tables, footnotes, strikethrough and task lists, and HTML is normalised to XHTML with `html5ever`. Inline styles and `<style>` blocks are kept; scripts, external stylesheets, remote/relative images and inline SVG are dropped, and data-URL images are embedded. See [HTML and Markdown to PDF](#html-and-markdown-to-pdf). |
 | Fonts | TTF, OTF, WOFF, WOFF2, TTC/OTC | TTF, OTF, WOFF, WOFF2, SVG | Every font table is copied verbatim and only the container is rewritten, so outlines, advance widths, units-per-em, the cmap and the name table survive a conversion. TTF and OTF output relabel the container and keep the source outline format, so they differ only in file name; there is no `glyf`↔`CFF ` outline conversion (see Known gaps). A `.ttc`/`.otc` collection is converted from its first face. WOFF2 input reverses the `glyf`/`loca` transform; WOFF2 output uses the null transform the format allows. SVG output is the web handler's font specimen (one `<glyph>` per mapped codepoint), not a rasterisable text document. |
 
@@ -36,10 +36,10 @@ formats, and MIDI/module music. Those handlers depend on
 JavaScript/WASM libraries or
 external tools that do not have a verified native equivalent in this crate.
 The ebook family is no longer on that list for EPUB: the native app reads EPUB 2
-and 3 and writes EPUB from text, Markdown and HTML, and refuses MOBI/AZW3 by
-name. See [Ebooks](#ebooks). HTML and Markdown to PDF are native too, through
-the shared layout engine; the rest of the Pandoc/Typst graph (office format
-conversion, Typst input) stays on the web.
+and 3, writes EPUB from text, Markdown, HTML and PDF, renders EPUB to PDF, and
+refuses MOBI/AZW3 by name. See [Ebooks](#ebooks). HTML and Markdown to PDF are
+native too, through the shared layout engine; the rest of the Pandoc/Typst graph
+(office format conversion, Typst input) stays on the web.
 
 Office documents used to be in that list and are not any more, but the native
 handler is narrower than the web app's two paths. The web app converts *between*
@@ -376,6 +376,8 @@ XML into a small, well-formed XHTML document and hands it to `printpdf` 0.14's
 the PDF. `printpdf` and `azul-layout` are pure Rust under MIT/BSD-3-Clause, so
 there is no C toolchain, no external tool and no network access at conversion
 time. ODT, ODS and legacy XLS are not rendered; they stay on the text/data path.
+`epub → pdf` uses the same shared engine and vendored fonts; see
+[Ebooks](#ebooks).
 
 **Fonts.** The layout uses vendored faces under `native/assets/fonts`:
 Liberation Sans, Serif and Mono (SIL OFL 1.1) for Latin text and
@@ -507,23 +509,43 @@ chapter title is written above the text only when the book has more than one
 chapter and that chapter carries no heading of its own, so a one-chapter document
 does not gain an invented line.
 
-EPUB output is built from text, Markdown and HTML and **validated before it is
-returned**: the writer re-reads what it wrote and checks that the mimetype entry
-is first and stored, that the package carries a navigation document or an NCX,
-and that every spine entry resolves to a manifest item. Markdown is parsed as
-CommonMark (tables, footnotes, strikethrough and task lists included) and HTML is
-read as it is; both split into chapters at their top-level `h1`, and a document
-without one becomes a single chapter named after the file. Text becomes one
-chapter of paragraphs, and text → EPUB → text round-trips exactly.
+**EPUB to PDF.** Each content document in the spine becomes a chapter. The XHTML
+is parsed with `html5ever`, serialised as well-formed XHTML with its images
+resolved from the manifest, and handed to the shared `printpdf`/`azul-layout`
+engine (the same engine office documents use). Images become PDF image XObjects;
+page size, orientation and margin come from the PDF options. A chapter with no
+heading gets its navigation title as an `<h1>`. The renderer is a flow layout,
+not a browser: it uses a small stylesheet, drops scripts, stylesheets and media,
+and does not draw inline SVG.
 
-**What is not carried:** images, stylesheets, fonts and media. One conversion is
-one input format to one output format, and a container's own formats are its
-output space, so an EPUB becomes text, Markdown or a document, never a resource
+EPUB output is built from text, Markdown, HTML and PDF and **validated before it
+is returned**: the writer re-reads what it wrote and checks that the mimetype
+entry is first and stored, that the package carries a navigation document or an
+NCX, and that every spine entry resolves to a manifest item. Markdown is parsed
+as CommonMark (tables, footnotes, strikethrough and task lists included) and HTML
+is read as it is; both split into chapters at their top-level `h1`, and a
+document without one becomes a single chapter named after the file. Text becomes
+one chapter of paragraphs, and text → EPUB → text round-trips exactly.
+
+**PDF to EPUB.** `pdf → epub` reads text with `pdf-extract` and raster images
+with `hayro`'s interpreter, groups text into lines and paragraphs, infers
+headings from the relative font size, and writes a validated EPUB with one
+chapter per page. Raster images are embedded as PNG resources; a page with
+neither text nor an extracted image is rendered to a page image so scanned or
+vector-only pages still reach the book. `--epub-toc` (or the GUI's Table of
+contents toggle) adds a contents page; the EPUB navigation document is always
+written. Text is reflowed, not positioned: multi-column layouts are read in
+stream order, and vector art is not converted to SVG.
+
+**What is not carried:** stylesheets, fonts and media. One conversion is one
+input format to one output format, and a container's own formats are its output
+space, so an EPUB becomes text, Markdown, HTML or PDF, never a resource
 directory — and an HTML input cannot bring the images that sit beside it on disk
 because the conversion is handed bytes, not a folder. An EPUB's images are
-inlined as data URLs in the HTML output, where they can be resolved inside the
-container; they are dropped from the text and Markdown outputs, and an HTML
-input's images are dropped from EPUB output.
+inlined as data URLs in the HTML output, embedded as image XObjects in PDF
+output, and dropped from the text and Markdown outputs. A PDF's raster images
+are carried into EPUB output; an HTML input's images are still dropped from EPUB
+output.
 
 **DRM is refused, not attempted.** An EPUB returns `EbookDrm` when
 `META-INF/rights.xml` or `META-INF/sinf.xml` exists, or when
@@ -536,7 +558,12 @@ Nothing is decrypted, ever, and no password is ever asked for.
 most 512 MiB of uncompressed content; both are read from the ZIP central
 directory before anything is decompressed. An empty spine, or a spine whose
 documents carry no text, returns `EbookEmpty`; a container that is not a readable
-EPUB returns `EbookCorrupt`.
+EPUB returns `EbookCorrupt`. An EPUB → PDF layout panic is caught and returned as
+`EbookPdf`, and the page count is capped by `MAX_PDF_PAGES`. A PDF → EPUB
+conversion returns `PdfEncrypted` for an encrypted PDF and `Pdf` when the PDF
+cannot be parsed; it embeds at most 512 images, each at most 64 MiB and resized
+to 1600 pixels on its longest side, and a page with no text or image is
+rasterised through the same page-size limits as the PDF rasteriser.
 
 **MOBI and AZW3 are recognised and refused.** They are PalmDOC containers and
 their detection reports them as what they are, but the conversion returns
@@ -681,6 +708,10 @@ whichever track is decoded.
   are embedded. Form controls are not interactive (task-list checkboxes become
   `[ ]`/`[x]` text), and the site's own HTML → PDF path is narrower still
   (inline styles only). Full browser CSS fidelity would need a browser engine.
+- **PDF and EPUB layout:** `pdf → epub` reflows text and raster images but does
+  not reconstruct columns, tables, vector art or fonts; `epub → pdf` uses the
+  shared flow layout engine and a small CSS subset, so complex EPUB CSS, inline
+  SVG and fixed-layout books are not reproduced.
 - **Packaging/auto-update:** the release workflow builds binaries, but installer
   signing and an updater are infrastructure work that needs certificates and a
   release channel.

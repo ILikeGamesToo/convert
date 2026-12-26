@@ -171,6 +171,10 @@ document Chrome wrote, and RAR and 7z reading for the comic re-pack path.
 - `pdf-source.html` — the page `sample-chrome.pdf` is printed from, kept so the
   fixture can be regenerated. It loads `abel-regular.ttf` and
   `source-code-pro-regular.otf` from this directory through `@font-face`.
+- `sample-image.pdf` — a one-page PDF carrying `metadata-photo.png` as an
+  embedded image and no text, 2.9 KB. Generated with the native image-to-PDF
+  writer (`convert2it --format pdf metadata-photo.png`), so the PDF → EPUB tests
+  have a real image-only PDF to extract and embed.
 
 - `sample-comic.cbr`, `sample-rar5.cbr`, and `sample-encrypted.rar` — the same
   three-entry comic (a 4x4 PNG `page-1.png`, a second `page-2.png`, and a

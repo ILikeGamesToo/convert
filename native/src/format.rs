@@ -401,6 +401,7 @@ impl OutputFormat {
             Self::Pdf => {
                 extension == "txt"
                     || is_image_input_extension(&extension)
+                    || is_epub_extension(&extension)
                     || crate::office_pdf::supports_extension(&extension)
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
@@ -446,6 +447,7 @@ impl OutputFormat {
                 extension == "txt"
                     || is_markdown_extension(&extension)
                     || is_html_extension(&extension)
+                    || is_pdf_extension(&extension)
             }
             Self::Html => is_epub_extension(&extension) || is_markdown_extension(&extension),
             Self::Markdown => is_epub_extension(&extension) || is_html_extension(&extension),
@@ -535,6 +537,7 @@ mod tests {
         assert!(pdf.outputs.contains(&OutputFormat::Webp));
         assert!(!pdf.outputs.contains(&OutputFormat::Svg));
         assert!(pdf.outputs.contains(&OutputFormat::SvgPage));
+        assert!(pdf.outputs.contains(&OutputFormat::Epub));
 
         let archive = registry
             .iter()
@@ -612,7 +615,9 @@ mod tests {
         assert!(OutputFormat::Epub.supports_input("notes.txt"));
         assert!(OutputFormat::Epub.supports_input("page.html"));
         assert!(OutputFormat::Epub.supports_input("book.md"));
+        assert!(OutputFormat::Epub.supports_input("book.pdf"));
         assert!(!OutputFormat::Epub.supports_input("photo.png"));
+        assert!(OutputFormat::Pdf.supports_input("book.epub"));
         assert!(OutputFormat::Html.supports_input("book.epub"));
         assert!(OutputFormat::Html.supports_input("page.md"));
         assert!(OutputFormat::Markdown.supports_input("book.epub"));
@@ -643,6 +648,7 @@ mod tests {
         assert!(epub.outputs.contains(&OutputFormat::Text));
         assert!(epub.outputs.contains(&OutputFormat::Markdown));
         assert!(epub.outputs.contains(&OutputFormat::Html));
+        assert!(epub.outputs.contains(&OutputFormat::Pdf));
         assert!(!epub.outputs.contains(&OutputFormat::Epub));
         assert!(!epub.outputs.contains(&OutputFormat::Csv));
 

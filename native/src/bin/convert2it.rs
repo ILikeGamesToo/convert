@@ -49,6 +49,7 @@ Options:
       --pdf-image-fit <contain|cover>
       --pdf-font-size <PT>
       --pdf-margin <PT>
+      --epub-toc              Add a table of contents page to EPUB output
       --video-frame-ms <MS>   Frame timestamp for video thumbnails
       --thumbnail-width <PX>  Thumbnail width (0 = source width)
       --audio-container <auto|copy|aac>
@@ -147,6 +148,12 @@ fn print_format_registry() {
          become one CSV per sheet, one JSON document, or one text file of tab-separated rows \
          per sheet. A PDF can be written as a page-image DOCX (one SVG page per Word page) or \
          PPTX (one PNG page per slide)."
+    );
+    println!();
+    println!(
+        "Ebooks: EPUB 2 and 3 become text, Markdown, HTML or PDF; PDF becomes an EPUB with \
+         reflowed text and embedded images. --epub-toc adds a contents page to EPUB output. \
+         A PDF page with no text or extractable image falls back to a page image."
     );
     println!();
     println!(
@@ -453,6 +460,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Option<Cli>, String>
                 }
                 options.pdf_margin = margin;
             }
+            "--epub-toc" => options.epub_toc = true,
             "--" => {
                 inputs.extend(args.map(PathBuf::from));
                 break;
@@ -707,6 +715,7 @@ fn main() {
             "mono",
             "--mp3-bitrate",
             "320",
+            "--epub-toc",
             "--overwrite",
             "one.wav",
             "two.wav",
@@ -717,11 +726,59 @@ fn main() {
         assert_eq!(cli.output, PathBuf::from("out"));
         assert_eq!(cli.options.audio_channels, Some(AudioChannels::Mono));
         assert_eq!(cli.options.mp3_bitrate, Mp3Bitrate::Kbps320);
+        assert!(cli.options.epub_toc);
         assert!(cli.overwrite);
         assert_eq!(
             cli.inputs,
             [PathBuf::from("one.wav"), PathBuf::from("two.wav")]
         );
+    }
+
+    #[test]
+    fn cli_converts_pdf_to_epub_and_epub_to_pdf() {
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-cli-ebook-pdf-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let output = directory.join("out");
+        std::fs::create_dir_all(&output).unwrap();
+        let output_text = output.to_string_lossy().into_owned();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+        let pdf = fixture.join("sample-chrome.pdf");
+
+        let cli = parse(&[
+            "--format",
+            "epub",
+            "--epub-toc",
+            "--output",
+            output_text.as_str(),
+            pdf.to_string_lossy().as_ref(),
+        ])
+        .unwrap()
+        .unwrap();
+        run(cli).unwrap();
+        let epub = output.join("sample-chrome.epub");
+        let bytes = std::fs::read(&epub).unwrap();
+        assert!(bytes.starts_with(b"PK\x03\x04"));
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        assert!(archive.by_name("mimetype").is_ok());
+        assert!(archive.by_name("OEBPS/contents.xhtml").is_ok());
+
+        let pdf_output = directory.join("pdf-out");
+        std::fs::create_dir_all(&pdf_output).unwrap();
+        let pdf_output_text = pdf_output.to_string_lossy().into_owned();
+        let cli = parse(&[
+            "--format",
+            "pdf",
+            "--output",
+            pdf_output_text.as_str(),
+            epub.to_string_lossy().as_ref(),
+        ])
+        .unwrap()
+        .unwrap();
+        run(cli).unwrap();
+        let converted = std::fs::read(pdf_output.join("sample-chrome.pdf")).unwrap();
+        assert!(converted.starts_with(b"%PDF-"));
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

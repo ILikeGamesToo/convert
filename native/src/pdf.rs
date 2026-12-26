@@ -17,15 +17,23 @@
 //! rather than rendered.
 
 use crate::error::ConvertError;
+use hayro::hayro_interpret::font::GlyphRun;
 use hayro::hayro_interpret::hayro_syntax::page::Page;
 use hayro::hayro_interpret::hayro_syntax::{LoadPdfError, Pdf};
-use hayro::hayro_interpret::InterpreterSettings;
+use hayro::hayro_interpret::{
+    interpret_page, BlendMode, CacheKey, ClipPath, Context, Device, DrawMode, DrawProps, Image,
+    ImageData, ImageDrawProps, InterpreterCache, InterpreterSettings, LumaData, Paint, SoftMask,
+    TransformExt,
+};
+use hayro::kurbo::{BezPath, Rect};
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::peniko::ImageAlphaType;
 use hayro::vello_cpu::Pixmap;
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use hayro_svg::{RenderCache as SvgRenderCache, SvgRenderSettings};
 use image::DynamicImage;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The largest page edge this app will rasterise, in pixels. The rasteriser
 /// addresses a page with 16-bit coordinates, so a longer edge would be
@@ -90,6 +98,231 @@ where
             "the PDF renderer stopped on a malformed document".to_owned(),
         )),
     }
+}
+
+/// The largest side an image embedded in an EPUB may have. A PDF can carry a
+/// print-resolution scan; an ebook reader does not need more than this.
+const MAX_EBOOK_IMAGE_SIDE: u32 = 1600;
+
+/// The largest decoded image, in pixels, that will be embedded in an EPUB.
+const MAX_EBOOK_IMAGE_PIXELS: usize = 16_000_000;
+
+/// One raster image drawn on a PDF page, with its placement in page points
+/// (origin at the top-left, y growing downward) and its PNG bytes.
+pub(crate) struct PdfImage {
+    pub(crate) page: usize,
+    pub(crate) top: f64,
+    pub(crate) left: f64,
+    pub(crate) cache_key: u128,
+    pub(crate) png: Arc<Vec<u8>>,
+}
+
+/// Extracts every raster image drawn on every page of a PDF, in page order.
+///
+/// The interpreter's `Device` receives the same image draws the rasteriser
+/// paints, so a scanned page's picture and an inline logo are both found
+/// without re-parsing the content stream. Images are decoded to RGBA and
+/// encoded as PNG; an image whose cache key repeats reuses the first PNG.
+pub(crate) fn extract_images(bytes: &[u8]) -> Result<Vec<PdfImage>, ConvertError> {
+    let extract = || {
+        let document = open(bytes)?;
+        let cache = InterpreterCache::new();
+        let settings = InterpreterSettings::default();
+        let mut images = Vec::new();
+        let mut encoded: HashMap<u128, Arc<Vec<u8>>> = HashMap::new();
+        for (page_index, page) in document.pages().iter().enumerate() {
+            let (width, height) = page.render_dimensions();
+            let transform = page.initial_transform(true).to_kurbo();
+            let mut context = Context::new(
+                transform,
+                Rect::new(0.0, 0.0, width as f64, height as f64),
+                &cache,
+                page.xref(),
+                settings.clone(),
+            );
+            let mut device = ImageDevice {
+                page: page_index,
+                images: &mut images,
+                encoded: &mut encoded,
+            };
+            interpret_page(page, &mut context, &mut device);
+        }
+        Ok(images)
+    };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(extract)) {
+        Ok(result) => result,
+        Err(_) => Err(ConvertError::Pdf(
+            "the PDF image extractor stopped on a malformed document".to_owned(),
+        )),
+    }
+}
+
+struct ImageDevice<'a> {
+    page: usize,
+    images: &'a mut Vec<PdfImage>,
+    encoded: &'a mut HashMap<u128, Arc<Vec<u8>>>,
+}
+
+impl<'pdf> Device<'pdf> for ImageDevice<'_> {
+    fn draw_path(&mut self, _path: &BezPath, _props: DrawProps<'pdf>, _draw_mode: &DrawMode) {}
+
+    fn push_clip_path(&mut self, _clip_path: &ClipPath) {}
+
+    fn push_transparency_group(
+        &mut self,
+        _opacity: f32,
+        _mask: Option<SoftMask<'pdf>>,
+        _blend_mode: BlendMode,
+    ) {
+    }
+
+    fn draw_glyph_run(
+        &mut self,
+        _glyph_run: &GlyphRun<'_, 'pdf>,
+        _props: DrawProps<'pdf>,
+        _draw_mode: &DrawMode,
+    ) {
+    }
+
+    fn draw_image(&mut self, image: Image<'pdf, '_>, props: ImageDrawProps<'pdf>) {
+        if self.images.len() >= crate::html_pdf::MAX_IMAGES {
+            return;
+        }
+        let key = image.cache_key();
+        let local = Rect::new(0.0, 0.0, image.width() as f64, image.height() as f64);
+        let bbox = props.transform.transform_rect_bbox(local);
+        if !(bbox.width().is_finite() && bbox.height().is_finite())
+            || bbox.width() <= 0.0
+            || bbox.height() <= 0.0
+        {
+            return;
+        }
+        let png = if let Some(png) = self.encoded.get(&key) {
+            Arc::clone(png)
+        } else {
+            let Some(png) = encode_image(&image) else {
+                return;
+            };
+            let png = Arc::new(png);
+            self.encoded.insert(key, Arc::clone(&png));
+            png
+        };
+        self.images.push(PdfImage {
+            page: self.page,
+            top: bbox.y0,
+            left: bbox.x0,
+            cache_key: key,
+            png,
+        });
+    }
+
+    fn pop_clip(&mut self) {}
+
+    fn pop_transparency_group(&mut self) {}
+}
+
+fn encode_image(image: &Image<'_, '_>) -> Option<Vec<u8>> {
+    let rgba = match image {
+        Image::Raster(raster) => {
+            let mut rgba = None;
+            raster.with_rgba(
+                |data, alpha| {
+                    rgba = raster_to_rgba(&data, alpha.as_ref());
+                },
+                Some((MAX_EBOOK_IMAGE_SIDE, MAX_EBOOK_IMAGE_SIDE)),
+            );
+            rgba?
+        }
+        Image::Stencil(stencil) => {
+            let mut rgba = None;
+            stencil.with_stencil(
+                |luma, paint| {
+                    if let Paint::Color(color) = paint {
+                        rgba = stencil_to_rgba(&luma, color.to_rgba().to_rgba8());
+                    }
+                },
+                Some((MAX_EBOOK_IMAGE_SIDE, MAX_EBOOK_IMAGE_SIDE)),
+            );
+            rgba?
+        }
+    };
+    let dynamic = DynamicImage::ImageRgba8(rgba);
+    let dynamic = if dynamic.width().max(dynamic.height()) > MAX_EBOOK_IMAGE_SIDE {
+        dynamic.resize(
+            MAX_EBOOK_IMAGE_SIDE,
+            MAX_EBOOK_IMAGE_SIDE,
+            image::imageops::FilterType::Lanczos3,
+        )
+    } else {
+        dynamic
+    };
+    crate::html_pdf::encode_png(dynamic)
+}
+
+fn raster_to_rgba(data: &ImageData, alpha: Option<&LumaData>) -> Option<image::RgbaImage> {
+    let (width, height) = match data {
+        ImageData::Rgb(rgb) => (rgb.width, rgb.height),
+        ImageData::Luma(luma) => (luma.width, luma.height),
+    };
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let pixel_count = (width as usize).checked_mul(height as usize)?;
+    if pixel_count > MAX_EBOOK_IMAGE_PIXELS {
+        return None;
+    }
+    let alpha_data = alpha
+        .filter(|alpha| alpha.width == width && alpha.height == height)
+        .map(|alpha| alpha.data.as_slice());
+    let mut pixels = Vec::with_capacity(pixel_count * 4);
+    match data {
+        ImageData::Rgb(rgb) => {
+            if rgb.data.len() < pixel_count * 3 {
+                return None;
+            }
+            for index in 0..pixel_count {
+                let base = index * 3;
+                pixels.extend_from_slice(&[
+                    rgb.data[base],
+                    rgb.data[base + 1],
+                    rgb.data[base + 2],
+                    alpha_data.map_or(255, |alpha| alpha[index]),
+                ]);
+            }
+        }
+        ImageData::Luma(luma) => {
+            if luma.data.len() < pixel_count {
+                return None;
+            }
+            for index in 0..pixel_count {
+                let value = luma.data[index];
+                pixels.extend_from_slice(&[
+                    value,
+                    value,
+                    value,
+                    alpha_data.map_or(255, |alpha| alpha[index]),
+                ]);
+            }
+        }
+    }
+    image::RgbaImage::from_raw(width, height, pixels)
+}
+
+fn stencil_to_rgba(luma: &LumaData, color: [u8; 4]) -> Option<image::RgbaImage> {
+    let (width, height) = (luma.width, luma.height);
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let pixel_count = (width as usize).checked_mul(height as usize)?;
+    if pixel_count > MAX_EBOOK_IMAGE_PIXELS || luma.data.len() < pixel_count {
+        return None;
+    }
+    let mut pixels = Vec::with_capacity(pixel_count * 4);
+    for &mask in &luma.data[..pixel_count] {
+        let alpha = ((u16::from(mask) * u16::from(color[3])) / 255) as u8;
+        pixels.extend_from_slice(&[color[0], color[1], color[2], alpha]);
+    }
+    image::RgbaImage::from_raw(width, height, pixels)
 }
 
 /// The number of pages in a PDF, without rendering any of them.

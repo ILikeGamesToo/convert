@@ -14,6 +14,7 @@
 use crate::convert::ConvertedFile;
 use crate::error::ConvertError;
 use crate::format::OutputFormat;
+use crate::options::ConversionOptions;
 use crate::shared::{is_html_extension, is_markdown_extension, output_name};
 use crate::text::{decode_text, encode_text};
 use html5ever::{parse_document, tendril::TendrilSink, ParseOpts};
@@ -300,6 +301,7 @@ pub(crate) fn convert_to_epub(
     input_name: &str,
     input: &[u8],
     extension: &str,
+    options: ConversionOptions,
 ) -> Result<Vec<ConvertedFile>, ConvertError> {
     let mut title = title_from_name(input_name);
     let chapters = if extension == "txt" {
@@ -324,13 +326,24 @@ pub(crate) fn convert_to_epub(
         return Err(ConvertError::EbookEmpty);
     }
 
+    let mut written: Vec<(String, EpubChapterData)> = Vec::new();
+    if options.epub_toc {
+        written.push(("contents.xhtml".to_owned(), toc_chapter(&chapters)));
+    }
+    for (index, chapter) in chapters.into_iter().enumerate() {
+        written.push((chapter_href(index), chapter));
+    }
+    let expected_chapters = written.len();
+
     let mut builder = Epub::builder()
         .identifier(identifier_for(input))
         .title(title.clone())
         .language("und");
-    for chapter in &chapters {
+    for (href, chapter) in &written {
         builder = builder.chapter(
-            EpubChapter::new(chapter.title.clone()).xhtml_body(chapter.body.clone().into_bytes()),
+            EpubChapter::new(chapter.title.clone())
+                .href(href.clone())
+                .xhtml_body(chapter.body.clone().into_bytes()),
         );
     }
     let epub = builder.build();
@@ -339,7 +352,7 @@ pub(crate) fn convert_to_epub(
         .compression(6)
         .to_vec()
         .map_err(|error| ConvertError::EbookWrite(error.to_string()))?;
-    validate_written_epub(&bytes, chapters.len())?;
+    validate_written_epub(&bytes, expected_chapters)?;
 
     Ok(vec![ConvertedFile {
         name: output_name(input_name, OutputFormat::Epub.extension()),
@@ -347,13 +360,33 @@ pub(crate) fn convert_to_epub(
     }])
 }
 
+fn chapter_href(index: usize) -> String {
+    format!("chapter-{}.xhtml", index + 1)
+}
+
+fn toc_chapter(chapters: &[EpubChapterData]) -> EpubChapterData {
+    let mut body = String::from("<h1>Contents</h1>\n<ul>\n");
+    for (index, chapter) in chapters.iter().enumerate() {
+        body.push_str("<li><a href=\"");
+        body.push_str(&chapter_href(index));
+        body.push_str("\">");
+        body.push_str(&escape_xml(&chapter.title));
+        body.push_str("</a></li>\n");
+    }
+    body.push_str("</ul>\n");
+    EpubChapterData {
+        title: "Contents".to_owned(),
+        body,
+    }
+}
+
 /// One content document in reading order.
-struct Chapter {
-    title: String,
+pub(crate) struct Chapter {
+    pub(crate) title: String,
     /// The href the document was read from, used to resolve its relative image
     /// references.
-    href: String,
-    xhtml: String,
+    pub(crate) href: String,
+    pub(crate) xhtml: String,
 }
 
 /// One content document parsed once, with the three renderings of it all taken
@@ -389,7 +422,7 @@ struct DocumentChapter {
     nodes: Vec<Handle>,
 }
 
-fn open_epub(input: &[u8]) -> Result<Epub, ConvertError> {
+pub(crate) fn open_epub(input: &[u8]) -> Result<Epub, ConvertError> {
     check_epub_container(input)?;
     Epub::read(Cursor::new(input.to_vec())).map_err(|error| ConvertError::EbookCorrupt {
         message: error.to_string(),
@@ -485,7 +518,7 @@ fn scheme_name(algorithm: &str) -> String {
     }
 }
 
-fn read_chapters(epub: &Epub) -> Result<Vec<Chapter>, ConvertError> {
+pub(crate) fn read_chapters(epub: &Epub) -> Result<Vec<Chapter>, ConvertError> {
     let labels = toc_labels(epub);
     let mut chapters = Vec::new();
     let mut total_bytes = 0_usize;
@@ -575,14 +608,14 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
-fn epub_title(epub: &Epub) -> Option<String> {
+pub(crate) fn epub_title(epub: &Epub) -> Option<String> {
     epub.metadata()
         .title()
         .map(|title| title.value().trim().to_owned())
         .filter(|title| !title.is_empty())
 }
 
-fn epub_language(epub: &Epub) -> String {
+pub(crate) fn epub_language(epub: &Epub) -> String {
     epub.metadata()
         .language()
         .map(|language| language.value().trim().to_owned())
@@ -645,7 +678,7 @@ fn chapter_needs_title(chapters: &[RenderedChapter], chapter: &RenderedChapter) 
     chapters.len() > 1 && heading_text(&chapter.nodes).is_none() && !chapter.title.trim().is_empty()
 }
 
-fn title_from_name(input_name: &str) -> String {
+pub(crate) fn title_from_name(input_name: &str) -> String {
     Path::new(input_name)
         .file_stem()
         .map(|stem| stem.to_string_lossy().trim().to_owned())
@@ -655,7 +688,7 @@ fn title_from_name(input_name: &str) -> String {
 
 /// A deterministic identifier, so converting the same bytes twice writes the
 /// same package. EPUB requires a unique-identifier and a URN is its usual form.
-fn identifier_for(input: &[u8]) -> String {
+pub(crate) fn identifier_for(input: &[u8]) -> String {
     let mut hash = 0xcbf29ce484222325_u64;
     for byte in input {
         hash ^= u64::from(*byte);
@@ -744,7 +777,7 @@ fn split_chapters(nodes: &[Handle], fallback: &str) -> Vec<DocumentChapter> {
     chapters
 }
 
-fn heading_text(nodes: &[Handle]) -> Option<String> {
+pub(crate) fn heading_text(nodes: &[Handle]) -> Option<String> {
     for heading in ["h1", "h2", "h3"] {
         for node in nodes {
             if element_name(node).as_deref() == Some(heading) {
@@ -787,14 +820,14 @@ fn first_heading(dom: &RcDom) -> Option<String> {
     heading_text(&body_nodes(dom))
 }
 
-fn parse_html(input: &str) -> RcDom {
+pub(crate) fn parse_html(input: &str) -> RcDom {
     parse_document(RcDom::default(), ParseOpts::default()).one(input)
 }
 
 /// The body's child nodes, or the document's when there is no body. `body` is
 /// the reading content of an EPUB content document; `head` holds its title and
 /// stylesheets, neither of which is text.
-fn body_nodes(dom: &RcDom) -> Vec<Handle> {
+pub(crate) fn body_nodes(dom: &RcDom) -> Vec<Handle> {
     let document_children = dom.document.children.borrow();
     let html = document_children
         .iter()
@@ -1022,7 +1055,7 @@ impl TextSink {
 }
 
 /// Renders a document's nodes as plain text in reading order.
-fn text_nodes(nodes: &[Handle]) -> String {
+pub(crate) fn text_nodes(nodes: &[Handle]) -> String {
     let mut sink = TextSink::default();
     sink.nodes(nodes);
     sink.finish()
@@ -1257,9 +1290,18 @@ fn attribute(node: &Handle, name: &str) -> Option<String> {
     }
 }
 
+/// An image reference resolved to the source the output document should use.
+/// `width` and `height` are CSS pixels; when present they are written as
+/// attributes and an inline style so the layout engine gives the image a box.
+pub(crate) struct ResolvedImage {
+    pub(crate) src: String,
+    pub(crate) width: Option<f64>,
+    pub(crate) height: Option<f64>,
+}
+
 /// Resolves an image reference against the document it appears in. Returning
 /// `None` keeps the reference as written.
-type ImageResolver<'a> = &'a dyn Fn(&str) -> Option<String>;
+type ImageResolver<'a> = &'a dyn Fn(&str) -> Option<ResolvedImage>;
 
 /// Serialises nodes as a well-formed XHTML fragment.
 ///
@@ -1268,7 +1310,7 @@ type ImageResolver<'a> = &'a dyn Fn(&str) -> Option<String>;
 /// closed, every attribute quoted and every text run escaped, which is what an
 /// EPUB content document requires. Elements that would need a resource the book
 /// does not carry — scripts, stylesheets, media — are dropped.
-fn xhtml_fragment(nodes: &[Handle], images: Option<ImageResolver<'_>>) -> String {
+pub(crate) fn xhtml_fragment(nodes: &[Handle], images: Option<ImageResolver<'_>>) -> String {
     let mut out = String::new();
     for node in nodes {
         write_xhtml(node, &mut out, images);
@@ -1286,18 +1328,27 @@ fn write_xhtml(node: &Handle, out: &mut String, images: Option<ImageResolver<'_>
             }
             out.push('<');
             out.push_str(&name);
+            let resolved_image = if name == "img" {
+                images.and_then(|resolve| attribute(node, "src").and_then(|src| resolve(&src)))
+            } else {
+                None
+            };
+            let sized_image = resolved_image
+                .as_ref()
+                .is_some_and(|image| image.width.is_some() && image.height.is_some());
             if let NodeData::Element { attrs, .. } = &node.data {
                 for attribute in attrs.borrow().iter() {
                     let local = attribute.name.local.to_string().to_ascii_lowercase();
                     if local.starts_with("on") || local == "xmlns" {
                         continue;
                     }
+                    if sized_image && matches!(local.as_str(), "width" | "height" | "style") {
+                        continue;
+                    }
                     let mut value = attribute.value.to_string();
                     if local == "src" && name == "img" {
-                        if let Some(resolve) = images {
-                            if let Some(resolved) = resolve(&value) {
-                                value = resolved;
-                            }
+                        if let Some(resolved) = &resolved_image {
+                            value = resolved.src.clone();
                         }
                     }
                     out.push(' ');
@@ -1305,6 +1356,17 @@ fn write_xhtml(node: &Handle, out: &mut String, images: Option<ImageResolver<'_>
                     out.push_str("=\"");
                     escape_xml_attribute_into(&value, out);
                     out.push('"');
+                }
+            }
+            if let Some(image) = &resolved_image {
+                if let (Some(width), Some(height)) = (image.width, image.height) {
+                    if width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0 {
+                        out.push_str(&format!(
+                            " width=\"{}\" height=\"{}\" style=\"width:{width:.2}px;height:{height:.2}px\"",
+                            width.round().max(1.0) as u64,
+                            height.round().max(1.0) as u64
+                        ));
+                    }
                 }
             }
             if is_void(&name) {
@@ -1343,7 +1405,7 @@ fn is_void(name: &str) -> bool {
     )
 }
 
-fn escape_xml(text: &str) -> String {
+pub(crate) fn escape_xml(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     escape_xml_into(text, &mut out);
     out
@@ -1425,7 +1487,7 @@ fn html_document(title: &str, language: &str, chapters: &[HtmlChapter]) -> Strin
 fn image_resolver<'a>(
     epub: &'a Epub,
     chapter_href: &'a str,
-) -> impl Fn(&str) -> Option<String> + 'a {
+) -> impl Fn(&str) -> Option<ResolvedImage> + 'a {
     let directory = chapter_href
         .rsplit_once('/')
         .map(|(directory, _)| directory)
@@ -1444,13 +1506,17 @@ fn image_resolver<'a>(
         let entry = epub.manifest().by_href(&format!("/{resolved}"))?;
         let media_type = entry.media_type().to_owned();
         let bytes = entry.read_bytes().ok()?;
-        Some(format!("data:{media_type};base64,{}", base64(&bytes)))
+        Some(ResolvedImage {
+            src: format!("data:{media_type};base64,{}", base64(&bytes)),
+            width: None,
+            height: None,
+        })
     }
 }
 
 /// Joins a relative href onto a container directory, resolving `.` and `..`
 /// without escaping the container root.
-fn resolve_href(directory: &str, href: &str) -> String {
+pub(crate) fn resolve_href(directory: &str, href: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
     if !href.starts_with('/') {
         parts.extend(directory.split('/').filter(|part| !part.is_empty()));
@@ -1493,7 +1559,10 @@ fn base64(bytes: &[u8]) -> String {
 /// Reads back what was written and checks the parts a reader checks: the
 /// mimetype entry first and stored, a spine whose entries resolve, and a
 /// navigation document or an NCX.
-fn validate_written_epub(bytes: &[u8], expected_chapters: usize) -> Result<(), ConvertError> {
+pub(crate) fn validate_written_epub(
+    bytes: &[u8],
+    expected_chapters: usize,
+) -> Result<(), ConvertError> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|error| {
         ConvertError::EbookWrite(format!("the written container is not a ZIP: {error}"))
     })?;
