@@ -157,8 +157,8 @@ fn print_format_registry() {
          MP3 audio; gif is an animated 12 fps GIF and apng an animated 12 fps APNG. A GIF's \
          frames become a video container instead of a single thumbnail, raster images \
          (png/jpg/webp/gif/bmp/tiff/tga/apng) fill mp4/webm/mov/avi/mkv through ffmpeg, and \
-         PDF/DOCX/PPTX/XLSX/HTML/Markdown/EPUB/TXT pages become a video at one second per page, \
-         and a video becomes a one-page PDF holding its first frame. An audio-only source into MP4 follows --audio-container: auto (the \
+         PDF/DOCX/PPTX/XLSX/HTML/Markdown/EPUB/TXT and tabular data pages become a video at one \
+         second per page, and a video becomes a one-page PDF holding its first frame. An audio-only source into MP4 follows --audio-container: auto (the \
          default) encodes MP3 audio to AAC because MP4 players do not all take MP3, copy keeps the \
          original stream, and AAC is already copied as it is; MP3 and M4A also fill MKV. m4a and \
          aac encode the first audio track to AAC at 192 kbps through ffmpeg. avi/wmv/mpeg, the \

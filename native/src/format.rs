@@ -477,6 +477,7 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
                     || is_latex_extension(&extension)
+                    || is_data_extension(&extension)
                     || extension == "txt"
             }
             // APNG is an image target that also holds a video's frames, so a
@@ -489,6 +490,7 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
                     || is_latex_extension(&extension)
+                    || is_data_extension(&extension)
                     || extension == "txt"
             }
             Self::Jxl
@@ -505,6 +507,7 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
                     || is_latex_extension(&extension)
+                    || is_data_extension(&extension)
                     || extension == "txt"
             }
             Self::Bmp
@@ -615,6 +618,7 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
                     || is_latex_extension(&extension)
+                    || is_data_extension(&extension)
                     || extension == "txt"
                     || extension == "svg"
                     || extension == "svgz"

@@ -467,6 +467,11 @@ pub fn convert_bytes_with_video_control(
             let pdf = crate::latex::convert(input_name, input, OutputFormat::Pdf, options)?;
             return render_pdf_pages(input_name, &pdf[0].bytes, target, options);
         }
+        if is_data_extension(&extension) {
+            let html = crate::xlsx_write::data_html(&extension, input)?;
+            let pdf = crate::markup_pdf::convert(input_name, html.as_bytes(), "html", options)?;
+            return render_pdf_pages(input_name, &pdf[0].bytes, target, options);
+        }
     }
 
     if target.is_image_target() {
@@ -868,6 +873,12 @@ fn convert_svg_target(
 
     if is_latex_extension(&extension) {
         let pdf = crate::latex::convert(input_name, input, OutputFormat::Pdf, options)?;
+        return render_pdf_svg_pages(input_name, &pdf[0].bytes, target, options);
+    }
+
+    if is_data_extension(&extension) {
+        let html = crate::xlsx_write::data_html(&extension, input)?;
+        let pdf = crate::markup_pdf::convert(input_name, html.as_bytes(), "html", options)?;
         return render_pdf_svg_pages(input_name, &pdf[0].bytes, target, options);
     }
 

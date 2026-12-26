@@ -849,6 +849,26 @@ mod tests {
     }
 
     #[test]
+    fn tabular_data_becomes_images_and_svg() {
+        let png = convert_bytes(
+            "people.json",
+            b"[{\"name\":\"Ada\",\"age\":36}]",
+            OutputFormat::Png,
+        )
+        .unwrap();
+        assert!(png[0].bytes.starts_with(b"\x89PNG"));
+        let jpeg = convert_bytes(
+            "people.xml",
+            b"<people><name>Ada</name></people>",
+            OutputFormat::Jpeg,
+        )
+        .unwrap();
+        assert!(jpeg[0].bytes.starts_with(b"\xff\xd8\xff"));
+        let svg = convert_bytes("people.csv", b"name,age\nAda,36\n", OutputFormat::Svg).unwrap();
+        assert!(svg[0].bytes.starts_with(b"<svg"));
+    }
+
+    #[test]
     fn tabular_data_becomes_html_and_pdf() {
         let html = convert_bytes("people.csv", b"name,age\nAda,36\n", OutputFormat::Html).unwrap();
         let html = String::from_utf8(html[0].bytes.clone()).unwrap();

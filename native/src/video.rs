@@ -3043,6 +3043,17 @@ mod tests {
         .unwrap();
         assert_eq!(video[0].name, PathBuf::from("note.mp4"));
         assert_eq!(video[0].bytes.get(4..8), Some(&b"ftyp"[..]));
+
+        let data = convert_bytes_with_video_config(
+            "people.json",
+            b"[{\"name\":\"Ada\",\"age\":36}]",
+            OutputFormat::Mp4,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(data[0].name, PathBuf::from("people.mp4"));
+        assert_eq!(data[0].bytes.get(4..8), Some(&b"ftyp"[..]));
     }
 
     #[test]
