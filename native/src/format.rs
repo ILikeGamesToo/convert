@@ -63,6 +63,8 @@ pub enum OutputFormat {
     Mov,
     /// Encode a video into an AVI container (MPEG-4 Part 2 video, MP3 audio).
     Avi,
+    /// Remux or encode a video into a Matroska container.
+    Mkv,
     Zip,
     Tar,
     TarGz,
@@ -113,7 +115,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 66] = [
+    pub const ALL: [Self; 67] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -155,6 +157,7 @@ impl OutputFormat {
         Self::Webm,
         Self::Mov,
         Self::Avi,
+        Self::Mkv,
         Self::Zip,
         Self::Tar,
         Self::TarGz,
@@ -225,6 +228,7 @@ impl OutputFormat {
             Self::Webm => "WebM video (stream copy)",
             Self::Mov => "MOV video",
             Self::Avi => "AVI video",
+            Self::Mkv => "Matroska video",
             Self::Zip => "ZIP archive",
             Self::Tar => "TAR archive",
             Self::TarGz => "TAR.GZ archive",
@@ -298,7 +302,10 @@ impl OutputFormat {
     /// Whether this target is a video container handled by the external
     /// ffmpeg stream-copy remux path.
     pub fn is_video_target(self) -> bool {
-        matches!(self, Self::Mp4 | Self::Webm | Self::Mov | Self::Avi)
+        matches!(
+            self,
+            Self::Mp4 | Self::Webm | Self::Mov | Self::Avi | Self::Mkv
+        )
     }
 
     /// Whether this target needs transparency composited onto
@@ -360,6 +367,7 @@ impl OutputFormat {
             Self::Webm => "webm",
             Self::Mov => "mov",
             Self::Avi => "avi",
+            Self::Mkv => "mkv",
             Self::Zip => "zip",
             Self::Tar => "tar",
             Self::TarGz => "tar.gz",
@@ -401,6 +409,7 @@ impl OutputFormat {
             "tif" => "tiff",
             "aif" => "aiff",
             "adts" => "aac",
+            "matroska" => "mkv",
             "yml" => "yaml",
             "tgz" => "tar.gz",
             "gzip" => "gz",
@@ -507,7 +516,7 @@ impl OutputFormat {
             // A GIF's frames and an audio-only stream fill an MP4 as well, so
             // the container targets accept them; see
             // [`crate::video::video_container_source`].
-            Self::Mp4 | Self::Webm => {
+            Self::Mp4 | Self::Webm | Self::Mkv => {
                 is_video_input_extension(&extension)
                     || video_container_source(self, &extension).is_some()
             }
@@ -689,6 +698,12 @@ mod tests {
         assert!(OutputFormat::Wav.supports_input("movie.mkv"));
         assert!(OutputFormat::Pbm.supports_input("photo.png"));
         assert!(OutputFormat::Yaml.supports_input("config.toml"));
+        for name in ["clip.ts", "clip.m2ts", "clip.flv", "clip.3gp", "clip.hevc"] {
+            assert!(OutputFormat::Mp4.supports_input(name), "{name}");
+            assert!(OutputFormat::Mkv.supports_input(name), "{name}");
+        }
+        assert!(OutputFormat::Mkv.supports_input("song.mp3"));
+        assert!(OutputFormat::Mkv.supports_input("clip.mp4"));
     }
     #[test]
     fn raw_av1_extensions_are_video_inputs() {

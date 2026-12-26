@@ -496,7 +496,8 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "aiff" | "aif" => InputFormat::Aiff,
         "ac3" | "eac3" | "ec3" => InputFormat::Ac3,
         "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "wmv" | "mpeg" | "mpg" | "av1" | "ivf"
-        | "obu" => InputFormat::Video,
+        | "obu" | "ts" | "mts" | "m2ts" | "flv" | "f4v" | "3gp" | "3g2" | "hevc" | "vob"
+        | "ogv" | "mxf" | "asf" | "wtv" | "bik" | "mvi" | "m2v" | "mod" => InputFormat::Video,
         "zip" | "tar" | "gz" | "tgz" | "cbz" | "cbt" => InputFormat::Archive,
         "rar" | "cbr" => InputFormat::Rar,
         "7z" | "cb7" => InputFormat::SevenZip,

@@ -23,7 +23,9 @@ pub const PDF_INPUT_EXTENSIONS: &[&str] = &["pdf"];
 /// audio targets decode through Symphonia, which has no AVI, ASF, MPEG
 /// program-stream or raw AV1 demuxer.
 pub const VIDEO_INPUT_EXTENSIONS: &[&str] = &[
-    "mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "mpeg", "mpg", "av1", "ivf", "obu",
+    "mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "mpeg", "mpg", "av1", "ivf", "obu", "ts",
+    "mts", "m2ts", "flv", "f4v", "3gp", "3g2", "hevc", "vob", "ogv", "mxf", "asf", "wtv", "bik",
+    "mvi", "m2v", "mod",
 ];
 
 /// Audio extensions accepted by the conversion engine, including video
