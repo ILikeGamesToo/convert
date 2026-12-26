@@ -250,14 +250,16 @@ rather than the extension, so nothing that already shipped changes meaning.
 | --- | --- | --- | --- | --- |
 | `OutputFormat::Svg` | SVG font | `svg` | TTF, OTF, WOFF, WOFF2, TTC/OTC | A font specimen: one `<glyph>` per mapped codepoint, not a picture of text. |
 | `OutputFormat::SvgPage` | SVG page | `svg-page` | PDF | One document per page, carrying the page's own geometry with text as glyph outlines. |
-| `OutputFormat::SvgTrace` | SVG trace | `svg-trace` | Every raster the app decodes, SVG input excepted | Paths traced from the pixels: colour regions fitted with curves. |
+| `OutputFormat::SvgTrace` | SVG trace | `svg-trace` (`svg` for raster inputs) | Every raster the app decodes, SVG input excepted | Paths traced from the pixels: colour regions fitted with curves. |
 
 The GUI's format list shows each label with a description under it, so the three
 never appear as an unexplained `.SVG`, and only one of them is ever offered for
 a given input. `--list-formats` prints the CLI spelling rather than the shared
-extension, so a script reading the registry can tell them apart too. `svg` alone
-still selects the font specimen, which is what it has always selected; a raster
-image asked for `svg` gets a typed error naming the target rather than a guess.
+extension, so a script reading the registry can tell them apart too. In the CLI,
+`--format svg` resolves to the trace for raster inputs and to the font specimen
+for fonts; a batch that mixes the two is refused rather than guessing. The
+library target `OutputFormat::Svg` is still the font specimen, so a raster
+passed to it directly gets a typed error naming the target.
 
 ## Vector tracing
 

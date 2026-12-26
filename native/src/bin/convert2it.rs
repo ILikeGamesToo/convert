@@ -147,9 +147,10 @@ fn print_format_registry() {
     );
     println!();
     println!(
-        "SVG: `svg` is the font specimen, `svg-page` is one file per PDF page, and \
-         `svg-trace` traces a raster image into paths. Tracing is limited to images of \
-         at most {max_side} pixels per side and {max_megapixels} megapixels in total.",
+        "SVG: `svg` is the font specimen for fonts and traces a raster image into paths; \
+         `svg-trace` is the explicit spelling for the trace, and `svg-page` is one file \
+         per PDF page. Tracing is limited to images of at most {max_side} pixels per side \
+         and {max_megapixels} megapixels in total.",
         max_side = MAX_TRACE_DIMENSION,
         max_megapixels = MAX_TRACE_PIXELS / 1_000_000,
     );
@@ -462,6 +463,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Option<Cli>, String>
     if inputs.is_empty() {
         return Err("at least one input file is required".to_owned());
     }
+    let target = resolve_svg_alias(target, &inputs)?;
     Ok(Some(Cli {
         inputs,
         target,
@@ -470,6 +472,47 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Option<Cli>, String>
         video,
         overwrite,
     }))
+}
+
+/// Resolves `--format svg` for the inputs it was given. `svg` is the font
+/// specimen for fonts and the trace for raster images; the library target
+/// `OutputFormat::Svg` stays the font specimen, and `svg-trace` remains the
+/// explicit spelling. A batch that mixes fonts and rasters is refused rather
+/// than silently picking one.
+fn resolve_svg_alias(target: OutputFormat, inputs: &[PathBuf]) -> Result<OutputFormat, String> {
+    if target != OutputFormat::Svg || inputs.is_empty() {
+        return Ok(target);
+    }
+    let name = |path: &Path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let traceable = inputs
+        .iter()
+        .filter(|path| OutputFormat::SvgTrace.supports_input(&name(path)))
+        .count();
+    let fonts = inputs
+        .iter()
+        .filter(|path| OutputFormat::Svg.supports_input(&name(path)))
+        .count();
+    if traceable == inputs.len() {
+        return Ok(OutputFormat::SvgTrace);
+    }
+    if fonts == inputs.len() {
+        return Ok(OutputFormat::Svg);
+    }
+    if traceable > 0 && fonts > 0 {
+        return Err(
+            "cannot convert a mix of raster images and fonts to svg; use svg-trace or svg explicitly"
+                .to_owned(),
+        );
+    }
+    if traceable > 0 {
+        return Ok(OutputFormat::SvgTrace);
+    }
+    Ok(OutputFormat::Svg)
 }
 
 fn parse_u8(value: String, label: &str) -> Result<u8, String> {
@@ -676,6 +719,73 @@ fn main() {
             cli.inputs,
             [PathBuf::from("one.wav"), PathBuf::from("two.wav")]
         );
+    }
+
+    #[test]
+    fn svg_format_aliases_raster_inputs_to_trace() {
+        for name in ["photo.png", "photo.jpg", "photo.jpeg", "icon.webp"] {
+            let cli = parse(&["--format", "svg", name]).unwrap().unwrap();
+            assert_eq!(cli.target, OutputFormat::SvgTrace, "{name}");
+        }
+        let font = parse(&["--format", "svg", "font.ttf"]).unwrap().unwrap();
+        assert_eq!(font.target, OutputFormat::Svg);
+        let explicit = parse(&["--format", "svg-trace", "photo.png"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(explicit.target, OutputFormat::SvgTrace);
+        let batch = parse(&["--format", "svg", "one.png", "two.jpg"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(batch.target, OutputFormat::SvgTrace);
+        let mixed = parse(&["--format", "svg", "photo.png", "font.ttf"]).unwrap_err();
+        assert!(mixed.contains("mix of raster images and fonts"), "{mixed}");
+    }
+
+    #[test]
+    fn cli_svg_alias_traces_rasters_and_keeps_fonts() {
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-cli-svg-alias-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+        let raster = directory.join("logo.png");
+        std::fs::copy(fixture.join("trace-logo.png"), &raster).unwrap();
+        let font = directory.join("font.ttf");
+        std::fs::copy(fixture.join("abel-regular.ttf"), &font).unwrap();
+        let output = directory.join("out");
+        let output_text = output.to_string_lossy().into_owned();
+
+        let cli = parse(&[
+            "--format",
+            "svg",
+            "--output",
+            output_text.as_str(),
+            raster.to_string_lossy().as_ref(),
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(cli.target, OutputFormat::SvgTrace);
+        run(cli).unwrap();
+        let traced = std::fs::read_to_string(output.join("logo.svg")).unwrap();
+        assert!(traced.starts_with("<?xml"), "{traced}");
+        assert!(traced.contains("<svg"), "{traced}");
+        assert!(traced.contains("<path"), "{traced}");
+
+        let cli = parse(&[
+            "--format",
+            "svg",
+            "--output",
+            output_text.as_str(),
+            font.to_string_lossy().as_ref(),
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(cli.target, OutputFormat::Svg);
+        run(cli).unwrap();
+        let specimen = std::fs::read_to_string(output.join("font.svg")).unwrap();
+        assert!(specimen.contains("<glyph "), "{specimen}");
+        assert!(!specimen.contains("<path"), "{specimen}");
+
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]
