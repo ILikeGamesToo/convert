@@ -889,8 +889,7 @@ mod tests {
     #[test]
     fn writes_an_svg_page_per_pdf_page() {
         let bytes = sample_pdf(&[(200.0, 100.0), (100.0, 50.0)]);
-        let files =
-            crate::convert::convert_bytes("report.pdf", &bytes, OutputFormat::SvgPage).unwrap();
+        let files = crate::convert::convert_bytes("report.pdf", &bytes, OutputFormat::Svg).unwrap();
         let names: Vec<String> = files
             .iter()
             .map(|file| file.name.to_string_lossy().into_owned())

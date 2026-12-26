@@ -422,6 +422,11 @@ pub fn detect(path: &Path) -> InputFormat {
 
 fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
     let lower_name = name.to_ascii_lowercase();
+    // A `.svgz` is gzip-compressed SVG, so the gzip magic would otherwise be
+    // claimed by the archive fallback before the extension is read.
+    if lower_name.ends_with(".svgz") && bytes.starts_with(&[0x1f, 0x8b]) {
+        return InputFormat::Svg;
+    }
     if let Some(format) = sniff(bytes) {
         return format;
     }
@@ -453,7 +458,7 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "hdr" => InputFormat::Hdr,
         "ff" => InputFormat::Farbfeld,
         "dds" => InputFormat::Dds,
-        "svg" => InputFormat::Svg,
+        "svg" | "svgz" => InputFormat::Svg,
         "avif" => InputFormat::Avif,
         "heic" | "heif" => InputFormat::Heic,
         "apng" => InputFormat::Apng,
@@ -705,6 +710,7 @@ mod tests {
             ("image.ff", InputFormat::Farbfeld),
             ("image.dds", InputFormat::Dds),
             ("image.svg", InputFormat::Svg),
+            ("image.svgz", InputFormat::Svg),
             ("image.avif", InputFormat::Avif),
             ("image.heic", InputFormat::Heic),
             ("image.heif", InputFormat::Heic),
@@ -776,6 +782,10 @@ mod tests {
     fn content_signatures_win_over_misleading_extensions() {
         let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
         assert_eq!(detect_from_bytes("mystery.jpg", &png), InputFormat::Png);
+
+        let gzip = [0x1f, 0x8b, 0x08, 0x00];
+        assert_eq!(detect_from_bytes("image.svgz", &gzip), InputFormat::Svg);
+        assert_eq!(detect_from_bytes("archive.gz", &gzip), InputFormat::Archive);
 
         let mut apng = png.to_vec();
         apng.extend_from_slice(&8_u32.to_be_bytes());

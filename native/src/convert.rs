@@ -3,7 +3,7 @@
 //! Conversion entry points that route an input to the per-medium handlers.
 
 use crate::archive::{
-    archive_entry_count, create_tar, create_zip, extract_archive, gzip_bytes, is_archive_bytes,
+    create_tar, create_zip, extract_archive, gunzip_bytes, gzip_bytes, is_archive_bytes,
     MAX_ARCHIVE_ENTRIES,
 };
 use crate::audio::{
@@ -113,9 +113,6 @@ pub fn convert_bytes_with_video_control(
     control: Option<&mut VideoControl<'_>>,
 ) -> Result<Vec<ConvertedFile>, ConvertError> {
     let extension = file_extension(input_name);
-    if target == OutputFormat::Files {
-        return extract_archive(input_name, input);
-    }
     if matches!(target, OutputFormat::Zip | OutputFormat::Cbz) {
         let entries = archive_entries(input_name, input)?;
         let bytes = create_zip(&entries, options.archive_compression)?;
@@ -172,6 +169,10 @@ pub fn convert_bytes_with_video_control(
         }
     }
 
+    if matches!(target, OutputFormat::Svg | OutputFormat::Svgz) {
+        return convert_svg_target(input_name, input, target, options);
+    }
+
     if target.is_font_target() {
         if !is_font_extension(&extension) && sniff_font(input).is_none() {
             return Err(unsupported(&extension, target));
@@ -185,9 +186,6 @@ pub fn convert_bytes_with_video_control(
     if is_pdf_extension(&extension) {
         if target == OutputFormat::Epub {
             return crate::ebook_pdf::pdf_to_epub(input_name, input, options);
-        }
-        if target == OutputFormat::SvgPage {
-            return render_pdf_svg_pages(input_name, input);
         }
         if target.is_image_target() {
             return render_pdf_pages(input_name, input, target, options);
@@ -218,16 +216,6 @@ pub fn convert_bytes_with_video_control(
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),
             bytes,
-        }]);
-    }
-
-    if target == OutputFormat::SvgTrace {
-        if !trace::is_traceable_extension(&extension) {
-            return Err(unsupported(&extension, target));
-        }
-        return Ok(vec![ConvertedFile {
-            name: output_name(input_name, target.extension()),
-            bytes: trace::trace(&load_image(input, options)?)?.into_bytes(),
         }]);
     }
 
@@ -346,7 +334,7 @@ pub fn convert_bytes_with_video_control(
                 _ => {}
             }
         }
-        let image = if extension == "svg" {
+        let image = if extension == "svg" || extension == "svgz" {
             rasterize_svg(input)?
         } else {
             load_image(input, options)?
@@ -457,18 +445,88 @@ fn render_pdf_pages(
     Ok(pages)
 }
 
+/// Writes the one SVG target for the input kind: a font becomes the web
+/// handler's glyph specimen, a PDF page becomes vector geometry, a raster is
+/// traced, and an SVG is passed through or gzipped. `svgz` is the same document
+/// inside gzip, so every route that writes SVG can also write SVGZ.
+fn convert_svg_target(
+    input_name: &str,
+    input: &[u8],
+    target: OutputFormat,
+    options: ConversionOptions,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let extension = file_extension(input_name);
+    let compress = target == OutputFormat::Svgz;
+    let finish = |bytes: Vec<u8>| -> Result<Vec<u8>, ConvertError> {
+        if compress {
+            gzip_bytes(&bytes, options.archive_compression)
+        } else {
+            Ok(bytes)
+        }
+    };
+
+    if is_font_extension(&extension) || sniff_font(input).is_some() {
+        let bytes = convert_font(input, OutputFormat::Svg)?;
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes: finish(bytes)?,
+        }]);
+    }
+
+    if is_pdf_extension(&extension) {
+        return render_pdf_svg_pages(input_name, input, target, options);
+    }
+
+    if extension == "svg" {
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes: finish(input.to_vec())?,
+        }]);
+    }
+
+    if extension == "svgz" {
+        let bytes = if compress {
+            input.to_vec()
+        } else {
+            gunzip_bytes(input)?
+        };
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
+
+    if trace::is_traceable_extension(&extension) {
+        let svg = trace::trace_with_options(&load_image(input, options)?, &options)?;
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes: finish(svg.into_bytes())?,
+        }]);
+    }
+
+    Err(unsupported(&extension, target))
+}
+
 /// Writes every page of a PDF as a standalone SVG document, one output file per
 /// page with the same zero-based suffix the raster path uses. The document is
 /// vector, so nothing is rasterised and nothing is encoded.
 fn render_pdf_svg_pages(
     input_name: &str,
     input: &[u8],
+    target: OutputFormat,
+    options: ConversionOptions,
 ) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let compress = target == OutputFormat::Svgz;
     let mut pages = Vec::new();
     pdf::render_svg_pages(input, |index, svg| {
+        let bytes = if compress {
+            gzip_bytes(svg.as_bytes(), options.archive_compression)?
+        } else {
+            svg.into_bytes()
+        };
         pages.push(ConvertedFile {
-            name: page_output_name(input_name, OutputFormat::SvgPage.extension(), index),
-            bytes: svg.into_bytes(),
+            name: page_output_name(input_name, target.extension(), index),
+            bytes,
         });
         Ok(())
     })?;
@@ -488,12 +546,10 @@ fn render_pdf_svg_pages(
 pub fn planned_output_count(path: &Path, target: OutputFormat) -> Option<usize> {
     let file_name = path.to_string_lossy();
     let extension = file_extension(&file_name);
-    if (target == OutputFormat::SvgPage || target.is_image_target()) && is_pdf_extension(&extension)
+    if (matches!(target, OutputFormat::Svg | OutputFormat::Svgz) || target.is_image_target())
+        && is_pdf_extension(&extension)
     {
         return pdf::page_count(&std::fs::read(path).ok()?).ok();
-    }
-    if target == OutputFormat::Files {
-        return archive_entry_count(&file_name, &std::fs::read(path).ok()?).ok();
     }
     Some(1)
 }

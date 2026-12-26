@@ -16,8 +16,8 @@ use std::{
 use convert_to_it_native::{
     audio_container_path, convert_batch_with_video_config, native_format_registry,
     native_video_routes, AudioBitDepth, AudioChannels, AudioContainerCodec, ConversionOptions,
-    Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation, PdfPageSize, VideoToolConfig,
-    MAX_TRACE_DIMENSION, MAX_TRACE_PIXELS,
+    Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation, PdfPageSize, TracePreset,
+    VideoToolConfig, MAX_TRACE_DIMENSION, MAX_TRACE_PIXELS,
 };
 
 const USAGE: &str = "\
@@ -27,7 +27,7 @@ Usage:
   convert2it --format <FORMAT> [OPTIONS] <INPUT>...
 
 Required:
-  -f, --format <FORMAT>       Output format, e.g. png, jpg, mp3, pdf, zip, files
+  -f, --format <FORMAT>       Output format, e.g. png, jpg, mp3, pdf, zip, svg
 
 Options:
   -o, --output <DIR>          Output directory (default: current directory)
@@ -57,12 +57,13 @@ Options:
                               the container does not play everywhere (MP3 in
                               MP4), copy keeps the original stream, aac always
                               encodes (default: auto)
+      --trace-preset <NAME>   Preset for raster-to-SVG tracing (default: default)
+      --trace-colors <2-256>  Approximate colour count for raster-to-SVG tracing
       --ffmpeg <PATH>         ffmpeg executable (default: PATH/CONVERT2IT_FFMPEG/FFMPEG)
   -h, --help
       --list-formats          Print the native input/output registry and exit
       --list-video            Print the automatic video routes and exit
 
-Use `--format files` to extract a ZIP, TAR, TAR.GZ, GZIP, RAR or 7z archive.
 Video (`mp4`/`webm`/`mov`/`avi`/`gif`) and thumbnails (`png`/`jpg`/`webp` from
 video) require ffmpeg on PATH, CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg. A pair
 whose codecs the target already takes is stream-copied; any other pair is
@@ -158,25 +159,19 @@ fn print_format_registry() {
     );
     println!();
     println!(
-        "SVG: `svg` is the font specimen for fonts and traces a raster image into paths; \
-         `svg-trace` is the explicit spelling for the trace, and `svg-page` is one file \
-         per PDF page. Tracing is limited to images of at most {max_side} pixels per side \
-         and {max_megapixels} megapixels in total.",
+        "SVG: `svg` is one format whose route follows the input: a raster is traced into \
+         paths, a PDF page becomes one SVG per page, a font becomes its glyph specimen, and \
+         an SVG is passed through. `svgz` is the same document gzip-compressed. Tracing is \
+         limited to images of at most {max_side} pixels per side and {max_megapixels} \
+         megapixels in total; --trace-preset and --trace-colors adjust it.",
         max_side = MAX_TRACE_DIMENSION,
         max_megapixels = MAX_TRACE_PIXELS / 1_000_000,
     );
 }
 
-/// The name a target is asked for on the command line. All three SVG targets
-/// write a `.svg` file, so the registry prints the `--format` spelling that selects
-/// one of them instead of the extension three of them share.
+/// The name a target is asked for on the command line.
 fn output_token(target: OutputFormat) -> &'static str {
-    match target {
-        OutputFormat::Svg => "svg",
-        OutputFormat::SvgPage => "svg-page",
-        OutputFormat::SvgTrace => "svg-trace",
-        other => other.extension(),
-    }
+    target.extension()
 }
 
 fn print_video_routes() {
@@ -449,6 +444,26 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Option<Cli>, String>
                     other => return Err(format!("unknown audio container setting {other:?}")),
                 };
             }
+            "--trace-preset" => {
+                let name = value()?;
+                options.trace_preset = TracePreset::from_name(&name)
+                    .ok_or_else(|| format!("unknown trace preset {name:?}"))?;
+            }
+            "--trace-colors" => {
+                let colors = value()?
+                    .parse::<u16>()
+                    .map_err(|_| "trace colours must be a number".to_owned())?;
+                if !(ConversionOptions::MIN_TRACE_COLORS..=ConversionOptions::MAX_TRACE_COLORS)
+                    .contains(&colors)
+                {
+                    return Err(format!(
+                        "trace colours must be between {} and {}",
+                        ConversionOptions::MIN_TRACE_COLORS,
+                        ConversionOptions::MAX_TRACE_COLORS
+                    ));
+                }
+                options.trace_colors = Some(colors);
+            }
             "--ffmpeg" => video = VideoToolConfig::with_ffmpeg(value()?),
             "--pdf-margin" => {
                 let margin = value()?
@@ -475,7 +490,6 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Option<Cli>, String>
     if inputs.is_empty() {
         return Err("at least one input file is required".to_owned());
     }
-    let target = resolve_svg_alias(target, &inputs)?;
     Ok(Some(Cli {
         inputs,
         target,
@@ -484,47 +498,6 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Option<Cli>, String>
         video,
         overwrite,
     }))
-}
-
-/// Resolves `--format svg` for the inputs it was given. `svg` is the font
-/// specimen for fonts and the trace for raster images; the library target
-/// `OutputFormat::Svg` stays the font specimen, and `svg-trace` remains the
-/// explicit spelling. A batch that mixes fonts and rasters is refused rather
-/// than silently picking one.
-fn resolve_svg_alias(target: OutputFormat, inputs: &[PathBuf]) -> Result<OutputFormat, String> {
-    if target != OutputFormat::Svg || inputs.is_empty() {
-        return Ok(target);
-    }
-    let name = |path: &Path| {
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let traceable = inputs
-        .iter()
-        .filter(|path| OutputFormat::SvgTrace.supports_input(&name(path)))
-        .count();
-    let fonts = inputs
-        .iter()
-        .filter(|path| OutputFormat::Svg.supports_input(&name(path)))
-        .count();
-    if traceable == inputs.len() {
-        return Ok(OutputFormat::SvgTrace);
-    }
-    if fonts == inputs.len() {
-        return Ok(OutputFormat::Svg);
-    }
-    if traceable > 0 && fonts > 0 {
-        return Err(
-            "cannot convert a mix of raster images and fonts to svg; use svg-trace or svg explicitly"
-                .to_owned(),
-        );
-    }
-    if traceable > 0 {
-        return Ok(OutputFormat::SvgTrace);
-    }
-    Ok(OutputFormat::Svg)
 }
 
 fn parse_u8(value: String, label: &str) -> Result<u8, String> {
@@ -783,35 +756,40 @@ fn main() {
     }
 
     #[test]
-    fn svg_format_aliases_raster_inputs_to_trace() {
+    fn svg_format_routes_by_input_kind() {
         for name in ["photo.png", "photo.jpg", "photo.jpeg", "icon.webp"] {
             let cli = parse(&["--format", "svg", name]).unwrap().unwrap();
-            assert_eq!(cli.target, OutputFormat::SvgTrace, "{name}");
+            assert_eq!(cli.target, OutputFormat::Svg, "{name}");
         }
         let font = parse(&["--format", "svg", "font.ttf"]).unwrap().unwrap();
         assert_eq!(font.target, OutputFormat::Svg);
-        let explicit = parse(&["--format", "svg-trace", "photo.png"])
-            .unwrap()
-            .unwrap();
-        assert_eq!(explicit.target, OutputFormat::SvgTrace);
+        let pdf = parse(&["--format", "svg", "report.pdf"]).unwrap().unwrap();
+        assert_eq!(pdf.target, OutputFormat::Svg);
+        let svgz = parse(&["--format", "svgz", "photo.png"]).unwrap().unwrap();
+        assert_eq!(svgz.target, OutputFormat::Svgz);
         let batch = parse(&["--format", "svg", "one.png", "two.jpg"])
             .unwrap()
             .unwrap();
-        assert_eq!(batch.target, OutputFormat::SvgTrace);
-        let mixed = parse(&["--format", "svg", "photo.png", "font.ttf"]).unwrap_err();
-        assert!(mixed.contains("mix of raster images and fonts"), "{mixed}");
+        assert_eq!(batch.target, OutputFormat::Svg);
+        // The invented pseudo-formats no longer parse.
+        for name in ["svg-trace", "svg-page", "files"] {
+            let error = parse(&["--format", name, "photo.png"]).unwrap_err();
+            assert!(error.contains("unknown output format"), "{name}: {error}");
+        }
     }
 
     #[test]
-    fn cli_svg_alias_traces_rasters_and_keeps_fonts() {
+    fn cli_svg_traces_rasters_and_keeps_fonts() {
         let directory =
-            std::env::temp_dir().join(format!("convert2it-cli-svg-alias-{}", std::process::id()));
+            std::env::temp_dir().join(format!("convert2it-cli-svg-{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
         let raster = directory.join("logo.png");
         std::fs::copy(fixture.join("trace-logo.png"), &raster).unwrap();
         let font = directory.join("font.ttf");
         std::fs::copy(fixture.join("abel-regular.ttf"), &font).unwrap();
+        let pdf = directory.join("report.pdf");
+        std::fs::copy(fixture.join("sample-chrome.pdf"), &pdf).unwrap();
         let output = directory.join("out");
         let output_text = output.to_string_lossy().into_owned();
 
@@ -824,7 +802,7 @@ fn main() {
         ])
         .unwrap()
         .unwrap();
-        assert_eq!(cli.target, OutputFormat::SvgTrace);
+        assert_eq!(cli.target, OutputFormat::Svg);
         run(cli).unwrap();
         let traced = std::fs::read_to_string(output.join("logo.svg")).unwrap();
         assert!(traced.starts_with("<?xml"), "{traced}");
@@ -846,7 +824,60 @@ fn main() {
         assert!(specimen.contains("<glyph "), "{specimen}");
         assert!(!specimen.contains("<path"), "{specimen}");
 
+        let cli = parse(&[
+            "--format",
+            "svg",
+            "--output",
+            output_text.as_str(),
+            pdf.to_string_lossy().as_ref(),
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(cli.target, OutputFormat::Svg);
+        run(cli).unwrap();
+        let page = std::fs::read_to_string(output.join("report_0.svg")).unwrap();
+        assert!(page.starts_with("<svg"), "{page}");
+        assert!(page.contains("viewBox="), "{page}");
+
+        let cli = parse(&[
+            "--format",
+            "svgz",
+            "--output",
+            output_text.as_str(),
+            raster.to_string_lossy().as_ref(),
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(cli.target, OutputFormat::Svgz);
+        run(cli).unwrap();
+        let compressed = std::fs::read(output.join("logo.svgz")).unwrap();
+        assert_eq!(&compressed[..2], &[0x1f, 0x8b]);
+        let mut decoder = flate2::read::GzDecoder::new(compressed.as_slice());
+        let mut decompressed = String::new();
+        std::io::Read::read_to_string(&mut decoder, &mut decompressed).unwrap();
+        assert!(decompressed.contains("<svg"), "{decompressed}");
+
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn parses_trace_options() {
+        let cli = parse(&[
+            "--format",
+            "svg",
+            "--trace-preset",
+            "detailed",
+            "--trace-colors",
+            "32",
+            "photo.png",
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(cli.options.trace_preset, TracePreset::Detailed);
+        assert_eq!(cli.options.trace_colors, Some(32));
+        assert!(parse(&["--format", "svg", "--trace-preset", "bogus", "photo.png"]).is_err());
+        assert!(parse(&["--format", "svg", "--trace-colors", "1", "photo.png"]).is_err());
+        assert!(parse(&["--format", "svg", "--trace-colors", "257", "photo.png"]).is_err());
     }
 
     #[test]
@@ -958,11 +989,11 @@ fn main() {
     }
 
     #[test]
-    fn accepts_inline_values_and_archive_extraction() {
-        let cli = parse(&["--format=files", "--output=out", "bundle.zip"])
+    fn accepts_inline_values_and_gzip() {
+        let cli = parse(&["--format=gzip", "--output=out", "note.txt"])
             .unwrap()
             .unwrap();
-        assert_eq!(cli.target, OutputFormat::Files);
+        assert_eq!(cli.target, OutputFormat::Gzip);
         assert_eq!(cli.options, ConversionOptions::default());
         assert_eq!(
             parse(&["--format", "gzip", "note.txt"])
@@ -971,6 +1002,7 @@ fn main() {
                 .target,
             OutputFormat::Gzip
         );
+        assert!(parse(&["--format=files", "--output=out", "bundle.zip"]).is_err());
     }
 
     #[test]

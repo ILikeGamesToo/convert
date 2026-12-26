@@ -204,15 +204,6 @@ pub(crate) fn extract_rar(input: &[u8]) -> Result<Vec<ConvertedFile>, ConvertErr
     sink.finish()
 }
 
-/// Counts the files a RAR archive holds without decoding them.
-pub(crate) fn rar_entry_count(input: &[u8]) -> Result<usize, ConvertError> {
-    let archive = rars::ArchiveReader::read(input).map_err(rar_error)?;
-    Ok(archive
-        .members()
-        .filter(|member| !member.meta.is_directory && !member.meta.is_redirection)
-        .count())
-}
-
 /// Rejects a RAR whose metadata already breaks a limit, so the decoder never
 /// runs on an archive that cannot be extracted.
 fn check_rar_members(archive: &rars::Archive) -> Result<(), ConvertError> {
@@ -284,18 +275,6 @@ pub(crate) fn extract_seven_zip(input: &[u8]) -> Result<Vec<ConvertedFile>, Conv
     }
     result.map_err(seven_zip_error)?;
     sink.finish()
-}
-
-/// Counts the files a 7z archive holds without decoding them.
-pub(crate) fn seven_zip_entry_count(input: &[u8]) -> Result<usize, ConvertError> {
-    let mut cursor = Cursor::new(input);
-    let archive = sevenz_rust2::Archive::read(&mut cursor, &sevenz_rust2::Password::empty())
-        .map_err(seven_zip_error)?;
-    Ok(archive
-        .files
-        .iter()
-        .filter(|entry| !entry.is_directory())
-        .count())
 }
 
 /// Rejects a 7z whose metadata already breaks a limit, so a solid block is
@@ -411,7 +390,7 @@ fn seven_zip_error(error: sevenz_rust2::Error) -> ConvertError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::archive_entry_count;
+    use crate::archive::extract_archive;
     use crate::convert::{convert_batch, convert_bytes};
     use crate::format::OutputFormat;
     use std::io::Read;
@@ -463,24 +442,13 @@ mod tests {
         assert_comic(&extract_seven_zip(BZIP2_COMIC).unwrap());
     }
     #[test]
-    fn counts_members_without_decoding_them() {
-        for (name, bytes) in [
-            ("sample-comic.cbr", RAR4_COMIC),
-            ("sample-rar5.cbr", RAR5_COMIC),
-            ("sample-comic.cb7", SEVEN_ZIP_COMIC),
-            ("sample-bzip2.7z", BZIP2_COMIC),
-        ] {
-            assert_eq!(archive_entry_count(name, bytes).unwrap(), 3, "{name}");
-        }
-    }
-    #[test]
     fn refuses_encrypted_archives() {
         for (name, bytes) in [
             ("sample-encrypted.rar", ENCRYPTED_RAR),
             ("sample-encrypted.7z", ENCRYPTED_SEVEN_ZIP),
             ("sample-encrypted-header.7z", ENCRYPTED_HEADER_SEVEN_ZIP),
         ] {
-            let error = convert_bytes(name, bytes, OutputFormat::Files).unwrap_err();
+            let error = extract_archive(name, bytes).unwrap_err();
             assert!(
                 matches!(error, ConvertError::ArchiveEncrypted),
                 "{name} produced {error}"
@@ -493,7 +461,7 @@ mod tests {
             ("broken.rar", &b"Rar!\x1a\x07\x00not a header"[..]),
             ("broken.7z", &b"7z\xbc\xaf\x27\x1c\x00\x04not a header"[..]),
         ] {
-            let error = convert_bytes(name, bytes, OutputFormat::Files).unwrap_err();
+            let error = extract_archive(name, bytes).unwrap_err();
             assert!(
                 matches!(error, ConvertError::ArchiveDecoder { .. }),
                 "{name} produced {error}"

@@ -131,7 +131,7 @@ pub(crate) fn image_to_pdf(
         }
     }
 
-    let image = if extension == "svg" {
+    let image = if extension == "svg" || extension == "svgz" {
         rasterize_svg(input)?
     } else {
         load_image(input, options)?

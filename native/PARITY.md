@@ -17,16 +17,16 @@ The same data is available from the library as `native_format_registry()`.
 
 | Area | Inputs | Native outputs | Notes |
 | --- | --- | --- | --- |
-| Raster images | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, DDS, SVG, AVIF, HEIC/HEIF, JPEG XL, JNG | PNG, APNG, JPEG, WebP, GIF, GIF87a, BMP, TIFF, ICO, PBM/PGM/PPM/PAM, TGA, QOI, HDR, Farbfeld, PDF, SVG trace, MP4 (from GIF), JPEG XL, AVIF, JNG | SVG input is rasterized with a size/pixel limit, and every raster input can also be traced to a new SVG with its own limits; see [Vector tracing](#vector-tracing). DDS is input-only. AVIF and HEIC are decoded in-process by pure-Rust crates, with no external tool and no C library to install; AVIF is also encoded in-process (still and animated), while HEIC is input-only. EXIF and ICC profiles are carried between the targets that store them; see [Metadata](#metadata). A GIF is also an animation, so it fills an MP4 container: its frames are re-encoded to H.264 with the source size and frame timing kept. WebP output is lossy VP8 at quality 75 by default, with a per-conversion quality setting (1-100) and a lossless toggle; an animated GIF or WebP converted to WebP keeps every frame, its per-frame delays, its loop count and its EXIF/ICC blocks, and a single-frame source still produces a still WebP. Animated GIF and WebP converted to GIF keep every frame, per-frame delays (rounded to GIF's 10 ms centiseconds) and loop count; GIF output is palette-based (256 colours per frame, 1-bit alpha) and has no quality or lossless setting, matching the website's GIF writer. APNG is read and written in pure Rust; see [Animated images](#animated-images). |
+| Raster images | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, DDS, SVG, SVGZ, AVIF, HEIC/HEIF, JPEG XL, JNG | PNG, APNG, JPEG, WebP, GIF, GIF87a, BMP, TIFF, ICO, PBM/PGM/PPM/PAM, TGA, QOI, HDR, Farbfeld, PDF, SVG, SVGZ, MP4 (from GIF), JPEG XL, AVIF, JNG | SVG and SVGZ input are rasterized with a size/pixel limit, and every raster input can also be traced to a new SVG (or gzip-compressed SVGZ) with its own limits; see [Vector tracing](#vector-tracing). DDS is input-only. AVIF and HEIC are decoded in-process by pure-Rust crates, with no external tool and no C library to install; AVIF is also encoded in-process (still and animated), while HEIC is input-only. EXIF and ICC profiles are carried between the targets that store them; see [Metadata](#metadata). A GIF is also an animation, so it fills an MP4 container: its frames are re-encoded to H.264 with the source size and frame timing kept. WebP output is lossy VP8 at quality 75 by default, with a per-conversion quality setting (1-100) and a lossless toggle; an animated GIF or WebP converted to WebP keeps every frame, its per-frame delays, its loop count and its EXIF/ICC blocks, and a single-frame source still produces a still WebP. Animated GIF and WebP converted to GIF keep every frame, per-frame delays (rounded to GIF's 10 ms centiseconds) and loop count; GIF output is palette-based (256 colours per frame, 1-bit alpha) and has no quality or lossless setting, matching the website's GIF writer. APNG is read and written in pure Rust; see [Animated images](#animated-images). |
 | Text and data | TXT, CSV, JSON, YAML, TOML | PDF, text encodings, CSV, JSON, YAML, TOML | CSV/JSON/YAML/TOML conversions use the same tabular rules as the web handlers. |
 | Office documents | DOCX, XLSX/XLS, PPTX, ODT, ODS | PDF (DOCX, PPTX, XLSX), text and the text encodings, CSV, JSON | DOCX, PPTX and XLSX render to PDF through an office → HTML → PDF layout path; the text and data targets still extract content without layout. ODT, ODS and legacy XLS stay text/data only. A document becomes Markdown-shaped text with its headings, lists and tables in reading order, a presentation becomes its slides' text in presentation order, and a workbook becomes one CSV per sheet or one JSON document. The container's own parts decide which format a file is, before its extension does. See [Office documents as data](#office-documents-as-data) and [Office documents to PDF](#office-documents-to-pdf). |
-| PDF | PDF | PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, SVG pages, page-image DOCX and PPTX, EPUB, text encodings | Text extraction uses `pdf-extract`. Pages rasterise in-process through `hayro`, vectorise through `hayro-svg`, or become a page-image DOCX or PPTX, one file per page for the image targets; a PDF also becomes a reflowed EPUB with its text and raster images. See [PDF rasterisation](#pdf-rasterisation), [PDF page SVGs](#pdf-page-svgs), [PDF to Office page images](#pdf-to-office-page-images) and [PDF to EPUB](#pdf-to-epub) for the scale, the naming and the limits. |
+| PDF | PDF | PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, SVG, SVGZ, page-image DOCX and PPTX, EPUB, text encodings | Text extraction uses `pdf-extract`. Pages rasterise in-process through `hayro`, vectorise through `hayro-svg`, or become a page-image DOCX or PPTX, one file per page for the image targets; a PDF also becomes a reflowed EPUB with its text and raster images. See [PDF rasterisation](#pdf-rasterisation), [PDF page SVGs](#pdf-page-svgs), [PDF to Office page images](#pdf-to-office-page-images) and [PDF to EPUB](#pdf-to-epub) for the scale, the naming and the limits. |
 | Audio | WAV, FLAC, MP3, OGG/Opus, M4A/AAC, AIFF, AC-3/E-AC-3, video containers | WAV, FLAC, AIFF, AU, Opus, MP3, Ogg (Ogg Opus), MP4 (audio copied or encoded per the setting) | Multichannel layouts are downmixed explicitly; video inputs are used for their audio track only. Tags are carried between MP3, FLAC and Opus; see [Audio tags](#audio-tags). Ogg output is Ogg Opus, matching the website's mediabunny handler for `mp3 → ogg`; MP3 is not legal in Ogg, so the pair always re-encodes, in-process and without ffmpeg. MP3 and M4A also fill an MP4 container; a cover picture travels as the MP4's attached picture. An M4A's AAC is copied bit for bit under every value of the audio-container setting, while an MP3 follows it: Auto (the default) encodes to AAC, Copy keeps the MP3 stream exactly, AAC always encodes. |
-| Archives | ZIP, TAR, TAR.GZ/TGZ, GZIP, RAR 4/5, 7z | ZIP, CBZ, TAR, TAR.GZ, GZIP, extracted files | Extraction rejects absolute paths, `..`, drive prefixes, duplicates, oversized entries and excessive entry counts. RAR and 7z are read-only and decoded in-process by pure-Rust crates, so nothing external is installed. An archive input re-packs into the target container instead of being nested, which is what turns a CBR or CB7 into a readable CBZ. Encrypted archives are refused with a typed error, and a decode is bounded by a 120 s deadline and a 512 MiB dictionary cap. |
+| Archives | ZIP, TAR, TAR.GZ/TGZ, GZIP, RAR 4/5, 7z | ZIP, CBZ, TAR, TAR.GZ, GZIP | Extraction rejects absolute paths, `..`, drive prefixes, duplicates, oversized entries and excessive entry counts. RAR and 7z are read-only and decoded in-process by pure-Rust crates, so nothing external is installed. An archive input re-packs into the target container instead of being nested, which is what turns a CBR or CB7 into a readable CBZ. Archive extraction is not an output format: the website's extraction path is a special ANY target, not a file type, and the native app keeps extraction internal to re-packing. Encrypted archives are refused with a typed error, and a decode is bounded by a 120 s deadline and a 512 MiB dictionary cap. |
 | Video | MP4, MOV, M4V, WebM, MKV, AVI, WMV, MPEG, raw AV1 (AV1/IVF/OBU) | MP4, WebM, MOV, AVI, animated GIF, PNG/JPEG/WebP thumbnails, audio outputs | A pair whose codecs the target container already takes is stream-copied with `ffmpeg -c copy`; anything else is re-encoded (H.264/AAC for MP4 and MOV, VP9/Opus for WebM, MPEG-4 Part 2 + MP3 for AVI, a palette GIF at 12 fps). MOV copies H.264/HEVC video with AAC/MP3/AC-3/E-AC-3/Vorbis audio; ffmpeg's mov muxer refuses VP9/AV1/Opus/FLAC, so those sources encode to H.264/AAC even though the website's mediabunny handler can write them into MOV. AVI always encodes to MPEG-4 Part 2 + MP3, matching the website's FFmpeg handler. AVI/WMV/MPEG and raw AV1 (AV1/IVF/OBU) always encode because only ffmpeg reads their codecs; raw AV1 carries no timestamps, so ffmpeg's 25 fps default applies. The copy decision is per stream, so an AV1+PCM MP4 copies its video and encodes only the audio. Frame/thumbnail extraction uses `ffmpeg` and then the normal image encoder; the GIF target produces the whole clip, not one frame. A GIF source becomes an MP4 and an MP3 or M4A source becomes an audio-only MP4 through the same route table, which is why those pairs need no second input kind. Requires `ffmpeg` on PATH, `CONVERT2IT_FFMPEG`/`FFMPEG`, or the CLI `--ffmpeg` override. Frame-accurate editing, quality selection and hardware encoders are not implemented. |
 | Ebooks | EPUB 2, EPUB 3 | EPUB, HTML, Markdown, PDF, text encodings | The container identifies the format, not the extension: a ZIP whose first entry is an uncompressed `mimetype` holding `application/epub+zip` is an EPUB. The spine gives the reading order and the navigation document or NCX gives the chapter titles. EPUB 2 and 3 become text, Markdown, HTML or PDF; PDF becomes an EPUB with reflowed text and embedded images. DRM is refused with a typed error and never attempted. MOBI and AZW3 are recognised by their PalmDOC header and refused by name, because no maintained crate reads them; see [Ebooks](#ebooks). |
 | HTML and Markdown | HTML/XHTML, Markdown | PDF, EPUB, HTML, Markdown, text encodings | HTML and Markdown render to PDF through the same `printpdf`/`azul-layout` engine and vendored fonts as office documents; Markdown is parsed as CommonMark with tables, footnotes, strikethrough and task lists, and HTML is normalised to XHTML with `html5ever`. Inline styles and `<style>` blocks are kept; scripts, external stylesheets, remote/relative images and inline SVG are dropped, and data-URL images are embedded. See [HTML and Markdown to PDF](#html-and-markdown-to-pdf). |
-| Fonts | TTF, OTF, WOFF, WOFF2, TTC/OTC | TTF, OTF, WOFF, WOFF2, SVG | Every font table is copied verbatim and only the container is rewritten, so outlines, advance widths, units-per-em, the cmap and the name table survive a conversion. TTF and OTF output relabel the container and keep the source outline format, so they differ only in file name; there is no `glyf`↔`CFF ` outline conversion (see Known gaps). A `.ttc`/`.otc` collection is converted from its first face. WOFF2 input reverses the `glyf`/`loca` transform; WOFF2 output uses the null transform the format allows. SVG output is the web handler's font specimen (one `<glyph>` per mapped codepoint), not a rasterisable text document. |
+| Fonts | TTF, OTF, WOFF, WOFF2, TTC/OTC | TTF, OTF, WOFF, WOFF2, SVG, SVGZ | Every font table is copied verbatim and only the container is rewritten, so outlines, advance widths, units-per-em, the cmap and the name table survive a conversion. TTF and OTF output relabel the container and keep the source outline format, so they differ only in file name; there is no `glyf`↔`CFF ` outline conversion (see Known gaps). A `.ttc`/`.otc` collection is converted from its first face. WOFF2 input reverses the `glyf`/`loca` transform; WOFF2 output uses the null transform the format allows. SVG output for a font is the web handler's font specimen (one `<glyph>` per mapped codepoint), not a rasterisable text document; SVGZ is the same specimen gzip-compressed. The one `svg` target also serves raster tracing and PDF pages by input kind. |
 
 ## Web-only handlers not yet ported
 
@@ -205,14 +205,11 @@ documents for every viewer that is not Acrobat — knockout groups, CMYK blendin
 ## PDF page SVGs
 
 `hayro-svg` 0.9 (same project and licence, pure Rust) walks the same
-interpreted page and writes a vector document instead of a bitmap. It ships as
-its own target rather than as a second meaning for `svg`, because `svg` is
-already the font specimen: `OutputFormat::Svg` stays labelled "SVG font" so an
-existing font workflow resolves as it did, and `OutputFormat::SvgPage` is the
-one the PDF row offers — "SVG page" under the GUI's Image category, `--format
-svg-page` on the CLI, and `.svg` as the file extension for both. The two names
-are the whole of the split; see [The three SVG outputs](#the-three-svg-outputs)
-for how the font specimen, the page and the trace are told apart.
+interpreted page and writes a vector document instead of a bitmap. It feeds the
+one `OutputFormat::Svg` target, which chooses the PDF page route from the input
+kind; `svgz` writes the same page documents gzip-compressed. See
+[SVG and SVGZ](#svg-and-svgz) for how the font specimen, the page and the trace
+share one format.
 
 Everything about page handling is shared with rasterisation: one output file per
 page named `<stem>_<page>.svg`, a zero-based page number, and each page written
@@ -233,7 +230,7 @@ raster fallback.
 A PDF has no editable layout this app can reconstruct, so `pdf → docx` and
 `pdf → pptx` write each page as a picture rather than inventing Word paragraphs
 or PowerPoint shapes. The DOCX writer uses the same `hayro-svg` page SVGs as
-`svg-page`, one `word/media/imageN.svg` per page, placed in a DrawingML
+`svg`, one `word/media/imageN.svg` per page, placed in a DrawingML
 picture with `asvg:svgBlip`; the first page sets the section size with zero
 margins and later pages start on a new Word page. The PPTX writer uses the
 rasteriser's PNG pages, one `ppt/media/imageN.png` per slide, with the first
@@ -243,26 +240,29 @@ no pandoc, no external binary. Text in the result is not selectable; the page is
 an image. `pdf → xlsx` remains unsupported: there is no spreadsheet layout to
 reconstruct and no xlsx writer in the app.
 
-## The three SVG outputs
+## SVG and SVGZ
 
-Three targets write a `.svg` file and each means something different, so each
-has its own name, label and CLI spelling. A saved setting stores the target
-rather than the extension, so nothing that already shipped changes meaning.
+The website has one `svg` format and one `svgz` format; the route is chosen by
+the input kind, not by inventing a new format for each producer. The native app
+does the same: `OutputFormat::Svg` is one target, and `OutputFormat::Svgz` is
+the same document gzip-compressed. Both accept the same inputs and pick the
+route from the input kind.
 
 | Target | GUI label | CLI | Input | What the document is |
 | --- | --- | --- | --- | --- |
-| `OutputFormat::Svg` | SVG font | `svg` | TTF, OTF, WOFF, WOFF2, TTC/OTC | A font specimen: one `<glyph>` per mapped codepoint, not a picture of text. |
-| `OutputFormat::SvgPage` | SVG page | `svg-page` | PDF | One document per page, carrying the page's own geometry with text as glyph outlines. |
-| `OutputFormat::SvgTrace` | SVG trace | `svg-trace` (`svg` for raster inputs) | Every raster the app decodes, SVG input excepted | Paths traced from the pixels: colour regions fitted with curves. |
+| `OutputFormat::Svg` | SVG | `svg` | Raster (every raster the app decodes, SVG/SVGZ excepted) | Paths traced from the pixels: colour regions fitted with curves. |
+| `OutputFormat::Svg` | SVG | `svg` | PDF | One document per page, carrying the page's own geometry with text as glyph outlines. |
+| `OutputFormat::Svg` | SVG | `svg` | TTF, OTF, WOFF, WOFF2, TTC/OTC | A font specimen: one `<glyph>` per mapped codepoint, not a picture of text. |
+| `OutputFormat::Svg` | SVG | `svg` | SVG, SVGZ | Passed through, or decompressed from SVGZ. |
+| `OutputFormat::Svgz` | SVGZ | `svgz` | The same inputs | The same document inside gzip. |
 
-The GUI's format list shows each label with a description under it, so the three
-never appear as an unexplained `.SVG`, and only one of them is ever offered for
-a given input. `--list-formats` prints the CLI spelling rather than the shared
-extension, so a script reading the registry can tell them apart too. In the CLI,
-`--format svg` resolves to the trace for raster inputs and to the font specimen
-for fonts; a batch that mixes the two is refused rather than guessing. The
-library target `OutputFormat::Svg` is still the font specimen, so a raster
-passed to it directly gets a typed error naming the target.
+The website's other SVG producers — `htmlToSvg`, `typst`, `vectorDrawable` and
+`opusMagnum` — are not ported as native input kinds, so those routes are not
+offered; they would feed the same `svg` target if they were. The invented
+`svg-trace` and `svg-page` names are gone from the CLI, the GUI, `--list-formats`
+and the library. A batch that mixes raster images and fonts is fine: each file
+takes the route its own kind needs, and the output is still one `.svg` per
+input (or one per PDF page).
 
 ## Vector tracing
 
@@ -275,12 +275,21 @@ GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, DDS, AVIF, HEIC — traces.
 SVG input is excluded: it is already vector, and tracing it would rasterise it
 first.
 
-One fixed configuration is used for every trace, because a preset menu hands a
-quality decision to someone who cannot evaluate it. It is `vtracer`'s default
-shape: 6-bit colour precision, a layer difference of 16, a 4-pixel speckle
-filter, spline paths with a 60-degree corner threshold, and two decimal places
-on the coordinates. Each choice was measured rather than assumed, on the two
-committed fixtures:
+The default configuration is `vtracer`'s default shape: 6-bit colour precision,
+a layer difference of 16, a 4-pixel speckle filter, spline paths with a
+60-degree corner threshold, and two decimal places on the coordinates. Each
+choice was measured rather than assumed, on the two committed fixtures:
+
+The website's `svgTrace` handler exposes two options, so the native app exposes
+them too instead of turning them into formats: `--trace-preset` takes the
+site's 16 preset names (`default`, `posterized1`, `posterized2`, `curvy`,
+`sharp`, `detailed`, `smoothed`, `grayscale`, `fixedpalette`,
+`randomsampling1`, `randomsampling2`, `artistic1`–`artistic4`, `posterized3`)
+and maps each onto `vtracer`'s parameters; `--trace-colors` (2–256) quantizes
+the image with a deterministic median-cut palette before tracing. The GUI shows
+the same two controls under Tracing when the target is SVG or SVGZ and the
+input is a raster. The default preset and an unset colour count reproduce the
+measured configuration below.
 
 - **Colour precision 6, layer difference 16.** Raising them to 8 bits and 48
   levels moves the mean round-trip error by under 0.5/255 while multiplying the

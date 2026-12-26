@@ -25,7 +25,7 @@ use convert_to_it_native::{
     input_format::InputFormat,
     planned_output_count, supported_input_extensions, AudioBitDepth, AudioChannels,
     AudioContainerCodec, AudioContainerPath, AudioTrackInfo, ConversionOptions, ConvertError,
-    Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation, PdfPageSize, VideoControl,
+    Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation, PdfPageSize, TracePreset, VideoControl,
     VideoProgress, VideoToolConfig,
 };
 use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, Stroke, Vec2};
@@ -428,11 +428,9 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Jxl
         | OutputFormat::Avif
         | OutputFormat::Gif87
-        | OutputFormat::Jng => FormatCategory::Image,
-        // A PDF page rendered as SVG, and an image traced to SVG, are both
-        // things you can look at or drop into a layout, so they belong beside
-        // the raster targets rather than with the documents the app reads.
-        OutputFormat::SvgPage | OutputFormat::SvgTrace => FormatCategory::Image,
+        | OutputFormat::Jng
+        | OutputFormat::Svg
+        | OutputFormat::Svgz => FormatCategory::Image,
         OutputFormat::Pdf => FormatCategory::Document,
         OutputFormat::Text
         | OutputFormat::TextUtf8NoBom
@@ -458,13 +456,10 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Tar
         | OutputFormat::TarGz
         | OutputFormat::Gzip
-        | OutputFormat::Cbz
-        | OutputFormat::Files => FormatCategory::Archive,
-        OutputFormat::Ttf
-        | OutputFormat::Otf
-        | OutputFormat::Woff
-        | OutputFormat::Woff2
-        | OutputFormat::Svg => FormatCategory::Font,
+        | OutputFormat::Cbz => FormatCategory::Archive,
+        OutputFormat::Ttf | OutputFormat::Otf | OutputFormat::Woff | OutputFormat::Woff2 => {
+            FormatCategory::Font
+        }
         OutputFormat::Epub | OutputFormat::Html | OutputFormat::Docx | OutputFormat::Pptx => {
             FormatCategory::Document
         }
@@ -522,17 +517,15 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Webm => "WEBM",
         OutputFormat::Mov => "MOV",
         OutputFormat::Avi => "AVI",
-        OutputFormat::Files => "FILES",
         OutputFormat::Ttf => "TTF",
         OutputFormat::Otf => "OTF",
         OutputFormat::Woff => "WOFF",
         OutputFormat::Woff2 => "WOFF2",
         OutputFormat::Svg => "SVG",
-        OutputFormat::SvgPage => "SVG PAGE",
+        OutputFormat::Svgz => "SVGZ",
         OutputFormat::Epub => "EPUB",
         OutputFormat::Html => "HTML",
         OutputFormat::Markdown => "MD",
-        OutputFormat::SvgTrace => "SVG TRACE",
         OutputFormat::Docx => "DOCX",
         OutputFormat::Pptx => "PPTX",
     }
@@ -588,24 +581,21 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Webm => "WebM video (copied when possible)",
         OutputFormat::Mov => "MOV video (copied when possible)",
         OutputFormat::Avi => "AVI video (MPEG-4 + MP3)",
-        OutputFormat::Files => "Extract archive into files",
         OutputFormat::Ttf => "TrueType font",
         OutputFormat::Otf => "OpenType font",
         OutputFormat::Woff => "WOFF font",
         OutputFormat::Woff2 => "WOFF2 font",
-        OutputFormat::Svg => "SVG font specimen",
-        OutputFormat::SvgPage => "SVG page",
+        OutputFormat::Svg => "Scalable Vector Graphics",
+        OutputFormat::Svgz => "Compressed Scalable Vector Graphics",
         OutputFormat::Epub => "EPUB ebook",
         OutputFormat::Html => "HTML document",
         OutputFormat::Markdown => "Markdown document",
-        OutputFormat::SvgTrace => "Traced vector image",
         OutputFormat::Docx => "Word document (page images)",
         OutputFormat::Pptx => "PowerPoint presentation (page images)",
     }
 }
 
-const ARCHIVE_TARGETS: [OutputFormat; 5] = [
-    OutputFormat::Files,
+const ARCHIVE_TARGETS: [OutputFormat; 4] = [
     OutputFormat::Zip,
     OutputFormat::Tar,
     OutputFormat::TarGz,
@@ -741,6 +731,9 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
                 || image_changed
         }
         OutputFormat::Epub => options.epub_toc,
+        OutputFormat::Svg | OutputFormat::Svgz => {
+            options.trace_preset != TracePreset::Default || options.trace_colors.is_some()
+        }
         target if format_category(target) == FormatCategory::Image => {
             image_changed || options.video_frame_time_ms > 0 || options.video_thumbnail_width > 0
         }
@@ -798,6 +791,42 @@ fn optional_setting(
             ui.horizontal(|ui| {
                 if let Some(value) = value.as_mut() {
                     ui.add(egui::DragValue::new(value).range(range).speed(1.0));
+                } else {
+                    ui.label(RichText::new("Auto").size(13.0).color(MUTED));
+                }
+            });
+        });
+    });
+}
+
+fn optional_trace_colors(ui: &mut egui::Ui, value: &mut Option<u16>) {
+    ui.vertical(|ui| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Colors").size(12.8).strong().color(TEXT));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut automatic = value.is_none();
+                if ui
+                    .checkbox(
+                        &mut automatic,
+                        RichText::new("Auto").size(11.5).color(MUTED),
+                    )
+                    .changed()
+                {
+                    *value = if automatic { None } else { Some(16) };
+                }
+            });
+        });
+        settings_input_frame(ui, |ui| {
+            ui.horizontal(|ui| {
+                if let Some(colors) = value.as_mut() {
+                    ui.add(
+                        egui::DragValue::new(colors)
+                            .range(
+                                ConversionOptions::MIN_TRACE_COLORS
+                                    ..=ConversionOptions::MAX_TRACE_COLORS,
+                            )
+                            .speed(1.0),
+                    );
                 } else {
                     ui.label(RichText::new("Auto").size(13.0).color(MUTED));
                 }
@@ -1695,6 +1724,35 @@ impl ConvertApp {
                 settings_section_heading(ui, "Image", None);
                 ui.add_space(10.0);
                 image_settings(ui, &mut self.conversion_options, false);
+            }
+            OutputFormat::Svg | OutputFormat::Svgz => {
+                let input_format = self.effective_input_format();
+                if input_format
+                    .is_some_and(|format| format.is_image() && format != InputFormat::Svg)
+                {
+                    settings_section_heading(
+                        ui,
+                        "Tracing",
+                        Some("Raster images are traced into vector paths."),
+                    );
+                    ui.add_space(10.0);
+                    pdf_choice_setting(
+                        ui,
+                        "Preset",
+                        "trace-preset",
+                        &mut self.conversion_options.trace_preset,
+                        &TracePreset::ALL,
+                        TracePreset::label,
+                    );
+                    ui.add_space(14.0);
+                    optional_trace_colors(ui, &mut self.conversion_options.trace_colors);
+                } else {
+                    ui.label(
+                        RichText::new("This format has no settings for this input.")
+                            .size(12.8)
+                            .color(MUTED),
+                    );
+                }
             }
             OutputFormat::Zip | OutputFormat::Cbz | OutputFormat::TarGz | OutputFormat::Gzip => {
                 settings_section_heading(ui, "Other", None);
@@ -4370,6 +4428,8 @@ fn main() {
             video_frame_time_ms: 1_250,
             video_thumbnail_width: 480,
             audio_container_codec: AudioContainerCodec::Aac,
+            trace_preset: TracePreset::Detailed,
+            trace_colors: Some(32),
         }
     }
 
@@ -4681,7 +4741,8 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
-                OutputFormat::SvgTrace,
+                OutputFormat::Svg,
+                OutputFormat::Svgz,
                 OutputFormat::Apng,
                 OutputFormat::Jxl,
                 OutputFormat::Avif,
@@ -4787,7 +4848,8 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
-                OutputFormat::SvgPage,
+                OutputFormat::Svg,
+                OutputFormat::Svgz,
                 OutputFormat::Epub,
                 OutputFormat::Apng,
                 OutputFormat::Jxl,
@@ -4798,6 +4860,16 @@ fn main() {
                 OutputFormat::Pptx
             ]
         );
+    }
+
+    #[test]
+    fn svg_inputs_offer_svg_svgz_and_raster_outputs() {
+        let targets = available_targets(Some(InputFormat::Svg));
+        assert!(targets.contains(&OutputFormat::Svg));
+        assert!(targets.contains(&OutputFormat::Svgz));
+        assert!(targets.contains(&OutputFormat::Png));
+        assert!(targets.contains(&OutputFormat::Pdf));
+        assert!(!targets.contains(&OutputFormat::Mp3));
     }
 
     #[test]
@@ -4823,7 +4895,8 @@ fn main() {
             OutputFormat::Tar,
             OutputFormat::TarGz,
             OutputFormat::Gzip,
-            OutputFormat::SvgTrace,
+            OutputFormat::Svg,
+            OutputFormat::Svgz,
             OutputFormat::Apng,
             OutputFormat::Jxl,
             OutputFormat::Avif,
@@ -4845,7 +4918,6 @@ fn main() {
         assert_eq!(
             available_targets(Some(InputFormat::Any)),
             [
-                OutputFormat::Files,
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
@@ -4859,7 +4931,6 @@ fn main() {
         assert_eq!(
             available_targets(Some(InputFormat::Mixed)),
             [
-                OutputFormat::Files,
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
@@ -4877,8 +4948,7 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
-                OutputFormat::Cbz,
-                OutputFormat::Files
+                OutputFormat::Cbz
             ]
         );
     }
@@ -4892,8 +4962,7 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
-                OutputFormat::Cbz,
-                OutputFormat::Files
+                OutputFormat::Cbz
             ]
         );
     }
@@ -4908,8 +4977,7 @@ fn main() {
                     OutputFormat::Tar,
                     OutputFormat::TarGz,
                     OutputFormat::Gzip,
-                    OutputFormat::Cbz,
-                    OutputFormat::Files
+                    OutputFormat::Cbz
                 ]
             );
         }
@@ -5079,6 +5147,55 @@ fn main() {
                 ..Default::default()
             }
         ));
+    }
+
+    #[test]
+    fn svg_trace_settings_panel_offers_preset_and_colors() {
+        fn texts(output: &egui::FullOutput) -> Vec<String> {
+            output
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect()
+        }
+
+        let context = egui::Context::default();
+        let mut app = ConvertApp {
+            target: Some(OutputFormat::Svg),
+            inputs: vec![PathBuf::from("photo.png")],
+            input_formats: vec![InputFormat::Png],
+            ..Default::default()
+        };
+        let rendered = texts(&context.run(Default::default(), |context| {
+            egui::CentralPanel::default().show(context, |ui| {
+                app.conversion_settings_body(ui);
+            });
+        }));
+        assert!(
+            rendered
+                .iter()
+                .any(|text| text.eq_ignore_ascii_case("tracing")),
+            "the SVG panel has no tracing section: {rendered:?}"
+        );
+        assert!(
+            rendered.iter().any(|text| text == "Preset"),
+            "the SVG panel has no preset control: {rendered:?}"
+        );
+        assert!(
+            rendered.iter().any(|text| text == "Colors"),
+            "the SVG panel has no colour control: {rendered:?}"
+        );
+
+        let trace = ConversionOptions {
+            trace_preset: TracePreset::Detailed,
+            ..Default::default()
+        };
+        assert!(target_has_applied_setting(OutputFormat::Svg, &trace));
+        assert!(target_has_applied_setting(OutputFormat::Svgz, &trace));
+        assert!(!target_has_applied_setting(OutputFormat::Png, &trace));
     }
 
     #[test]

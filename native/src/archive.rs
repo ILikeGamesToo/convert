@@ -5,9 +5,8 @@
 use crate::archive_readers;
 use crate::convert::ConvertedFile;
 use crate::error::ConvertError;
-use crate::format::OutputFormat;
 use crate::options::ConversionOptions;
-use crate::shared::{file_extension, unsupported};
+use crate::shared::file_extension;
 use std::{
     collections::HashSet,
     io::{Cursor, Read, Write},
@@ -71,6 +70,22 @@ pub(crate) fn gzip_bytes(input: &[u8], compression: Option<u8>) -> Result<Vec<u8
         flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(level.into()));
     encoder.write_all(input)?;
     Ok(encoder.finish()?)
+}
+
+/// Decompresses a gzip stream. Used for `.svgz` input, which is an SVG
+/// document inside the same gzip container as a `.gz` archive.
+pub(crate) fn gunzip_bytes(input: &[u8]) -> Result<Vec<u8>, ConvertError> {
+    let mut decoder = flate2::read::GzDecoder::new(Cursor::new(input));
+    let mut output = Vec::new();
+    decoder.read_to_end(&mut output)?;
+    Ok(output)
+}
+
+fn unsupported_archive(extension: &str) -> ConvertError {
+    ConvertError::Unsupported {
+        input_extension: extension.to_owned(),
+        target: "an archive",
+    }
 }
 
 /// A ZIP container's three signatures. An EPUB is a ZIP under a different
@@ -139,64 +154,13 @@ pub fn extract_archive(input_name: &str, input: &[u8]) -> Result<Vec<ConvertedFi
         let data = read_archive_entry(&mut decoder, MAX_ARCHIVE_ENTRY_BYTES)?;
         push_archive_entry(&mut outputs, &mut names, &mut total_bytes, name, data)?;
     } else {
-        return Err(unsupported(
-            &file_extension(input_name),
-            OutputFormat::Files,
-        ));
+        return Err(unsupported_archive(&file_extension(input_name)));
     }
 
     if outputs.is_empty() {
         return Err(ConvertError::NoArchiveEntries);
     }
     Ok(outputs)
-}
-
-/// How many files an archive holds, without extracting them. Directory entries
-/// are skipped, matching what `extract_archive` returns. Counting a compressed
-/// tarball decompresses it, so this costs about as much as listing it.
-pub fn archive_entry_count(input_name: &str, input: &[u8]) -> Result<usize, ConvertError> {
-    if archive_readers::is_rar(input) {
-        return archive_readers::rar_entry_count(input);
-    }
-    if archive_readers::is_seven_zip(input) {
-        return archive_readers::seven_zip_entry_count(input);
-    }
-    let lower_name = input_name.to_ascii_lowercase();
-    if lower_name.ends_with(".tar.gz") || lower_name.ends_with(".tgz") {
-        return count_tar_entries(flate2::read::GzDecoder::new(Cursor::new(input)));
-    }
-    if lower_name.ends_with(".tar") || lower_name.ends_with(".cbt") {
-        return count_tar_entries(Cursor::new(input));
-    }
-    if lower_name.ends_with(".zip") || lower_name.ends_with(".cbz") || starts_with_zip_magic(input)
-    {
-        let mut archive = zip::ZipArchive::new(Cursor::new(input))?;
-        let mut count = 0;
-        for index in 0..archive.len() {
-            if !archive.by_index(index)?.is_dir() {
-                count += 1;
-            }
-        }
-        return Ok(count);
-    }
-    if lower_name.ends_with(".gz") {
-        return Ok(1);
-    }
-    Err(unsupported(
-        &file_extension(input_name),
-        OutputFormat::Files,
-    ))
-}
-
-fn count_tar_entries<R: Read>(reader: R) -> Result<usize, ConvertError> {
-    let mut archive = tar::Archive::new(reader);
-    let mut count = 0;
-    for entry in archive.entries()? {
-        if entry?.header().entry_type().is_file() {
-            count += 1;
-        }
-    }
-    Ok(count)
 }
 
 pub(crate) fn extract_zip_entries(
@@ -417,7 +381,7 @@ mod tests {
             writer.write_all(b"two").unwrap();
             writer.finish().unwrap().into_inner()
         };
-        let files = convert_bytes("bundle.zip", &zip_bytes, OutputFormat::Files).unwrap();
+        let files = extract_archive("bundle.zip", &zip_bytes).unwrap();
         assert_eq!(files.len(), 2);
         assert_eq!(files[0].name, PathBuf::from("nested/one.txt"));
         assert_eq!(files[0].bytes, b"one");
@@ -435,13 +399,13 @@ mod tests {
             }
             builder.into_inner().unwrap()
         };
-        let files = convert_bytes("bundle.tar", &tar_bytes, OutputFormat::Files).unwrap();
+        let files = extract_archive("bundle.tar", &tar_bytes).unwrap();
         assert_eq!(files.len(), 2);
         assert_eq!(files[0].name, PathBuf::from("nested/one.txt"));
         assert_eq!(files[0].bytes, b"one");
 
         let gzip = convert_bytes("note.txt", b"hello", OutputFormat::Gzip).unwrap();
-        let files = convert_bytes("note.txt.gz", &gzip[0].bytes, OutputFormat::Files).unwrap();
+        let files = extract_archive("note.txt.gz", &gzip[0].bytes).unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].name, PathBuf::from("note.txt"));
         assert_eq!(files[0].bytes, b"hello");
@@ -460,7 +424,7 @@ mod tests {
             builder.into_inner().unwrap()
         };
         assert!(matches!(
-            convert_bytes("bundle.tar", &tar_bytes, OutputFormat::Files),
+            extract_archive("bundle.tar", &tar_bytes),
             Err(ConvertError::UnsafeArchivePath(_))
         ));
 
@@ -477,7 +441,7 @@ mod tests {
                 writer.write_all(b"bad").unwrap();
                 writer.finish().unwrap().into_inner()
             };
-            let error = convert_bytes("bundle.zip", &zip_bytes, OutputFormat::Files).unwrap_err();
+            let error = extract_archive("bundle.zip", &zip_bytes).unwrap_err();
             assert!(
                 matches!(error, ConvertError::UnsafeArchivePath(_)),
                 "{name} produced {error}"

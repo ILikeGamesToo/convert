@@ -66,16 +66,16 @@ pub enum OutputFormat {
     /// extension every comic reader opens, so a CBR or CB7 can be re-packed
     /// into a CBZ.
     Cbz,
-    /// Extract an archive into separate files instead of creating one.
-    Files,
     Ttf,
     Otf,
     Woff,
     Woff2,
-    /// Write the font's glyphs as an SVG font specimen.
+    /// Scalable Vector Graphics. The route is chosen by the input kind: a
+    /// raster is traced, a PDF page is written as vector geometry, and a font
+    /// becomes the web handler's glyph specimen.
     Svg,
-    /// Write each PDF page as a standalone SVG vector document.
-    SvgPage,
+    /// The same SVG document gzip-compressed, as `.svgz`.
+    Svgz,
     /// Write the document as an EPUB 3 ebook, one content document per chapter,
     /// with a navigation document and an NCX.
     Epub,
@@ -83,8 +83,6 @@ pub enum OutputFormat {
     Html,
     /// Write the document as CommonMark.
     Markdown,
-    /// Trace a raster image into an SVG vector document.
-    SvgTrace,
     /// Animated PNG: every frame, delay and loop count, written as an APNG.
     Apng,
     /// JPEG XL image.
@@ -102,7 +100,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 59] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -146,17 +144,15 @@ impl OutputFormat {
         Self::TarGz,
         Self::Gzip,
         Self::Cbz,
-        Self::Files,
         Self::Ttf,
         Self::Otf,
         Self::Woff,
         Self::Woff2,
         Self::Svg,
-        Self::SvgPage,
+        Self::Svgz,
         Self::Epub,
         Self::Html,
         Self::Markdown,
-        Self::SvgTrace,
         Self::Apng,
         Self::Jxl,
         Self::Avif,
@@ -211,17 +207,15 @@ impl OutputFormat {
             Self::TarGz => "TAR.GZ archive",
             Self::Gzip => "GZIP compressed file",
             Self::Cbz => "Comic book archive (CBZ)",
-            Self::Files => "Extracted files",
             Self::Ttf => "TrueType font",
             Self::Otf => "OpenType font",
             Self::Woff => "WOFF font",
             Self::Woff2 => "WOFF2 font",
-            Self::Svg => "SVG font",
-            Self::SvgPage => "SVG page",
+            Self::Svg => "SVG image",
+            Self::Svgz => "SVGZ image",
             Self::Epub => "EPUB ebook",
             Self::Html => "HTML document",
             Self::Markdown => "Markdown document",
-            Self::SvgTrace => "SVG trace",
             Self::Apng => "APNG image",
             Self::Jxl => "JPEG XL image",
             Self::Avif => "AVIF image",
@@ -258,12 +252,11 @@ impl OutputFormat {
         }
     }
 
-    /// Whether this target is a font container or an SVG font specimen.
+    /// Whether this target is a font container. SVG is not a font target: it
+    /// is one format whose route depends on the input kind, and a font input
+    /// reaches the specimen through that route.
     pub fn is_font_target(self) -> bool {
-        matches!(
-            self,
-            Self::Ttf | Self::Otf | Self::Woff | Self::Woff2 | Self::Svg
-        )
+        matches!(self, Self::Ttf | Self::Otf | Self::Woff | Self::Woff2)
     }
 
     /// Whether this target is a video container handled by the external
@@ -333,12 +326,12 @@ impl OutputFormat {
             Self::TarGz => "tar.gz",
             Self::Gzip => "gz",
             Self::Cbz => "cbz",
-            Self::Files => "files",
             Self::Ttf => "ttf",
             Self::Otf => "otf",
             Self::Woff => "woff",
             Self::Woff2 => "woff2",
-            Self::Svg | Self::SvgPage | Self::SvgTrace => "svg",
+            Self::Svg => "svg",
+            Self::Svgz => "svgz",
             Self::Apng => "apng",
             Self::Jxl => "jxl",
             Self::Avif => "avif",
@@ -360,15 +353,6 @@ impl OutputFormat {
             .trim()
             .trim_start_matches('.')
             .to_ascii_lowercase();
-        // `svg` stays the font specimen so an existing font workflow keeps
-        // resolving as it did; the PDF page and image trace targets need their
-        // own names because all three write the same `.svg` extension.
-        if extension == "svg-page" || extension == "svgpage" {
-            return Some(Self::SvgPage);
-        }
-        if extension == "svg-trace" || extension == "svgtrace" {
-            return Some(Self::SvgTrace);
-        }
         let normalized = match extension.as_str() {
             "jpeg" => "jpg",
             "tif" => "tiff",
@@ -455,11 +439,16 @@ impl OutputFormat {
             }
             Self::Mov | Self::Avi => is_video_input_extension(&extension),
             Self::Zip | Self::Tar | Self::TarGz | Self::Gzip => true,
-            Self::Cbz | Self::Files => is_archive_name(file_name),
-            Self::Ttf | Self::Otf | Self::Woff | Self::Woff2 | Self::Svg => {
+            Self::Cbz => is_archive_name(file_name),
+            Self::Ttf | Self::Otf | Self::Woff | Self::Woff2 => is_font_extension(&extension),
+            Self::Svg | Self::Svgz => {
                 is_font_extension(&extension)
+                    || is_pdf_extension(&extension)
+                    || crate::trace::is_traceable_extension(&extension)
+                    || extension == "svg"
+                    || extension == "svgz"
             }
-            Self::SvgPage | Self::Docx | Self::Pptx => is_pdf_extension(&extension),
+            Self::Docx | Self::Pptx => is_pdf_extension(&extension),
             Self::Epub => {
                 extension == "txt"
                     || is_markdown_extension(&extension)
@@ -468,7 +457,6 @@ impl OutputFormat {
             }
             Self::Html => is_epub_extension(&extension) || is_markdown_extension(&extension),
             Self::Markdown => is_epub_extension(&extension) || is_html_extension(&extension),
-            Self::SvgTrace => crate::trace::is_traceable_extension(&extension),
         }
     }
 }
@@ -500,7 +488,6 @@ pub fn native_format_registry() -> Vec<FormatHandler> {
                 input_format::InputFormat::Any | input_format::InputFormat::Mixed
             ) {
                 vec![
-                    OutputFormat::Files,
                     OutputFormat::Zip,
                     OutputFormat::Tar,
                     OutputFormat::TarGz,
@@ -552,15 +539,14 @@ mod tests {
         assert!(pdf.outputs.contains(&OutputFormat::Png));
         assert!(pdf.outputs.contains(&OutputFormat::Jpeg));
         assert!(pdf.outputs.contains(&OutputFormat::Webp));
-        assert!(!pdf.outputs.contains(&OutputFormat::Svg));
-        assert!(pdf.outputs.contains(&OutputFormat::SvgPage));
+        assert!(pdf.outputs.contains(&OutputFormat::Svg));
+        assert!(pdf.outputs.contains(&OutputFormat::Svgz));
         assert!(pdf.outputs.contains(&OutputFormat::Epub));
 
         let archive = registry
             .iter()
             .find(|handler| handler.input == input_format::InputFormat::Archive)
             .unwrap();
-        assert!(archive.outputs.contains(&OutputFormat::Files));
         assert!(archive.outputs.contains(&OutputFormat::Zip));
 
         let video = registry
@@ -578,7 +564,7 @@ mod tests {
             .iter()
             .find(|handler| handler.input == input_format::InputFormat::Any)
             .unwrap();
-        assert_eq!(any.outputs.first(), Some(&OutputFormat::Files));
+        assert_eq!(any.outputs.first(), Some(&OutputFormat::Zip));
     }
     #[test]
     fn recognizes_the_new_input_formats() {
@@ -784,36 +770,40 @@ mod tests {
     }
 
     #[test]
-    fn the_trace_target_is_offered_for_raster_inputs_but_not_svg() {
-        assert_eq!(OutputFormat::SvgTrace.extension(), "svg");
-        assert_eq!(OutputFormat::SvgTrace.label(), "SVG trace");
-        assert_eq!(
-            OutputFormat::from_extension("svg-trace"),
-            Some(OutputFormat::SvgTrace)
-        );
-        assert_eq!(
-            OutputFormat::from_extension("svgtrace"),
-            Some(OutputFormat::SvgTrace)
-        );
-        // The name `svg` still resolves to the font specimen, as it always has.
+    fn svg_and_svgz_are_one_format_each_with_routes_by_input_kind() {
+        assert_eq!(OutputFormat::Svg.extension(), "svg");
+        assert_eq!(OutputFormat::Svg.label(), "SVG image");
+        assert_eq!(OutputFormat::Svgz.extension(), "svgz");
+        assert_eq!(OutputFormat::Svgz.label(), "SVGZ image");
         assert_eq!(OutputFormat::from_extension("svg"), Some(OutputFormat::Svg));
+        assert_eq!(
+            OutputFormat::from_extension("svgz"),
+            Some(OutputFormat::Svgz)
+        );
+        // The invented pseudo-formats are gone.
+        assert_eq!(OutputFormat::from_extension("svg-trace"), None);
+        assert_eq!(OutputFormat::from_extension("svg-page"), None);
+        assert_eq!(OutputFormat::from_extension("files"), None);
 
         for extension in [
             "png", "jpg", "webp", "gif", "bmp", "tiff", "ico", "tga", "qoi", "hdr", "ff", "dds",
             "avif", "heic",
         ] {
-            assert!(
-                OutputFormat::SvgTrace.supports_input(&format!("sample.{extension}")),
-                ".{extension} should be traceable"
-            );
+            for target in [OutputFormat::Svg, OutputFormat::Svgz] {
+                assert!(
+                    target.supports_input(&format!("sample.{extension}")),
+                    ".{extension} should reach {target:?}"
+                );
+            }
         }
-        // SVG input is already vector, and the font and PDF targets keep their
-        // own names rather than being reached by tracing.
-        assert!(!OutputFormat::SvgTrace.supports_input("icon.svg"));
-        assert!(!OutputFormat::SvgTrace.supports_input("report.pdf"));
-        assert!(!OutputFormat::SvgTrace.supports_input("font.ttf"));
-        assert!(!OutputFormat::SvgTrace.supports_input("song.mp3"));
-        assert!(!OutputFormat::SvgTrace.supports_input("archive.zip"));
+        for target in [OutputFormat::Svg, OutputFormat::Svgz] {
+            assert!(target.supports_input("report.pdf"));
+            assert!(target.supports_input("font.ttf"));
+            assert!(target.supports_input("icon.svg"));
+            assert!(target.supports_input("icon.svgz"));
+            assert!(!target.supports_input("song.mp3"));
+            assert!(!target.supports_input("archive.zip"));
+        }
     }
 
     #[test]
@@ -843,11 +833,7 @@ mod tests {
         for format in OutputFormat::ALL.iter() {
             if matches!(
                 *format,
-                OutputFormat::Zip
-                    | OutputFormat::Tar
-                    | OutputFormat::TarGz
-                    | OutputFormat::Gzip
-                    | OutputFormat::Files
+                OutputFormat::Zip | OutputFormat::Tar | OutputFormat::TarGz | OutputFormat::Gzip
             ) {
                 continue;
             }
@@ -863,11 +849,11 @@ mod tests {
         for extension in ["zip", "tar", "tgz", "gz"] {
             assert!(
                 extensions.contains(&extension),
-                "archives must be selectable so they can be extracted"
+                "archives must be selectable so they can be re-packed"
             );
         }
 
-        for extension in ["ogg", "m4a", "svg"] {
+        for extension in ["ogg", "m4a", "svg", "svgz"] {
             assert!(
                 extensions.contains(&extension),
                 "the file picker is missing .{extension}"

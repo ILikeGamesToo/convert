@@ -66,12 +66,45 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         .unwrap_or_else(|| panic!("the EPUB row is missing from\n{stdout}"));
     let epub_outputs: Vec<&str> = epub.split('\t').nth(2).unwrap().split(',').collect();
     assert!(epub_outputs.contains(&"pdf"), "{epub}");
-    // All three SVG targets write `.svg`, so the registry prints the `--format`
-    // spelling that selects one of them.
+    // SVG is one real format with an SVGZ gzip variant; the invented
+    // pseudo-formats are gone from the registry and the help text.
     assert!(stdout.contains("--audio-container"), "{stdout}");
     assert!(stdout.contains("--epub-toc"), "{stdout}");
-    assert!(stdout.contains("svg-trace"), "{stdout}");
-    assert!(stdout.contains("svg-page"), "{stdout}");
+    assert!(stdout.contains("--trace-preset"), "{stdout}");
+    assert!(stdout.contains("svgz"), "{stdout}");
+    assert!(!stdout.contains("svg-trace"), "{stdout}");
+    assert!(!stdout.contains("svg-page"), "{stdout}");
+    assert!(!stdout.contains("Extract archive into files"), "{stdout}");
+    for line in stdout.lines() {
+        if let Some(outputs) = line.split('\t').nth(2) {
+            assert!(
+                !outputs.split(',').any(|token| token == "files"),
+                "the files pseudo-format is still in a registry row: {line}"
+            );
+        }
+    }
+    let raster = stdout
+        .lines()
+        .find(|line| line.starts_with("PNG image\tpng\t"))
+        .unwrap_or_else(|| panic!("the PNG row is missing from\n{stdout}"));
+    let raster_outputs: Vec<&str> = raster.split('\t').nth(2).unwrap().split(',').collect();
+    assert!(raster_outputs.contains(&"svg"), "{raster}");
+    assert!(raster_outputs.contains(&"svgz"), "{raster}");
+    assert!(pdf_outputs.contains(&"svg"), "{pdf}");
+    assert!(pdf_outputs.contains(&"svgz"), "{pdf}");
+    let font = stdout
+        .lines()
+        .find(|line| line.starts_with("TrueType font\tttf\t"))
+        .unwrap_or_else(|| panic!("the TTF row is missing from\n{stdout}"));
+    let font_outputs: Vec<&str> = font.split('\t').nth(2).unwrap().split(',').collect();
+    assert!(font_outputs.contains(&"svg"), "{font}");
+    assert!(font_outputs.contains(&"svgz"), "{font}");
+    let archive = stdout
+        .lines()
+        .find(|line| line.starts_with("Archive file\tzip\t"))
+        .unwrap_or_else(|| panic!("the archive row is missing from\n{stdout}"));
+    let archive_outputs: Vec<&str> = archive.split('\t').nth(2).unwrap().split(',').collect();
+    assert!(!archive_outputs.contains(&"files"), "{archive}");
     // The registry rows stay three tab-separated fields, so tooling that reads
     // them keeps working; the metadata note is a separate paragraph.
     for line in stdout.lines() {

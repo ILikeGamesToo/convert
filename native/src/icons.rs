@@ -176,9 +176,10 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
     Some(match extension {
         // audio/basic
         "au" => FormatIcon::Audio,
-        // application/vnd.comicbook+zip, and the extraction target that writes
-        // an archive's entries out
-        "cbz" | "files" => FormatIcon::Zip,
+        // application/vnd.comicbook+zip
+        "cbz" => FormatIcon::Zip,
+        // image/svg+xml (gzip-compressed SVG)
+        "svgz" => FormatIcon::Svg,
         // image/vnd.radiance, image/qoi, image/x-portable-arbitrarymap,
         // image/x-farbfeld, image/png (APNG)
         "apng" | "ff" | "gif87" | "hdr" | "jng" | "pam" | "qoi" => FormatIcon::Image,
@@ -344,6 +345,7 @@ mod tests {
         assert_eq!(for_output(OutputFormat::Csv), FormatIcon::Table);
         assert_eq!(for_output(OutputFormat::Json), FormatIcon::Json);
         assert_eq!(for_output(OutputFormat::Svg), FormatIcon::Svg);
+        assert_eq!(for_output(OutputFormat::Svgz), FormatIcon::Svg);
         assert_eq!(for_output(OutputFormat::Epub), FormatIcon::Epub);
         assert_eq!(for_output(OutputFormat::Html), FormatIcon::Html);
         assert_eq!(for_output(OutputFormat::Markdown), FormatIcon::Markdown);

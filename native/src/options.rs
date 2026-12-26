@@ -4,6 +4,7 @@
 
 use crate::audio::{AudioBitDepth, AudioChannels, Mp3Bitrate};
 use crate::document::{PdfImageFit, PdfOrientation, PdfPageSize};
+use crate::trace::TracePreset;
 use crate::video::AudioContainerCodec;
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +51,14 @@ pub struct ConversionOptions {
     /// this option existed still load.
     #[serde(default)]
     pub audio_container_codec: AudioContainerCodec,
+    /// Preset for raster-to-SVG tracing. The default is the measured fixed
+    /// configuration the tracer shipped with.
+    #[serde(default)]
+    pub trace_preset: TracePreset,
+    /// Approximate number of colours for raster-to-SVG tracing (2-256).
+    /// `None` keeps the tracer's own colour clustering.
+    #[serde(default)]
+    pub trace_colors: Option<u16>,
 }
 
 impl Default for ConversionOptions {
@@ -76,6 +85,8 @@ impl Default for ConversionOptions {
             video_frame_time_ms: 0,
             video_thumbnail_width: 0,
             audio_container_codec: AudioContainerCodec::Auto,
+            trace_preset: TracePreset::Default,
+            trace_colors: None,
         }
     }
 }
@@ -102,6 +113,8 @@ impl ConversionOptions {
     pub const MAX_PDF_MARGIN: u32 = 144;
     pub const MAX_VIDEO_FRAME_TIME_MS: u32 = 86_400_000;
     pub const MAX_VIDEO_THUMBNAIL_WIDTH: u32 = 4_096;
+    pub const MIN_TRACE_COLORS: u16 = 2;
+    pub const MAX_TRACE_COLORS: u16 = 256;
 }
 
 #[cfg(test)]
@@ -130,6 +143,19 @@ mod tests {
             serde_json::from_value(serde_json::Value::Object(saved)).unwrap();
         assert_eq!(loaded, ConversionOptions::default());
         assert!(!loaded.epub_toc);
+    }
+
+    #[test]
+    fn settings_saved_before_the_trace_options_still_load() {
+        let saved = serde_json::to_value(ConversionOptions::default()).unwrap();
+        let mut saved = saved.as_object().unwrap().clone();
+        assert!(saved.remove("trace_preset").is_some());
+        assert!(saved.remove("trace_colors").is_some());
+        let loaded: ConversionOptions =
+            serde_json::from_value(serde_json::Value::Object(saved)).unwrap();
+        assert_eq!(loaded, ConversionOptions::default());
+        assert_eq!(loaded.trace_preset, TracePreset::Default);
+        assert_eq!(loaded.trace_colors, None);
     }
 
     #[test]

@@ -855,6 +855,13 @@ pub(crate) fn rasterize_svg(input: &[u8]) -> Result<image::DynamicImage, Convert
     fontdb.load_system_fonts();
     options.fontdb = std::sync::Arc::new(fontdb);
 
+    let decompressed;
+    let input = if input.starts_with(&[0x1f, 0x8b]) {
+        decompressed = crate::archive::gunzip_bytes(input)?;
+        decompressed.as_slice()
+    } else {
+        input
+    };
     let tree = resvg::usvg::Tree::from_data(input, &options)
         .map_err(|error| ConvertError::Svg(error.to_string()))?;
     let size = tree.size().to_int_size();

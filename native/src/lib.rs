@@ -50,7 +50,7 @@ pub use format::{native_format_registry, FormatHandler, OutputFormat};
 pub use input_extensions::supported_input_extensions;
 pub use options::ConversionOptions;
 pub use streaming::{convert_audio_file_to_writer, convert_audio_file_to_writer_with_cancel};
-pub use trace::{MAX_TRACE_DIMENSION, MAX_TRACE_PIXELS};
+pub use trace::{TracePreset, MAX_TRACE_DIMENSION, MAX_TRACE_PIXELS};
 pub use video::{
     audio_container_path, audio_container_setting_applies, native_video_routes,
     video_container_source, AudioContainerCodec, AudioContainerPath, VideoContainerSource,

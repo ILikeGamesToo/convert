@@ -3,8 +3,8 @@
 /// Image extensions accepted by the conversion engine.
 pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "ico", "pnm", "pbm", "pgm", "ppm",
-    "pam", "tga", "qoi", "hdr", "ff", "dds", "svg", "avif", "heic", "heif", "apng", "jxl", "gif87",
-    "jng",
+    "pam", "tga", "qoi", "hdr", "ff", "dds", "svg", "svgz", "avif", "heic", "heif", "apng", "jxl",
+    "gif87", "jng",
 ];
 
 /// Text and data extensions accepted by the conversion engine.
@@ -59,8 +59,8 @@ pub const ARCHIVE_INPUT_EXTENSIONS: &[&str] = &[
 pub const OFFICE_INPUT_EXTENSIONS: &[&str] = &["docx", "xlsx", "xls", "pptx", "odt", "ods"];
 
 /// Every extension accepted by the conversion engine, for the default
-/// "Supported files" filter. Archive inputs are included so ZIP/TAR/GZIP can be
-/// extracted with the `files` target.
+/// "Supported files" filter. Archive inputs are included so archives can be
+/// re-packed into another archive container.
 pub fn supported_input_extensions() -> Vec<&'static str> {
     let mut extensions: Vec<&'static str> = Vec::new();
     for extension in IMAGE_INPUT_EXTENSIONS
