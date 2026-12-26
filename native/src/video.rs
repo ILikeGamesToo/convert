@@ -176,6 +176,8 @@ fn is_video_image_source(extension: &str) -> bool {
                 | "tiff"
                 | "tga"
                 | "apng"
+                | "svg"
+                | "svgz"
         )
 }
 
@@ -3011,6 +3013,17 @@ mod tests {
             );
             assert!(!converted[0].bytes.is_empty());
         }
+        let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\"><rect width=\"32\" height=\"32\" fill=\"red\"/></svg>";
+        let converted = convert_bytes_with_video_config(
+            "logo.svg",
+            svg,
+            OutputFormat::Mp4,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("logo.mp4"));
+        assert_eq!(converted[0].bytes.get(4..8), Some(&b"ftyp"[..]));
     }
 
     #[test]
