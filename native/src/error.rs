@@ -48,6 +48,8 @@ pub enum ConvertError {
     },
     #[error("could not trace the image: {0}")]
     Trace(String),
+    #[error("could not decrypt the RPG Maker MV image: {0}")]
+    Rpgmvp(String),
     #[error("could not read or write the font: {0}")]
     Font(String),
     #[error("the text needs {pages} PDF pages, more than the {max}-page limit")]

@@ -30,6 +30,8 @@ pub enum InputFormat {
     Jng,
     /// Photoshop PSD, decoded from its composite image.
     Psd,
+    /// RPG Maker MV encrypted PNG.
+    Rpgmvp,
     Text,
     Csv,
     Json,
@@ -82,7 +84,7 @@ pub enum InputFormat {
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 55] = [
+    pub const SELECTABLE: [Self; 56] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -104,6 +106,7 @@ impl InputFormat {
         Self::Jxl,
         Self::Jng,
         Self::Psd,
+        Self::Rpgmvp,
         Self::Text,
         Self::Csv,
         Self::Json,
@@ -162,6 +165,7 @@ impl InputFormat {
             Self::Jxl => "JPEG XL image",
             Self::Jng => "JNG image",
             Self::Psd => "Photoshop PSD image",
+            Self::Rpgmvp => "RPG Maker MV encrypted image",
             Self::Text => "Plain text",
             Self::Csv => "CSV data",
             Self::Json => "JSON data",
@@ -223,6 +227,7 @@ impl InputFormat {
             Self::Jxl => "JPEG XL image",
             Self::Jng => "JPEG Network Graphics",
             Self::Psd => "Adobe Photoshop document",
+            Self::Rpgmvp => "RPG Maker MV encrypted PNG",
             Self::Text => "Plain text and text encodings",
             Self::Csv => "Comma-separated values",
             Self::Json => "JavaScript Object Notation",
@@ -283,6 +288,7 @@ impl InputFormat {
             Self::Jxl => "JXL",
             Self::Jng => "JNG",
             Self::Psd => "PSD",
+            Self::Rpgmvp => "RPGMVP",
             Self::Text => "TXT",
             Self::Csv => "CSV",
             Self::Json => "JSON",
@@ -344,6 +350,7 @@ impl InputFormat {
             Self::Jxl => "jxl",
             Self::Jng => "jng",
             Self::Psd => "psd",
+            Self::Rpgmvp => "rpgmvp",
             Self::Text => "txt",
             Self::Csv => "csv",
             Self::Json => "json",
@@ -487,6 +494,7 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "jxl" => InputFormat::Jxl,
         "jng" => InputFormat::Jng,
         "psd" => InputFormat::Psd,
+        "rpgmvp" => InputFormat::Rpgmvp,
         "txt" => InputFormat::Text,
         "csv" | "tsv" => InputFormat::Csv,
         "json" => InputFormat::Json,

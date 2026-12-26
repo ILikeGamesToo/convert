@@ -31,6 +31,7 @@ mod office_write;
 mod options;
 mod pdf;
 mod psd;
+mod rpgmvp;
 mod shared;
 mod streaming;
 #[cfg(test)]
