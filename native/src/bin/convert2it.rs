@@ -141,7 +141,8 @@ fn print_format_registry() {
          from its composite image in pure Rust (raw, PackBits RLE or ZIP; RGB, grayscale, \
          indexed and CMYK). DDS is written uncompressed BGRA8 and read back by the native \
          decoder (compressed DXT DDS still goes through the image crate); ICNS writes the \
-         website's 16-1024 px PNG chunks, and CUR is an ICO with a zero hotspot."
+         website's 16-1024 px PNG chunks, and CUR is an ICO with a zero hotspot. Raster \
+         images also become ASCII art text through the website's image-to-txt shape table."
     );
     println!();
     println!(

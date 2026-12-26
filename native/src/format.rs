@@ -501,6 +501,7 @@ impl OutputFormat {
                     || extension == "pdf"
                     || is_office_extension(&extension)
                     || is_ebook_extension(&extension)
+                    || is_image_input_extension(&extension)
             }
             Self::Csv | Self::Json => {
                 is_data_extension(&extension)
