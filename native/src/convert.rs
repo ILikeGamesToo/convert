@@ -185,6 +185,17 @@ pub fn convert_bytes_with_video_control(
             bytes: gzip_bytes(input, options.archive_compression)?,
         }]);
     }
+    if target == OutputFormat::Bbcode {
+        let html = convert_bytes_with_video_control(
+            input_name,
+            input,
+            OutputFormat::Html,
+            options,
+            video,
+            control.as_deref_mut(),
+        )?;
+        return crate::bbcode_write::convert(input_name, &String::from_utf8_lossy(&html[0].bytes));
+    }
     if target == OutputFormat::Rtf {
         let html = convert_bytes_with_video_control(
             input_name,

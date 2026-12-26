@@ -4,6 +4,7 @@ mod archive;
 mod archive_readers;
 mod audio;
 mod audio_tags;
+mod bbcode_write;
 mod container;
 mod convert;
 mod data;
