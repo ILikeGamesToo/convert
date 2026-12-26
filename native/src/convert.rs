@@ -265,6 +265,9 @@ pub fn convert_bytes_with_video_control(
     }
 
     if target == OutputFormat::Pdf {
+        if let Some(kind) = office::detect(input_name, input)? {
+            return crate::office_pdf::convert(input_name, input, kind, options);
+        }
         let bytes = if extension == "txt" {
             text_to_pdf(input, options)?
         } else if is_image_input_extension(&extension) {

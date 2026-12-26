@@ -19,6 +19,7 @@ mod images;
 pub mod input_extensions;
 pub mod input_format;
 mod office;
+mod office_pdf;
 mod office_write;
 mod options;
 mod pdf;

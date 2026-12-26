@@ -1715,60 +1715,69 @@ impl ConvertApp {
                 video_settings(ui, &mut self.conversion_options, target, audio_container);
             }
             OutputFormat::Pdf => {
-                settings_section_heading(ui, "Page", None);
-                ui.add_space(10.0);
-                pdf_choice_setting(
-                    ui,
-                    "Page size",
-                    "pdf-page-size",
-                    &mut self.conversion_options.pdf_page_size,
-                    &PdfPageSize::ALL,
-                    PdfPageSize::label,
-                );
-                if self
-                    .effective_input_format()
-                    .is_some_and(InputFormat::is_image)
-                {
-                    ui.add_space(14.0);
-                    pdf_choice_setting(
-                        ui,
-                        "Orientation",
-                        "pdf-orientation",
-                        &mut self.conversion_options.pdf_orientation,
-                        &PdfOrientation::ALL,
-                        PdfOrientation::label,
-                    );
-                    ui.add_space(14.0);
-                    pdf_choice_setting(
-                        ui,
-                        "Image fit",
-                        "pdf-image-fit",
-                        &mut self.conversion_options.pdf_image_fit,
-                        &PdfImageFit::ALL,
-                        PdfImageFit::label,
-                    );
+                let input_format = self.effective_input_format();
+                if matches!(input_format, Some(InputFormat::Pptx)) {
+                    settings_section_heading(ui, "Page", Some("Slides keep their own page size."));
                 } else {
-                    ui.add_space(14.0);
-                    number_setting(
+                    settings_section_heading(ui, "Page", None);
+                    ui.add_space(10.0);
+                    pdf_choice_setting(
                         ui,
-                        "Font size",
-                        &mut self.conversion_options.pdf_font_size,
-                        ConversionOptions::MIN_PDF_FONT_SIZE..=ConversionOptions::MAX_PDF_FONT_SIZE,
-                        "pt",
+                        "Page size",
+                        "pdf-page-size",
+                        &mut self.conversion_options.pdf_page_size,
+                        &PdfPageSize::ALL,
+                        PdfPageSize::label,
                     );
-                    ui.add_space(14.0);
-                    number_setting(
-                        ui,
-                        "Margin",
-                        &mut self.conversion_options.pdf_margin,
-                        ConversionOptions::MIN_PDF_MARGIN..=ConversionOptions::MAX_PDF_MARGIN,
-                        "pt",
-                    );
+                    if input_format.is_some_and(InputFormat::is_image) {
+                        ui.add_space(14.0);
+                        pdf_choice_setting(
+                            ui,
+                            "Orientation",
+                            "pdf-orientation",
+                            &mut self.conversion_options.pdf_orientation,
+                            &PdfOrientation::ALL,
+                            PdfOrientation::label,
+                        );
+                        ui.add_space(14.0);
+                        pdf_choice_setting(
+                            ui,
+                            "Image fit",
+                            "pdf-image-fit",
+                            &mut self.conversion_options.pdf_image_fit,
+                            &PdfImageFit::ALL,
+                            PdfImageFit::label,
+                        );
+                    } else if matches!(input_format, Some(InputFormat::Docx | InputFormat::Xlsx)) {
+                        ui.add_space(14.0);
+                        number_setting(
+                            ui,
+                            "Margin",
+                            &mut self.conversion_options.pdf_margin,
+                            ConversionOptions::MIN_PDF_MARGIN..=ConversionOptions::MAX_PDF_MARGIN,
+                            "pt",
+                        );
+                    } else {
+                        ui.add_space(14.0);
+                        number_setting(
+                            ui,
+                            "Font size",
+                            &mut self.conversion_options.pdf_font_size,
+                            ConversionOptions::MIN_PDF_FONT_SIZE
+                                ..=ConversionOptions::MAX_PDF_FONT_SIZE,
+                            "pt",
+                        );
+                        ui.add_space(14.0);
+                        number_setting(
+                            ui,
+                            "Margin",
+                            &mut self.conversion_options.pdf_margin,
+                            ConversionOptions::MIN_PDF_MARGIN..=ConversionOptions::MAX_PDF_MARGIN,
+                            "pt",
+                        );
+                    }
                 }
-                if self
-                    .effective_input_format()
-                    .is_some_and(InputFormat::is_image)
-                {
+                if input_format.is_some_and(InputFormat::is_image) {
                     ui.add_space(18.0);
                     settings_section_heading(ui, "Image", None);
                     ui.add_space(10.0);

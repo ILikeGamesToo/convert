@@ -3,11 +3,12 @@
 //! Office documents as data.
 //!
 //! A DOCX, XLSX, PPTX, ODT or ODS is a ZIP package of XML parts, and an XLS is
-//! a legacy OLE2 workbook. This app has no layout engine, so an office document
-//! is never rendered: it is read for its content. A word processor document
-//! becomes Markdown-shaped text with its headings, lists and tables in reading
-//! order, a presentation becomes its slides' text, and a workbook becomes rows
-//! for the CSV, JSON and text targets.
+//! a legacy OLE2 workbook. This module reads them for their content: a word
+//! processor document becomes Markdown-shaped text with its headings, lists and
+//! tables in reading order, a presentation becomes its slides' text, and a
+//! workbook becomes rows for the CSV, JSON and text targets. The PDF target
+//! renders DOCX, PPTX and XLSX through `office_pdf.rs`, which reuses the
+//! package and XML helpers here.
 //!
 //! Every package is bounded the way the archive reader bounds an archive: the
 //! entry count and each decompressed part have a cap, because an office
@@ -276,7 +277,7 @@ fn open_package(input: &[u8]) -> Result<zip::ZipArchive<Cursor<&[u8]>>, zip::res
     zip::ZipArchive::new(Cursor::new(input))
 }
 
-fn package_of<'a>(
+pub(crate) fn package_of<'a>(
     input: &'a [u8],
     format: &'static str,
 ) -> Result<zip::ZipArchive<Cursor<&'a [u8]>>, ConvertError> {
@@ -293,7 +294,7 @@ fn package_of<'a>(
     Ok(archive)
 }
 
-fn read_part(
+pub(crate) fn read_part(
     archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
     name: &str,
     format: &'static str,
@@ -301,7 +302,7 @@ fn read_part(
     read_part_limited(archive, name, format, MAX_ARCHIVE_ENTRY_BYTES)
 }
 
-fn read_part_limited(
+pub(crate) fn read_part_limited(
     archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
     name: &str,
     format: &'static str,
@@ -340,7 +341,7 @@ fn read_part_limited(
     Ok(Some(bytes))
 }
 
-fn read_required_part(
+pub(crate) fn read_required_part(
     archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
     name: &str,
     format: &'static str,
@@ -351,7 +352,7 @@ fn read_required_part(
     })
 }
 
-fn decode_part(bytes: &[u8], format: &'static str) -> Result<String, ConvertError> {
+pub(crate) fn decode_part(bytes: &[u8], format: &'static str) -> Result<String, ConvertError> {
     // Every office XML part is UTF-8; a part that is not is a corrupt package
     // rather than something to decode lossily.
     let text = std::str::from_utf8(bytes).map_err(|error| ConvertError::OfficeCorrupt {
@@ -361,21 +362,21 @@ fn decode_part(bytes: &[u8], format: &'static str) -> Result<String, ConvertErro
     Ok(text.strip_prefix('\u{feff}').unwrap_or(text).to_owned())
 }
 
-fn xml_error(format: &'static str, error: quick_xml::Error) -> ConvertError {
+pub(crate) fn xml_error(format: &'static str, error: quick_xml::Error) -> ConvertError {
     ConvertError::OfficeCorrupt {
         format,
         message: error.to_string(),
     }
 }
 
-fn local_name<'a>(name: &QName<'a>) -> &'a str {
+pub(crate) fn local_name<'a>(name: &QName<'a>) -> &'a str {
     name.local_name().into_inner()
 }
 
 /// Whether `element` is the one named `local` and is a namespaced (`prefixed`)
 /// attribute, which is how the relationship id on a slide reference differs
 /// from the plain `id` beside it.
-fn attribute(element: &BytesStart<'_>, local: &str) -> Option<String> {
+pub(crate) fn attribute(element: &BytesStart<'_>, local: &str) -> Option<String> {
     element
         .attributes()
         .flatten()
@@ -387,7 +388,10 @@ fn attribute(element: &BytesStart<'_>, local: &str) -> Option<String> {
 /// Consumes the rest of an element whose start tag was just read. Depth is
 /// counted rather than names matched, so a nested element with the same name
 /// cannot end the wrong subtree early.
-fn skip_element(reader: &mut XmlReader<&[u8]>, format: &'static str) -> Result<(), ConvertError> {
+pub(crate) fn skip_element(
+    reader: &mut XmlReader<&[u8]>,
+    format: &'static str,
+) -> Result<(), ConvertError> {
     let mut depth = 1_usize;
     loop {
         match reader
@@ -407,7 +411,7 @@ fn skip_element(reader: &mut XmlReader<&[u8]>, format: &'static str) -> Result<(
     }
 }
 
-fn push_reference(text: &mut String, reference: BytesRef<'_>) {
+pub(crate) fn push_reference(text: &mut String, reference: BytesRef<'_>) {
     match reference.resolve_char_ref() {
         Ok(Some(character)) => text.push(character),
         Ok(None) => {
@@ -518,7 +522,7 @@ fn document_output(
 
 /// The text of every paragraph and run inside an element that carries text
 /// directly, such as `<w:t>` or `<a:t>`.
-fn element_text(
+pub(crate) fn element_text(
     reader: &mut XmlReader<&[u8]>,
     end: &str,
     format: &'static str,
@@ -762,7 +766,7 @@ fn outline_level(element: &BytesStart<'_>) -> Option<u8> {
 /// The heading level a paragraph style names. Word writes `Heading1`, some
 /// templates write `Heading 1` or a bare level number, and the outline level in
 /// the paragraph properties is the format's own fallback.
-fn heading_level(style: &Option<String>) -> Option<u8> {
+pub(crate) fn heading_level(style: &Option<String>) -> Option<u8> {
     let style = style.as_deref()?;
     let normalized: String = style
         .chars()
@@ -963,7 +967,7 @@ fn pptx_text(input: &[u8]) -> Result<String, ConvertError> {
 /// The slide parts in presentation order. The order lives in
 /// `ppt/presentation.xml` as relationship ids, not in the part names: a deck
 /// whose slides were reordered still has `slide1.xml` first on disk.
-fn slide_order(
+pub(crate) fn slide_order(
     presentation: &str,
     relationships: Option<&str>,
 ) -> Result<Vec<String>, ConvertError> {
@@ -995,7 +999,7 @@ fn slide_order(
         .collect())
 }
 
-fn relationship_id(element: &BytesStart<'_>) -> Option<String> {
+pub(crate) fn relationship_id(element: &BytesStart<'_>) -> Option<String> {
     element
         .attributes()
         .flatten()
@@ -1006,7 +1010,9 @@ fn relationship_id(element: &BytesStart<'_>) -> Option<String> {
         .map(|value| value.into_owned())
 }
 
-fn relationship_targets(relationships: &str) -> Result<HashMap<String, String>, ConvertError> {
+pub(crate) fn relationship_targets(
+    relationships: &str,
+) -> Result<HashMap<String, String>, ConvertError> {
     let mut targets = HashMap::new();
     let mut reader = XmlReader::from_str(relationships);
     loop {
@@ -1036,7 +1042,7 @@ fn relationship_targets(relationships: &str) -> Result<HashMap<String, String>, 
     }
 }
 
-fn slide_part(target: &str) -> String {
+pub(crate) fn slide_part(target: &str) -> String {
     let target = target.replace('\\', "/");
     let target = target.trim_start_matches('/');
     if target.starts_with("ppt/") {
@@ -1381,12 +1387,12 @@ fn odt_cell_text(reader: &mut XmlReader<&[u8]>) -> Result<String, ConvertError> 
 
 // ---- Workbooks ------------------------------------------------------------
 
-struct Sheet {
-    name: String,
-    rows: Vec<Vec<Data>>,
+pub(crate) struct Sheet {
+    pub(crate) name: String,
+    pub(crate) rows: Vec<Vec<Data>>,
 }
 
-fn read_workbook(kind: OfficeKind, input: &[u8]) -> Result<Vec<Sheet>, ConvertError> {
+pub(crate) fn read_workbook(kind: OfficeKind, input: &[u8]) -> Result<Vec<Sheet>, ConvertError> {
     let format = kind.label();
     match kind {
         OfficeKind::Xlsx => {
@@ -1569,7 +1575,7 @@ fn file_component(name: &str) -> String {
     }
 }
 
-fn cell_text(cell: &Data) -> String {
+pub(crate) fn cell_text(cell: &Data) -> String {
     match cell {
         Data::Int(value) => value.to_string(),
         Data::Float(value) => float_text(*value),
@@ -2013,7 +2019,6 @@ A paragraph with   three spaces and a tab\there.
     fn office_inputs_get_only_the_text_and_data_targets() {
         for target in [
             OutputFormat::Png,
-            OutputFormat::Pdf,
             OutputFormat::Mp3,
             OutputFormat::Yaml,
             OutputFormat::Toml,
@@ -2025,6 +2030,18 @@ A paragraph with   three spaces and a tab\there.
                 "{target:?}: {error}"
             );
         }
+    }
+
+    #[test]
+    fn office_inputs_render_to_pdf() {
+        let files = convert_bytes(
+            "report.docx",
+            &fixture("sample-office.docx"),
+            OutputFormat::Pdf,
+        )
+        .unwrap();
+        assert_eq!(files.len(), 1);
+        assert!(files[0].bytes.starts_with(b"%PDF-"));
     }
 
     #[test]

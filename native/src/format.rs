@@ -398,7 +398,11 @@ impl OutputFormat {
             | Self::Farbfeld => {
                 is_image_input_extension(&extension) || is_pdf_extension(&extension)
             }
-            Self::Pdf => extension == "txt" || is_image_input_extension(&extension),
+            Self::Pdf => {
+                extension == "txt"
+                    || is_image_input_extension(&extension)
+                    || crate::office_pdf::supports_extension(&extension)
+            }
             Self::Text => {
                 is_data_extension(&extension)
                     || extension == "pdf"

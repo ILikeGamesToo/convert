@@ -19,7 +19,7 @@ The same data is available from the library as `native_format_registry()`.
 | --- | --- | --- | --- |
 | Raster images | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, DDS, SVG, AVIF, HEIC/HEIF, JPEG XL, JNG | PNG, APNG, JPEG, WebP, GIF, GIF87a, BMP, TIFF, ICO, PBM/PGM/PPM/PAM, TGA, QOI, HDR, Farbfeld, PDF, SVG trace, MP4 (from GIF), JPEG XL, AVIF, JNG | SVG input is rasterized with a size/pixel limit, and every raster input can also be traced to a new SVG with its own limits; see [Vector tracing](#vector-tracing). DDS is input-only. AVIF and HEIC are decoded in-process by pure-Rust crates, with no external tool and no C library to install; AVIF is also encoded in-process (still and animated), while HEIC is input-only. EXIF and ICC profiles are carried between the targets that store them; see [Metadata](#metadata). A GIF is also an animation, so it fills an MP4 container: its frames are re-encoded to H.264 with the source size and frame timing kept. WebP output is lossy VP8 at quality 75 by default, with a per-conversion quality setting (1-100) and a lossless toggle; an animated GIF or WebP converted to WebP keeps every frame, its per-frame delays, its loop count and its EXIF/ICC blocks, and a single-frame source still produces a still WebP. Animated GIF and WebP converted to GIF keep every frame, per-frame delays (rounded to GIF's 10 ms centiseconds) and loop count; GIF output is palette-based (256 colours per frame, 1-bit alpha) and has no quality or lossless setting, matching the website's GIF writer. APNG is read and written in pure Rust; see [Animated images](#animated-images). |
 | Text and data | TXT, CSV, JSON, YAML, TOML | PDF, text encodings, CSV, JSON, YAML, TOML | CSV/JSON/YAML/TOML conversions use the same tabular rules as the web handlers. |
-| Office documents | DOCX, XLSX/XLS, PPTX, ODT, ODS | Text and the text encodings, CSV, JSON | Content is extracted, never rendered. A document becomes Markdown-shaped text with its headings, lists and tables in reading order, a presentation becomes its slides' text in presentation order, and a workbook becomes one CSV per sheet or one JSON document. The container's own parts decide which format a file is, before its extension does. See [Office documents as data](#office-documents-as-data). |
+| Office documents | DOCX, XLSX/XLS, PPTX, ODT, ODS | PDF (DOCX, PPTX, XLSX), text and the text encodings, CSV, JSON | DOCX, PPTX and XLSX render to PDF through an office → HTML → PDF layout path; the text and data targets still extract content without layout. ODT, ODS and legacy XLS stay text/data only. A document becomes Markdown-shaped text with its headings, lists and tables in reading order, a presentation becomes its slides' text in presentation order, and a workbook becomes one CSV per sheet or one JSON document. The container's own parts decide which format a file is, before its extension does. See [Office documents as data](#office-documents-as-data) and [Office documents to PDF](#office-documents-to-pdf). |
 | PDF | PDF | PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, SVG pages, page-image DOCX and PPTX, text encodings | Text extraction uses `pdf-extract`. Pages rasterise in-process through `hayro`, vectorise through `hayro-svg`, or become a page-image DOCX or PPTX, one file per page for the image targets; see [PDF rasterisation](#pdf-rasterisation), [PDF page SVGs](#pdf-page-svgs) and [PDF to Office page images](#pdf-to-office-page-images) for the scale, the naming and the limits. |
 | Audio | WAV, FLAC, MP3, OGG/Opus, M4A/AAC, AIFF, AC-3/E-AC-3, video containers | WAV, FLAC, AIFF, AU, Opus, MP3, MP4 (audio copied or encoded per the setting) | Multichannel layouts are downmixed explicitly; video inputs are used for their audio track only. Tags are carried between MP3, FLAC and Opus; see [Audio tags](#audio-tags). MP3 and M4A also fill an MP4 container; a cover picture travels as the MP4's attached picture. An M4A's AAC is copied bit for bit under every value of the audio-container setting, while an MP3 follows it: Auto (the default) encodes to AAC, Copy keeps the MP3 stream exactly, AAC always encodes. |
 | Archives | ZIP, TAR, TAR.GZ/TGZ, GZIP, RAR 4/5, 7z | ZIP, CBZ, TAR, TAR.GZ, GZIP, extracted files | Extraction rejects absolute paths, `..`, drive prefixes, duplicates, oversized entries and excessive entry counts. RAR and 7z are read-only and decoded in-process by pure-Rust crates, so nothing external is installed. An archive input re-packs into the target container instead of being nested, which is what turns a CBR or CB7 into a readable CBZ. Encrypted archives are refused with a typed error, and a decode is bounded by a 120 s deadline and a 512 MiB dictionary cap. |
@@ -42,10 +42,11 @@ Office documents used to be in that list and are not any more, but the native
 handler is narrower than the web app's two paths. The web app converts *between*
 office formats — docx ↔ odt ↔ html ↔ markdown and the rest of `pandoc`, which is
 a WASM build of a document converter — and `pptxRenderer` draws slides. The
-native handler reads the same containers and extracts their content into text
-and data only: it writes no docx, xlsx, pptx or odt, and it renders nothing. A
-docx → odt, docx → pdf or pptx → png request is the web app's path and stays
-there.
+native handler reads the same containers, extracts their content into text and
+data, and renders DOCX, PPTX and XLSX to PDF through a pure-Rust layout engine
+(see [Office documents to PDF](#office-documents-to-pdf)). It writes no docx,
+xlsx, pptx or odt, and it renders no office format to an image. A docx → odt,
+docx → png or pptx → png request is the web app's path and stays there.
 
 ## AVIF and HEIC
 
@@ -310,14 +311,61 @@ keeping the alpha. A transparent background large enough for the tracer to key
 out stays transparent; one it does not key out becomes white rather than a black
 shape.
 
+## Office documents to PDF
+
+DOCX, PPTX and XLSX render to PDF in-process. The reader turns the package's
+XML into a small, well-formed XHTML document and hands it to `printpdf` 0.14's
+`from_html` (the `azul-layout` CSS layout engine), which paginates it and writes
+the PDF. `printpdf` and `azul-layout` are pure Rust under MIT/BSD-3-Clause, so
+there is no C toolchain, no external tool and no network access at conversion
+time. ODT, ODS and legacy XLS are not rendered; they stay on the text/data path.
+
+**Fonts.** The layout uses vendored faces under `native/assets/fonts`:
+Liberation Sans, Serif and Mono (SIL OFL 1.1) for Latin text and
+DroidSansFallbackFull (Apache-2.0) for CJK. The system font list is not scanned,
+so the output is the same on every machine and a missing font cannot change the
+page. A document that names another font is laid out in the matching Liberation
+face.
+
+**DOCX** keeps the body flow: headings (`w:pStyle` heading levels), paragraphs,
+bold/italic/underline/strike-through, text colour, highlight, font size and
+family, left/centre/right/justify alignment, nested bullet lists, tables
+(`w:gridSpan` becomes `colspan`; a vertically merged continuation is an empty
+cell), inline images (PNG, JPEG, SVG and the raster formats the image reader
+handles), and explicit page breaks (`w:br type="page"` and
+`w:pageBreakBefore`). Text boxes, headers and footers, footnotes, endnotes and
+comments are not body content and are skipped. Numbering schemes are not read:
+every list item is a bullet at its level.
+
+**PPTX** uses the slide size from `p:sldSz` as the page size and lays shapes out
+absolutely from their `a:xfrm` boxes, including the child-to-slide mapping of
+`p:grpSp` groups. Text boxes, tables and pictures are placed at their boxes; a
+placeholder with no `a:xfrm` is folded into the nearest positioned box, and a
+deck whose shapes carry no `a:xfrm` at all falls back to a flow layout. Charts
+and SmartArt are skipped (the chart part is not read; text boxes the slide
+itself carries are still drawn), and shape fills, borders and connectors are
+not drawn.
+
+**XLSX** writes one page per sheet: the sheet name as a heading and the used
+range as a table, with numbers right-aligned and trailing empty cells and empty
+rows dropped. Cell formatting, formulas (the cached value is shown), images and
+charts are not rendered.
+
+**Limits and errors.** A document may carry at most 512 images of at most 64 MiB
+each, and its generated HTML may be at most 64 MiB. The page count is capped by
+the same `MAX_PDF_PAGES` limit as the PDF reader. An encrypted package returns
+`OfficeEncrypted`, a corrupt one `OfficeCorrupt`, and a layout-engine panic is
+caught and returned as `OfficePdf` instead of taking the app down. The page
+size, orientation and margin come from the PDF options; the font-size option
+does not apply to office rendering.
+
 ## Office documents as data
 
 A docx, xlsx, pptx, odt or ods is a ZIP package of XML parts, and a legacy xls
-is a BIFF8 workbook inside an OLE2 compound file. Nothing here is rendered:
-there is no layout engine in this app, so an office document becomes its
-content. That is the whole of the feature, and it is deliberately not a
-smaller version of docx → PDF — that pair is 110,000 conversions a month on the
-web app and would need a layout engine this app does not have.
+is a BIFF8 workbook inside an OLE2 compound file. The text and data targets
+extract content without layout: an office document becomes its content, and
+only the PDF target renders a page (see
+[Office documents to PDF](#office-documents-to-pdf)).
 
 **Which format a file is comes from the container, not the name.** A package is
 identified by its parts — `word/document.xml`, `xl/workbook.xml`,
@@ -375,11 +423,11 @@ materialised — LibreOffice pads every sheet out to a million empty rows.
   far as Markdown goes.
 
 **What is deliberately not built:** writing editable office content, converting
-between office formats, rendering an office document to an image or a PDF, and
-mixed or multi-input output. A PDF can be written as a page-image DOCX or PPTX
-because each page is a picture, not reconstructed layout; see [PDF to Office
-page images](#pdf-to-office-page-images). A docx can become text but not a docx
-plus a PDF.
+between office formats, rendering an office document to an image (only PDF is
+rendered), and mixed or multi-input output. A PDF can be written as a page-image
+DOCX or PPTX because each page is a picture, not reconstructed layout; see [PDF
+to Office page images](#pdf-to-office-page-images). The one-format-in-one-format-out
+rule means a docx can become text or a PDF, but not a docx plus a PDF.
 
 ## Ebooks
 
@@ -560,12 +608,14 @@ whichever track is decoded.
   hinting in both. Implementing the real conversion is a curve-fitting job
   (quad-to-cubic is exact, cubic-to-quadratic is not) plus CFF charstring
   emission, not a container change.
-- **Office documents:** extracting content is done, but *rendering* one is not,
-  and will not be without a layout engine — a docx → PDF or docx → PNG request is
-  the biggest office pair on the web app and is a different project. Legacy
-  binary `.doc` and `.ppt`, and the OpenDocument presentation and graphics
-  formats (`.odp`, `.odg`), are not inputs at all: the same reader for each is a
-  document writer's worth of work, and none of them is in the top office pairs.
+- **Office documents:** DOCX, PPTX and XLSX render to PDF, but the renderer is
+  deliberately a flow/slide layout, not a full office engine: charts, SmartArt,
+  shape fills and borders, DOCX headers/footers/footnotes/comments and text
+  boxes, and XLSX cell formatting are not drawn. ODT, ODS and legacy XLS have no
+  PDF path, and no office format renders to an image. Legacy binary `.doc` and
+  `.ppt`, and the OpenDocument presentation and graphics formats (`.odp`,
+  `.odg`), are not inputs at all: the same reader for each is a document
+  writer's worth of work, and none of them is in the top office pairs.
 - **Packaging/auto-update:** the release workflow builds binaries, but installer
   signing and an updater are infrastructure work that needs certificates and a
   release channel.

@@ -50,6 +50,8 @@ pub enum ConvertError {
     Font(String),
     #[error("the text needs {pages} PDF pages, more than the {max}-page limit")]
     PdfTooManyPages { pages: usize, max: usize },
+    #[error("could not render the office document to PDF: {0}")]
+    OfficePdf(String),
     #[error("the audio file has no decodable audio track")]
     NoAudioTrack,
     #[error("audio track {requested} does not exist; the file has {available} audio track(s)")]

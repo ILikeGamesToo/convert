@@ -82,6 +82,12 @@ mp3lame-encoder = "0.3"
 opus-pure = "0.2.3"
 pdf-extract = "0.12"
 pdf-writer = "0.15"
+# Office documents to PDF. `printpdf`'s `html` feature is a pure-Rust HTML/CSS
+# paged layout engine (azul-layout) with no C toolchain and no runtime network;
+# the `png`/`jpeg` features decode the images an office package embeds. The
+# fonts are vendored under `assets/fonts` (Liberation, OFL; Droid Sans Fallback,
+# Apache-2.0) so the output does not depend on the machine's installed fonts.
+printpdf = { version = "0.14", default-features = false, features = ["html", "png", "jpeg"] }
 # APNG encoding writes the `acTL`/`fcTL`/`fdAT` chunks itself; the `png` crate
 # is already in the tree through `image`, so this adds no crate to the lock.
 png = "0.18"
