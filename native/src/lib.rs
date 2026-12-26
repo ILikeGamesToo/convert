@@ -19,6 +19,8 @@ mod format;
 mod html_pdf;
 pub mod icons;
 mod image_metadata;
+mod image_text;
+mod image_text_font;
 mod images;
 pub mod input_extensions;
 pub mod input_format;

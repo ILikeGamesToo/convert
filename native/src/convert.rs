@@ -522,6 +522,18 @@ pub fn convert_bytes_with_video_control(
         }
     }
 
+    if target == OutputFormat::Text && is_image_input_extension(&extension) {
+        let image = if extension == "svg" || extension == "svgz" {
+            rasterize_svg(input)?
+        } else {
+            load_image(input, options)?
+        };
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes: crate::image_text::image_to_text(&image).into_bytes(),
+        }]);
+    }
+
     convert_text(input_name, input, target)
 }
 
