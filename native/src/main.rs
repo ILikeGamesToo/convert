@@ -4784,6 +4784,7 @@ fn main() {
                 OutputFormat::Gzip,
                 OutputFormat::Svg,
                 OutputFormat::Svgz,
+                OutputFormat::Html,
                 OutputFormat::Apng,
                 OutputFormat::Jxl,
                 OutputFormat::Avif,
@@ -4984,6 +4985,7 @@ fn main() {
             OutputFormat::Gzip,
             OutputFormat::Svg,
             OutputFormat::Svgz,
+            OutputFormat::Html,
             OutputFormat::Apng,
             OutputFormat::Jxl,
             OutputFormat::Avif,
@@ -5496,6 +5498,7 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
+                OutputFormat::Html,
             ]);
             assert_eq!(available_targets(Some(input)), expected, "{input:?}");
         }
@@ -5511,6 +5514,7 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
+                OutputFormat::Html,
             ]);
             assert_eq!(available_targets(Some(input)), expected, "{input:?}");
         }
@@ -5542,7 +5546,8 @@ fn main() {
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
-                OutputFormat::Gzip
+                OutputFormat::Gzip,
+                OutputFormat::Html
             ]
         );
     }
@@ -5822,7 +5827,8 @@ fn main() {
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
-                OutputFormat::Gzip
+                OutputFormat::Gzip,
+                OutputFormat::Html
             ]
         );
     }

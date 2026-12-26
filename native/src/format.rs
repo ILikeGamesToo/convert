@@ -598,6 +598,9 @@ impl OutputFormat {
                     || is_data_extension(&extension)
                     || is_pdf_extension(&extension)
                     || is_rtf_extension(&extension)
+                    || is_image_input_extension(&extension)
+                    || is_audio_extension(&extension)
+                    || is_video_input_extension(&extension)
             }
             Self::Markdown => {
                 is_epub_extension(&extension)
@@ -1174,6 +1177,37 @@ mod tests {
             .find(|handler| handler.input == input_format::InputFormat::Pdf)
             .unwrap();
         assert!(pdf.outputs.contains(&OutputFormat::Docx));
+    }
+
+    #[test]
+    fn html_embeds_images_audio_and_video_as_data_urls() {
+        let png = crate::test_support::png_fixture();
+        let files = crate::convert::convert_bytes("photo.png", &png, OutputFormat::Html).unwrap();
+        let html = String::from_utf8_lossy(&files[0].bytes);
+        assert!(html.contains("<img src=\"data:image/png;base64,"), "{html}");
+
+        let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>";
+        let files = crate::convert::convert_bytes("icon.svg", svg, OutputFormat::Html).unwrap();
+        let html = String::from_utf8_lossy(&files[0].bytes);
+        assert!(html.contains("shadowrootmode=\"open\""), "{html}");
+
+        let mp3 = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/metadata-tone.mp3"),
+        )
+        .unwrap();
+        let files = crate::convert::convert_bytes("tone.mp3", &mp3, OutputFormat::Html).unwrap();
+        let html = String::from_utf8_lossy(&files[0].bytes);
+        assert!(html.contains("<audio controls>"), "{html}");
+        assert!(html.contains("data:audio/mpeg;base64,"), "{html}");
+
+        let mp4 = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/sample-video.mp4"),
+        )
+        .unwrap();
+        let files = crate::convert::convert_bytes("clip.mp4", &mp4, OutputFormat::Html).unwrap();
+        let html = String::from_utf8_lossy(&files[0].bytes);
+        assert!(html.contains("<video controls>"), "{html}");
+        assert!(html.contains("data:video/mp4;base64,"), "{html}");
     }
 
     #[test]
