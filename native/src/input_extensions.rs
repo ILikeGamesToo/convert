@@ -4,7 +4,7 @@
 pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "ico", "pnm", "pbm", "pgm", "ppm",
     "pam", "tga", "qoi", "hdr", "ff", "dds", "svg", "svgz", "avif", "heic", "heif", "apng", "jxl",
-    "gif87", "jng",
+    "gif87", "jng", "psd",
 ];
 
 /// Text and data extensions accepted by the conversion engine.

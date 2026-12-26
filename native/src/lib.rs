@@ -26,6 +26,7 @@ mod office_pdf;
 mod office_write;
 mod options;
 mod pdf;
+mod psd;
 mod shared;
 mod streaming;
 #[cfg(test)]

@@ -28,6 +28,8 @@ pub enum InputFormat {
     Jxl,
     /// JPEG Network Graphics.
     Jng,
+    /// Photoshop PSD, decoded from its composite image.
+    Psd,
     Text,
     Csv,
     Json,
@@ -77,7 +79,7 @@ pub enum InputFormat {
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 53] = [
+    pub const SELECTABLE: [Self; 54] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -98,6 +100,7 @@ impl InputFormat {
         Self::Apng,
         Self::Jxl,
         Self::Jng,
+        Self::Psd,
         Self::Text,
         Self::Csv,
         Self::Json,
@@ -154,6 +157,7 @@ impl InputFormat {
             Self::Apng => "APNG image",
             Self::Jxl => "JPEG XL image",
             Self::Jng => "JNG image",
+            Self::Psd => "Photoshop PSD image",
             Self::Text => "Plain text",
             Self::Csv => "CSV data",
             Self::Json => "JSON data",
@@ -213,6 +217,7 @@ impl InputFormat {
             Self::Apng => "Animated Portable Network Graphics",
             Self::Jxl => "JPEG XL image",
             Self::Jng => "JPEG Network Graphics",
+            Self::Psd => "Adobe Photoshop document",
             Self::Text => "Plain text and text encodings",
             Self::Csv => "Comma-separated values",
             Self::Json => "JavaScript Object Notation",
@@ -271,6 +276,7 @@ impl InputFormat {
             Self::Apng => "APNG",
             Self::Jxl => "JXL",
             Self::Jng => "JNG",
+            Self::Psd => "PSD",
             Self::Text => "TXT",
             Self::Csv => "CSV",
             Self::Json => "JSON",
@@ -330,6 +336,7 @@ impl InputFormat {
             Self::Apng => "apng",
             Self::Jxl => "jxl",
             Self::Jng => "jng",
+            Self::Psd => "psd",
             Self::Text => "txt",
             Self::Csv => "csv",
             Self::Json => "json",
@@ -389,6 +396,7 @@ impl InputFormat {
                 | Self::Apng
                 | Self::Jxl
                 | Self::Jng
+                | Self::Psd
         )
     }
 
@@ -470,6 +478,7 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "apng" => InputFormat::Apng,
         "jxl" => InputFormat::Jxl,
         "jng" => InputFormat::Jng,
+        "psd" => InputFormat::Psd,
         "txt" => InputFormat::Text,
         "csv" | "tsv" => InputFormat::Csv,
         "json" => InputFormat::Json,
@@ -583,6 +592,9 @@ fn sniff(bytes: &[u8]) -> Option<InputFormat> {
     }
     if bytes.starts_with(b"DDS ") {
         return Some(InputFormat::Dds);
+    }
+    if bytes.starts_with(b"8BPS") {
+        return Some(InputFormat::Psd);
     }
     if bytes.starts_with(b"%PDF-") {
         return Some(InputFormat::Pdf);
@@ -733,6 +745,7 @@ mod tests {
             ("image.apng", InputFormat::Apng),
             ("image.jxl", InputFormat::Jxl),
             ("image.jng", InputFormat::Jng),
+            ("image.psd", InputFormat::Psd),
             ("notes.txt", InputFormat::Text),
             ("data.csv", InputFormat::Csv),
             ("data.tsv", InputFormat::Csv),
