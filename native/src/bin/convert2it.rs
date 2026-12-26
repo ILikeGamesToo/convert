@@ -136,7 +136,8 @@ fn print_format_registry() {
          _children) and written back with the fromJson rules; XML to CSV flattens repeated \
          elements into rows. CSV, TSV, JSON, XML, text, HTML/Markdown tables and \
          DOCX/ODT/PPTX tables can be written as an XLSX workbook. Tabular data also \
-         becomes an HTML table or a PDF through the same layout engine."
+         becomes an HTML table or a PDF through the same layout engine. PDF text \
+         extraction also feeds CSV, HTML, Markdown, JSON and XML."
     );
     println!();
     println!(

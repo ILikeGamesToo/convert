@@ -436,9 +436,11 @@ impl OutputFormat {
                     || is_ebook_extension(&extension)
             }
             Self::Csv | Self::Json => {
-                is_data_extension(&extension) || is_office_extension(&extension)
+                is_data_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_pdf_extension(&extension)
             }
-            Self::Xml => is_data_extension(&extension),
+            Self::Xml => is_data_extension(&extension) || is_pdf_extension(&extension),
             Self::Yaml | Self::Toml => is_data_extension(&extension),
             Self::TextUtf8NoBom
             | Self::TextUtf8Bom
@@ -498,12 +500,14 @@ impl OutputFormat {
                     || is_markdown_extension(&extension)
                     || is_office_extension(&extension)
                     || is_data_extension(&extension)
+                    || is_pdf_extension(&extension)
             }
             Self::Markdown => {
                 is_epub_extension(&extension)
                     || is_html_extension(&extension)
                     || is_office_extension(&extension)
                     || is_data_extension(&extension)
+                    || is_pdf_extension(&extension)
             }
         }
     }

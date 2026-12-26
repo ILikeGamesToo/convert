@@ -574,6 +574,34 @@ mod tests {
         ));
     }
     #[test]
+    fn extracts_pdf_text_to_csv_html_markdown_json_and_xml() {
+        let pdf = convert_bytes(
+            "notes.txt",
+            b"Hello from PDF\nSecond line\n",
+            OutputFormat::Pdf,
+        )
+        .unwrap();
+        let csv = convert_bytes("notes.pdf", &pdf[0].bytes, OutputFormat::Csv).unwrap();
+        let csv = String::from_utf8(csv[0].bytes.clone()).unwrap();
+        assert!(csv.contains("Hello from PDF"), "{csv}");
+
+        let html = convert_bytes("notes.pdf", &pdf[0].bytes, OutputFormat::Html).unwrap();
+        let html = String::from_utf8(html[0].bytes.clone()).unwrap();
+        assert!(html.contains("<pre>"), "{html}");
+        assert!(html.contains("Hello from PDF"), "{html}");
+
+        let markdown = convert_bytes("notes.pdf", &pdf[0].bytes, OutputFormat::Markdown).unwrap();
+        assert!(String::from_utf8_lossy(&markdown[0].bytes).contains("Hello from PDF"));
+
+        let json = convert_bytes("notes.pdf", &pdf[0].bytes, OutputFormat::Json).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json[0].bytes).unwrap();
+        assert!(value.as_str().unwrap().contains("Hello from PDF"));
+
+        let xml = convert_bytes("notes.pdf", &pdf[0].bytes, OutputFormat::Xml).unwrap();
+        assert!(String::from_utf8_lossy(&xml[0].bytes).contains("<text>"));
+    }
+
+    #[test]
     fn applies_pdf_page_font_and_margin_options() {
         let text = "Hello, PDF!\n".repeat(120);
         let converted = convert_bytes_with_options(

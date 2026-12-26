@@ -211,6 +211,16 @@ pub fn convert_bytes_with_video_control(
             | OutputFormat::TextUtf16Be
             | OutputFormat::TextUtf32Le
             | OutputFormat::TextUtf32Be => encode_text(&text, target)?,
+            OutputFormat::Csv => crate::data::text_to_csv(&text)?,
+            OutputFormat::Json => serde_json::to_vec_pretty(&serde_json::Value::String(text))?,
+            OutputFormat::Xml => crate::data::json_to_xml(&serde_json::json!({ "text": text }))
+                .into_bytes(),
+            OutputFormat::Markdown => text.into_bytes(),
+            OutputFormat::Html => format!(
+                "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><pre>{}</pre></body></html>",
+                crate::html_pdf::escape_xml(&text)
+            )
+            .into_bytes(),
             _ => return Err(unsupported(&extension, target)),
         };
         return Ok(vec![ConvertedFile {
