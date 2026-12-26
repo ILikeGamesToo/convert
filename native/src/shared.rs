@@ -148,6 +148,11 @@ pub(crate) fn is_apng_input(bytes: &[u8]) -> bool {
     false
 }
 
+/// Whether `bytes` begin with the JNG signature.
+pub(crate) fn is_jng_input(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x8bJNG\r\n\x1a\n")
+}
+
 /// Whether `bytes` start with the JPEG XL codestream signature (`FF 0A`) or
 /// the JXL container signature.
 pub(crate) fn is_jxl_input(bytes: &[u8]) -> bool {

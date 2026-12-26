@@ -138,6 +138,10 @@ document Chrome wrote, and RAR and 7z reading for the comic re-pack path.
   ```
 - `sample-jxl.jxl` — a 64×64 lossless JPEG XL still image: four solid 32×32 quadrants (red, green, blue, white), 60 bytes. Generated with `cjxl` 0.7.0 from a PNG drawn with ImageMagick, so it is an independent encoder's output rather than this app's own:
 - `sample-animated.jxl` — a 64×64 animated JPEG XL image: three solid frames (red, green, blue) with durations 100 ms, 200 ms and 300 ms and a loop count of 3, 91 bytes. Generated with `jxl-encoder` 0.4.1 as a one-off fixture generator (it is AGPL-3.0-only or commercial, so it is **not** a dependency of this app; only its output is committed). The test decodes it with `jxl-oxide` and checks every frame, delay and the loop count:
+- `sample.jng` — a 64×64 JNG: four solid 32×32 quadrants (red, green, blue, white), 409 bytes. Generated with ImageMagick 6.9.11 from a PNG drawn with ImageMagick, so it is an independent encoder's output; the JPEG is lossy, so the test compares each quadrant within a tolerance of 4.
+- `sample-alpha.jng` — a 16×16 JNG with a translucent red square on a transparent background, 523 bytes, with the alpha mask in PNG-style `IDAT` chunks. Generated with ImageMagick 6.9.11; the test checks the exact alpha values and the reddish centre.
+- `sample-jdaa.jng` — the same 16×16 alpha image with the alpha mask stored as a JPEG grayscale `JDAA` datastream (`alpha_compression_method` 8), 800 bytes. Built from `sample-alpha.jng` by replacing its `IDAT` chunks with a JPEG of the extracted alpha channel and setting the JHDR alpha compression byte to 8; the test checks the alpha is near 128 and the centre is reddish.
+- `sample-gray.jng` — a 16×16 grayscale JNG (`color_type` 8) with a black-to-white vertical gradient, 176 bytes. Generated with ImageMagick 6.9.11; the test checks the top is dark, the bottom is bright and the channels are equal.
 - `sample-chrome.pdf` — a one-page A4 PDF written by Chrome 158's own PDF
   backend from `pdf-source.html`, 55 KB. The page carries Abel text in two
   sizes, an inline SVG with five coloured shapes, and a bordered table, so the

@@ -17,7 +17,7 @@ The same data is available from the library as `native_format_registry()`.
 
 | Area | Inputs | Native outputs | Notes |
 | --- | --- | --- | --- |
-| Raster images | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, DDS, SVG, AVIF, HEIC/HEIF, JPEG XL | PNG, APNG, JPEG, WebP, GIF, GIF87a, BMP, TIFF, ICO, PBM/PGM/PPM/PAM, TGA, QOI, HDR, Farbfeld, PDF, SVG trace, MP4 (from GIF), JPEG XL, AVIF | SVG input is rasterized with a size/pixel limit, and every raster input can also be traced to a new SVG with its own limits; see [Vector tracing](#vector-tracing). DDS is input-only. AVIF and HEIC are decoded in-process by pure-Rust crates, with no external tool and no C library to install; AVIF is also encoded in-process (still and animated), while HEIC is input-only. EXIF and ICC profiles are carried between the targets that store them; see [Metadata](#metadata). A GIF is also an animation, so it fills an MP4 container: its frames are re-encoded to H.264 with the source size and frame timing kept. WebP output is lossy VP8 at quality 75 by default, with a per-conversion quality setting (1-100) and a lossless toggle; an animated GIF or WebP converted to WebP keeps every frame, its per-frame delays, its loop count and its EXIF/ICC blocks, and a single-frame source still produces a still WebP. Animated GIF and WebP converted to GIF keep every frame, per-frame delays (rounded to GIF's 10 ms centiseconds) and loop count; GIF output is palette-based (256 colours per frame, 1-bit alpha) and has no quality or lossless setting, matching the website's GIF writer. APNG is read and written in pure Rust; see [Animated images](#animated-images). |
+| Raster images | PNG, APNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, DDS, SVG, AVIF, HEIC/HEIF, JPEG XL, JNG | PNG, APNG, JPEG, WebP, GIF, GIF87a, BMP, TIFF, ICO, PBM/PGM/PPM/PAM, TGA, QOI, HDR, Farbfeld, PDF, SVG trace, MP4 (from GIF), JPEG XL, AVIF, JNG | SVG input is rasterized with a size/pixel limit, and every raster input can also be traced to a new SVG with its own limits; see [Vector tracing](#vector-tracing). DDS is input-only. AVIF and HEIC are decoded in-process by pure-Rust crates, with no external tool and no C library to install; AVIF is also encoded in-process (still and animated), while HEIC is input-only. EXIF and ICC profiles are carried between the targets that store them; see [Metadata](#metadata). A GIF is also an animation, so it fills an MP4 container: its frames are re-encoded to H.264 with the source size and frame timing kept. WebP output is lossy VP8 at quality 75 by default, with a per-conversion quality setting (1-100) and a lossless toggle; an animated GIF or WebP converted to WebP keeps every frame, its per-frame delays, its loop count and its EXIF/ICC blocks, and a single-frame source still produces a still WebP. Animated GIF and WebP converted to GIF keep every frame, per-frame delays (rounded to GIF's 10 ms centiseconds) and loop count; GIF output is palette-based (256 colours per frame, 1-bit alpha) and has no quality or lossless setting, matching the website's GIF writer. APNG is read and written in pure Rust; see [Animated images](#animated-images). |
 | Text and data | TXT, CSV, JSON, YAML, TOML | PDF, text encodings, CSV, JSON, YAML, TOML | CSV/JSON/YAML/TOML conversions use the same tabular rules as the web handlers. |
 | Office documents | DOCX, XLSX/XLS, PPTX, ODT, ODS | Text and the text encodings, CSV, JSON | Content is extracted, never rendered. A document becomes Markdown-shaped text with its headings, lists and tables in reading order, a presentation becomes its slides' text in presentation order, and a workbook becomes one CSV per sheet or one JSON document. The container's own parts decide which format a file is, before its extension does. See [Office documents as data](#office-documents-as-data). |
 | PDF | PDF | PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, SVG pages, text encodings | Text extraction uses `pdf-extract`. Pages rasterise in-process through `hayro` or vectorise through `hayro-svg`, one file per page; see [PDF rasterisation](#pdf-rasterisation) and [PDF page SVGs](#pdf-page-svgs) for the scale, the naming and the limits. |
@@ -96,6 +96,19 @@ redistributing a decoder walks into, and a permissive copyright licence from the
 decoder author grants no patent rights. That decision is recorded here
 deliberately. Do not re-open it as though it were an oversight, and do not add a
 second HEVC implementation without the same decision.
+
+## JNG
+
+JNG is decoded and encoded in pure Rust. The container is PNG-style chunks
+around a JPEG datastream (`JDAT`); the JPEG is decoded by the `image` crate and
+the optional alpha mask is read from either the PNG grayscale `IDAT` chunks
+(wrapped in a synthetic grayscale PNG so every bit depth, filter and interlace
+mode is handled) or the JPEG grayscale `JDAA` chunks. Encoding writes a baseline
+JPEG and, when the image has transparency, an 8-bit PNG-style `IDAT` alpha mask;
+opaque images carry no alpha chunks. What is not: 12-bit JPEG
+(`image_sample_depth` 12) is refused with a typed error, and EXIF/ICC metadata
+is not carried into JNG. JNG is still-only: an animated source written as JNG
+takes its first frame.
 
 ## Animated images
 

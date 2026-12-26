@@ -86,10 +86,12 @@ pub enum OutputFormat {
     Avif,
     /// GIF87a: a still GIF with no extensions.
     Gif87,
+    /// JPEG Network Graphics.
+    Jng,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 55] = [
+    pub const ALL: [Self; 56] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -145,6 +147,7 @@ impl OutputFormat {
         Self::Jxl,
         Self::Avif,
         Self::Gif87,
+        Self::Jng,
     ];
 
     pub fn label(self) -> &'static str {
@@ -204,6 +207,7 @@ impl OutputFormat {
             Self::Jxl => "JPEG XL image",
             Self::Avif => "AVIF image",
             Self::Gif87 => "GIF87a image",
+            Self::Jng => "JNG image",
         }
     }
 
@@ -211,7 +215,8 @@ impl OutputFormat {
     /// module rather than `image`, so it is not in [`Self::image_format`] but
     /// is still an image target.
     pub fn is_image_target(self) -> bool {
-        self.image_format().is_some() || matches!(self, Self::Jxl | Self::Avif | Self::Gif87)
+        self.image_format().is_some()
+            || matches!(self, Self::Jxl | Self::Avif | Self::Gif87 | Self::Jng)
     }
 
     pub(crate) fn image_format(self) -> Option<image::ImageFormat> {
@@ -314,6 +319,7 @@ impl OutputFormat {
             Self::Jxl => "jxl",
             Self::Avif => "avif",
             Self::Gif87 => "gif87",
+            Self::Jng => "jng",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -366,7 +372,7 @@ impl OutputFormat {
             }
             // APNG is an image target: a video source would only give a still
             // frame, so video inputs do not offer it.
-            Self::Apng | Self::Jxl | Self::Avif | Self::Gif87 => {
+            Self::Apng | Self::Jxl | Self::Avif | Self::Gif87 | Self::Jng => {
                 is_image_input_extension(&extension) || is_pdf_extension(&extension)
             }
             Self::Bmp
@@ -880,5 +886,30 @@ mod tests {
             .find(|handler| handler.input == input_format::InputFormat::Gif)
             .unwrap();
         assert!(gif.outputs.contains(&OutputFormat::Gif87));
+    }
+
+    #[test]
+    fn jng_is_an_image_target_for_image_inputs() {
+        assert_eq!(OutputFormat::Jng.extension(), "jng");
+        assert_eq!(OutputFormat::Jng.label(), "JNG image");
+        assert_eq!(OutputFormat::from_extension("jng"), Some(OutputFormat::Jng));
+        assert!(OutputFormat::Jng.supports_input("photo.png"));
+        assert!(OutputFormat::Jng.supports_input("animation.gif"));
+        assert!(OutputFormat::Jng.supports_input("photo.jng"));
+        assert!(!OutputFormat::Jng.supports_input("movie.mp4"));
+        assert!(!OutputFormat::Jng.supports_input("song.mp3"));
+        assert!(OutputFormat::Png.supports_input("photo.jng"));
+        assert!(OutputFormat::Gif.supports_input("photo.jng"));
+
+        let registry = native_format_registry();
+        let jng = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Jng)
+            .unwrap();
+        assert_eq!(jng.canonical_extension, Some("jng"));
+        assert!(jng.outputs.contains(&OutputFormat::Jng));
+        assert!(jng.outputs.contains(&OutputFormat::Png));
+        assert!(jng.outputs.contains(&OutputFormat::Gif));
+        assert!(jng.outputs.contains(&OutputFormat::Webp));
     }
 }

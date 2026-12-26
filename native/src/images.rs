@@ -16,6 +16,7 @@ pub(crate) mod avif_anim;
 pub(crate) mod gif87;
 pub(crate) mod gif_anim;
 pub(crate) mod heic;
+pub(crate) mod jng;
 pub(crate) mod jxl;
 pub(crate) mod webp_anim;
 
@@ -102,6 +103,8 @@ pub(crate) fn load_image(
         heic::decode(input)?
     } else if crate::shared::is_jxl_input(input) {
         jxl::decode_still(input)?
+    } else if crate::shared::is_jng_input(input) {
+        jng::decode(input)?
     } else if crate::shared::is_apng_input(input) {
         // A still PNG target takes the first animation frame, not a separate
         // default image that APNG uses as a thumbnail.
@@ -382,6 +385,9 @@ pub(crate) fn encode_image_with_metadata(
     }
     if target == OutputFormat::Gif87 {
         return gif87::encode_still(&image, options);
+    }
+    if target == OutputFormat::Jng {
+        return jng::encode(&image, metadata, options);
     }
     let format = target
         .image_format()

@@ -125,6 +125,8 @@ pub enum ConvertError {
     AvifEncode(String),
     #[error("could not encode the GIF87a image: {0}")]
     Gif87(String),
+    #[error("could not decode the JNG image: {0}")]
+    Jng(String),
     #[error("could not decode the JPEG XL image: {0}")]
     Jxl(String),
     #[error("could not encode the JPEG XL image: {0}")]

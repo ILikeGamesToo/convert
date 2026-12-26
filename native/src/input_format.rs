@@ -26,6 +26,8 @@ pub enum InputFormat {
     Apng,
     /// JPEG XL, still or animated.
     Jxl,
+    /// JPEG Network Graphics.
+    Jng,
     Text,
     Csv,
     Json,
@@ -74,7 +76,7 @@ pub enum InputFormat {
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 51] = [
+    pub const SELECTABLE: [Self; 52] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -94,6 +96,7 @@ impl InputFormat {
         Self::Heic,
         Self::Apng,
         Self::Jxl,
+        Self::Jng,
         Self::Text,
         Self::Csv,
         Self::Json,
@@ -148,6 +151,7 @@ impl InputFormat {
             Self::Heic => "HEIC image",
             Self::Apng => "APNG image",
             Self::Jxl => "JPEG XL image",
+            Self::Jng => "JNG image",
             Self::Text => "Plain text",
             Self::Csv => "CSV data",
             Self::Json => "JSON data",
@@ -205,6 +209,7 @@ impl InputFormat {
             Self::Heic => "High Efficiency Image File Format (HEVC)",
             Self::Apng => "Animated Portable Network Graphics",
             Self::Jxl => "JPEG XL image",
+            Self::Jng => "JPEG Network Graphics",
             Self::Text => "Plain text and text encodings",
             Self::Csv => "Comma-separated values",
             Self::Json => "JavaScript Object Notation",
@@ -261,6 +266,7 @@ impl InputFormat {
             Self::Heic => "HEIC",
             Self::Apng => "APNG",
             Self::Jxl => "JXL",
+            Self::Jng => "JNG",
             Self::Text => "TXT",
             Self::Csv => "CSV",
             Self::Json => "JSON",
@@ -318,6 +324,7 @@ impl InputFormat {
             Self::Heic => "heic",
             Self::Apng => "apng",
             Self::Jxl => "jxl",
+            Self::Jng => "jng",
             Self::Text => "txt",
             Self::Csv => "csv",
             Self::Json => "json",
@@ -375,6 +382,7 @@ impl InputFormat {
                 | Self::Heic
                 | Self::Apng
                 | Self::Jxl
+                | Self::Jng
         )
     }
 
@@ -450,6 +458,7 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "heic" | "heif" => InputFormat::Heic,
         "apng" => InputFormat::Apng,
         "jxl" => InputFormat::Jxl,
+        "jng" => InputFormat::Jng,
         "txt" => InputFormat::Text,
         "csv" => InputFormat::Csv,
         "json" => InputFormat::Json,
@@ -519,6 +528,9 @@ fn sniff(bytes: &[u8]) -> Option<InputFormat> {
     }
     if crate::shared::is_jxl_input(bytes) {
         return Some(InputFormat::Jxl);
+    }
+    if crate::shared::is_jng_input(bytes) {
+        return Some(InputFormat::Jng);
     }
     if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
         return Some(InputFormat::Jpeg);
@@ -699,6 +711,7 @@ mod tests {
             ("image.heif", InputFormat::Heic),
             ("image.apng", InputFormat::Apng),
             ("image.jxl", InputFormat::Jxl),
+            ("image.jng", InputFormat::Jng),
             ("notes.txt", InputFormat::Text),
             ("data.csv", InputFormat::Csv),
             ("data.json", InputFormat::Json),
