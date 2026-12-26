@@ -16,30 +16,22 @@
 //! how to find.
 
 use crate::convert::ConvertedFile;
-use crate::document::PdfOrientation;
 use crate::error::ConvertError;
 use crate::format::OutputFormat;
+use crate::html_pdf::{
+    page_setup, prepare_image, render_html, PageSetup, RenderError, MAX_HTML_BYTES, MAX_IMAGES,
+    MAX_IMAGE_BYTES,
+};
 use crate::office::{self, OfficeKind};
 use crate::options::ConversionOptions;
 use crate::shared::{file_extension, output_name};
 use calamine::Data;
-use printpdf::html::{build_font_pool, SharedFontPool};
-use printpdf::{Base64OrRaw, GeneratePdfOptions, PdfDocument, PdfSaveOptions};
+use printpdf::Base64OrRaw;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader as XmlReader;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Cursor;
 use std::path::Path;
-use std::sync::OnceLock;
-
-/// The largest HTML document this module will hand to the layout engine.
-const MAX_HTML_BYTES: usize = 64 * 1024 * 1024;
-
-/// The largest number of embedded images one document may carry into the PDF.
-const MAX_IMAGES: usize = 512;
-
-/// The largest single image part read out of an office package.
-const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// English Metric Units per CSS pixel: 914400 EMU per inch, 96 CSS px per inch.
 const EMU_PER_PX: f64 = 9_525.0;
@@ -66,75 +58,6 @@ img { max-width: 100%; }
 .page-break { break-before: page; }
 "#;
 
-/// The vendored faces, keyed by the family name the generated CSS uses.
-const FONT_FACES: [(&str, &[u8]); 11] = [
-    (
-        "Liberation Sans",
-        include_bytes!("../assets/fonts/LiberationSans-Regular.ttf"),
-    ),
-    (
-        "Liberation Sans Bold",
-        include_bytes!("../assets/fonts/LiberationSans-Bold.ttf"),
-    ),
-    (
-        "Liberation Sans Italic",
-        include_bytes!("../assets/fonts/LiberationSans-Italic.ttf"),
-    ),
-    (
-        "Liberation Sans Bold Italic",
-        include_bytes!("../assets/fonts/LiberationSans-BoldItalic.ttf"),
-    ),
-    (
-        "Liberation Serif",
-        include_bytes!("../assets/fonts/LiberationSerif-Regular.ttf"),
-    ),
-    (
-        "Liberation Serif Bold",
-        include_bytes!("../assets/fonts/LiberationSerif-Bold.ttf"),
-    ),
-    (
-        "Liberation Serif Italic",
-        include_bytes!("../assets/fonts/LiberationSerif-Italic.ttf"),
-    ),
-    (
-        "Liberation Serif Bold Italic",
-        include_bytes!("../assets/fonts/LiberationSerif-BoldItalic.ttf"),
-    ),
-    (
-        "Liberation Mono",
-        include_bytes!("../assets/fonts/LiberationMono-Regular.ttf"),
-    ),
-    (
-        "Liberation Mono Bold",
-        include_bytes!("../assets/fonts/LiberationMono-Bold.ttf"),
-    ),
-    (
-        "Droid Sans Fallback",
-        include_bytes!("../assets/fonts/DroidSansFallbackFull.ttf"),
-    ),
-];
-
-fn vendored_fonts() -> &'static BTreeMap<String, Base64OrRaw> {
-    static FONTS: OnceLock<BTreeMap<String, Base64OrRaw>> = OnceLock::new();
-    FONTS.get_or_init(|| {
-        FONT_FACES
-            .iter()
-            .map(|(name, bytes)| ((*name).to_owned(), Base64OrRaw::Raw(bytes.to_vec())))
-            .collect()
-    })
-}
-
-fn font_pool() -> &'static SharedFontPool {
-    static POOL: OnceLock<SharedFontPool> = OnceLock::new();
-    POOL.get_or_init(|| {
-        let raw: BTreeMap<String, Vec<u8>> = FONT_FACES
-            .iter()
-            .map(|(name, bytes)| ((*name).to_owned(), bytes.to_vec()))
-            .collect();
-        build_font_pool(&raw, Some(&[]))
-    })
-}
-
 /// Whether this office kind has a PDF renderer. ODT, ODS and the legacy XLS
 /// stay on the text/data path.
 pub(crate) fn supports_kind(kind: OfficeKind) -> bool {
@@ -144,13 +67,6 @@ pub(crate) fn supports_kind(kind: OfficeKind) -> bool {
 /// Whether a bare extension names an office format this module renders to PDF.
 pub(crate) fn supports_extension(extension: &str) -> bool {
     matches!(extension, "docx" | "pptx" | "xlsx")
-}
-
-#[derive(Clone, Copy)]
-struct PageSetup {
-    width_mm: f32,
-    height_mm: f32,
-    margin_mm: f32,
 }
 
 struct Rendered {
@@ -194,7 +110,15 @@ pub(crate) fn convert(
             "the document is too large to render as PDF".to_owned(),
         ));
     }
-    let bytes = render_html(&html, rendered.images, rendered.setup, &title)?;
+    let bytes =
+        render_html(&html, rendered.images, rendered.setup, &title).map_err(
+            |error| match error {
+                RenderError::Failed(message) => ConvertError::OfficePdf(message),
+                RenderError::TooManyPages { pages, max } => {
+                    ConvertError::PdfTooManyPages { pages, max }
+                }
+            },
+        )?;
     Ok(vec![ConvertedFile {
         name: output_name(input_name, OutputFormat::Pdf.extension()),
         bytes,
@@ -208,75 +132,6 @@ fn document_html(title: &str, body: &str) -> String {
         CSS,
         body
     )
-}
-
-fn render_html(
-    html: &str,
-    images: BTreeMap<String, Base64OrRaw>,
-    setup: PageSetup,
-    title: &str,
-) -> Result<Vec<u8>, ConvertError> {
-    let fonts = vendored_fonts().clone();
-    let pool = font_pool().clone();
-    let options = GeneratePdfOptions {
-        page_width: Some(setup.width_mm),
-        page_height: Some(setup.height_mm),
-        margin_top: Some(setup.margin_mm),
-        margin_right: Some(setup.margin_mm),
-        margin_bottom: Some(setup.margin_mm),
-        margin_left: Some(setup.margin_mm),
-        show_page_numbers: Some(false),
-        tagged: Some(true),
-        ..Default::default()
-    };
-    let html = html.to_owned();
-    let title = title.to_owned();
-    // printpdf 0.14 and azul-layout 0.0.x are young; a panic on a malformed
-    // document must become a typed error rather than take the app down.
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut warnings = Vec::new();
-        let mut document = PdfDocument::from_html_with_cache(
-            &html,
-            &images,
-            &fonts,
-            &options,
-            &mut warnings,
-            Some(pool),
-        )
-        .map_err(ConvertError::OfficePdf)?;
-        if document.pages.len() > crate::document::MAX_PDF_PAGES {
-            return Err(ConvertError::PdfTooManyPages {
-                pages: document.pages.len(),
-                max: crate::document::MAX_PDF_PAGES,
-            });
-        }
-        document.metadata.info.document_title = title;
-        Ok::<Vec<u8>, ConvertError>(document.save(&PdfSaveOptions::default(), &mut warnings))
-    }));
-    match result {
-        Ok(result) => result,
-        Err(_) => Err(ConvertError::OfficePdf(
-            "the PDF renderer stopped on a malformed document".to_owned(),
-        )),
-    }
-}
-
-fn page_setup(options: &ConversionOptions) -> PageSetup {
-    let (width_pt, height_pt) = options.pdf_page_size.dimensions();
-    let (width_pt, height_pt) = match options.pdf_orientation {
-        PdfOrientation::Portrait => (width_pt, height_pt),
-        PdfOrientation::Landscape => (height_pt, width_pt),
-    };
-    let width_mm = width_pt * 25.4 / 72.0;
-    let height_mm = height_pt * 25.4 / 72.0;
-    let margin_mm = (options.pdf_margin as f32 * 25.4 / 72.0)
-        .min(width_mm.min(height_mm) * 0.4)
-        .max(0.0);
-    PageSetup {
-        width_mm,
-        height_mm,
-        margin_mm,
-    }
 }
 
 // ---- Shared XML and image helpers -----------------------------------------
@@ -511,58 +366,6 @@ fn add_image(
         "<img src=\"{key}\" width=\"{attr_width}\" height=\"{attr_height}\" style=\"width:{width:.2}px;height:{height:.2}px\" alt=\"{}\"/>",
         escape_xml(alt)
     )))
-}
-
-type PreparedImage = (Vec<u8>, Option<(f64, f64)>);
-
-fn prepare_image(bytes: &[u8]) -> Option<PreparedImage> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Some((bytes.to_vec(), png_dimensions(bytes)));
-    }
-    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        let dimensions = image::ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .ok()?
-            .into_dimensions()
-            .ok()
-            .map(|(width, height)| (width as f64, height as f64));
-        return Some((bytes.to_vec(), dimensions));
-    }
-    if looks_like_svg(bytes) {
-        let image = crate::images::rasterize_svg(bytes).ok()?;
-        let dimensions = Some((image.width() as f64, image.height() as f64));
-        return Some((encode_png(image)?, dimensions));
-    }
-    let image = crate::images::load_image(bytes, ConversionOptions::default()).ok()?;
-    let dimensions = Some((image.width() as f64, image.height() as f64));
-    Some((encode_png(image)?, dimensions))
-}
-
-fn encode_png(image: image::DynamicImage) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    image
-        .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
-        .ok()?;
-    Some(out)
-}
-
-fn png_dimensions(bytes: &[u8]) -> Option<(f64, f64)> {
-    if bytes.len() < 24 {
-        return None;
-    }
-    let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
-    let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
-    if width == 0 || height == 0 {
-        None
-    } else {
-        Some((width as f64, height as f64))
-    }
-}
-
-fn looks_like_svg(bytes: &[u8]) -> bool {
-    let head = &bytes[..bytes.len().min(512)];
-    let text = String::from_utf8_lossy(head);
-    text.contains("<svg")
 }
 
 fn parse_vml_style(style: &str) -> Option<(f64, f64)> {

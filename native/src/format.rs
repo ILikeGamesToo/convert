@@ -402,6 +402,8 @@ impl OutputFormat {
                 extension == "txt"
                     || is_image_input_extension(&extension)
                     || crate::office_pdf::supports_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
             }
             Self::Text => {
                 is_data_extension(&extension)
@@ -650,6 +652,34 @@ mod tests {
             .unwrap();
         assert!(html.outputs.contains(&OutputFormat::Epub));
         assert!(html.outputs.contains(&OutputFormat::Markdown));
+    }
+
+    #[test]
+    fn html_and_markdown_offer_pdf() {
+        for name in [
+            "page.html",
+            "page.htm",
+            "page.xhtml",
+            "notes.md",
+            "notes.markdown",
+        ] {
+            assert!(OutputFormat::Pdf.supports_input(name), "{name}");
+        }
+        let registry = native_format_registry();
+        for input in [
+            input_format::InputFormat::Html,
+            input_format::InputFormat::Markdown,
+        ] {
+            let handler = registry
+                .iter()
+                .find(|handler| handler.input == input)
+                .unwrap();
+            assert!(
+                handler.outputs.contains(&OutputFormat::Pdf),
+                "{} does not offer PDF",
+                input.label()
+            );
+        }
     }
 
     #[test]

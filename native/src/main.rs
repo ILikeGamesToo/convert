@@ -1758,6 +1758,20 @@ impl ConvertApp {
                             "pt",
                         );
                     } else {
+                        if matches!(
+                            input_format,
+                            Some(InputFormat::Html | InputFormat::Markdown)
+                        ) {
+                            ui.add_space(14.0);
+                            pdf_choice_setting(
+                                ui,
+                                "Orientation",
+                                "pdf-orientation",
+                                &mut self.conversion_options.pdf_orientation,
+                                &PdfOrientation::ALL,
+                                PdfOrientation::label,
+                            );
+                        }
                         ui.add_space(14.0);
                         number_setting(
                             ui,
@@ -4642,6 +4656,18 @@ fn main() {
                 OutputFormat::Epub
             ]
         );
+    }
+
+    #[test]
+    fn html_and_markdown_files_offer_pdf() {
+        for input in [InputFormat::Html, InputFormat::Markdown] {
+            let targets = available_targets(Some(input));
+            assert!(
+                targets.contains(&OutputFormat::Pdf),
+                "{} does not offer PDF",
+                input.label()
+            );
+        }
     }
 
     #[test]

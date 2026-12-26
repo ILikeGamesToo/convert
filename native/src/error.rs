@@ -52,6 +52,8 @@ pub enum ConvertError {
     PdfTooManyPages { pages: usize, max: usize },
     #[error("could not render the office document to PDF: {0}")]
     OfficePdf(String),
+    #[error("could not render the document to PDF: {0}")]
+    MarkupPdf(String),
     #[error("the audio file has no decodable audio track")]
     NoAudioTrack,
     #[error("audio track {requested} does not exist; the file has {available} audio track(s)")]

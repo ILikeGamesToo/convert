@@ -25,6 +25,7 @@ The same data is available from the library as `native_format_registry()`.
 | Archives | ZIP, TAR, TAR.GZ/TGZ, GZIP, RAR 4/5, 7z | ZIP, CBZ, TAR, TAR.GZ, GZIP, extracted files | Extraction rejects absolute paths, `..`, drive prefixes, duplicates, oversized entries and excessive entry counts. RAR and 7z are read-only and decoded in-process by pure-Rust crates, so nothing external is installed. An archive input re-packs into the target container instead of being nested, which is what turns a CBR or CB7 into a readable CBZ. Encrypted archives are refused with a typed error, and a decode is bounded by a 120 s deadline and a 512 MiB dictionary cap. |
 | Video | MP4, MOV, M4V, WebM, MKV, AVI, WMV, MPEG, raw AV1 (AV1/IVF/OBU) | MP4, WebM, animated GIF, PNG/JPEG/WebP thumbnails, audio outputs | A pair whose codecs the target container already takes is stream-copied with `ffmpeg -c copy`; anything else is re-encoded (H.264/AAC for MP4, VP9/Opus for WebM, a palette GIF at 12 fps). AVI/WMV/MPEG and raw AV1 (AV1/IVF/OBU) always encode because only ffmpeg reads their codecs; raw AV1 carries no timestamps, so ffmpeg's 25 fps default applies. The copy decision is per stream, so an AV1+PCM MP4 copies its video and encodes only the audio. Frame/thumbnail extraction uses `ffmpeg` and then the normal image encoder; the GIF target produces the whole clip, not one frame. A GIF source becomes an MP4 and an MP3 or M4A source becomes an audio-only MP4 through the same route table, which is why those pairs need no second input kind. Requires `ffmpeg` on PATH, `CONVERT2IT_FFMPEG`/`FFMPEG`, or the CLI `--ffmpeg` override. Frame-accurate editing, quality selection and hardware encoders are not implemented. |
 | Ebooks | EPUB 2, EPUB 3 | EPUB, HTML, Markdown, text encodings | The container identifies the format, not the extension: a ZIP whose first entry is an uncompressed `mimetype` holding `application/epub+zip` is an EPUB. The spine gives the reading order and the navigation document or NCX gives the chapter titles. DRM is refused with a typed error and never attempted. MOBI and AZW3 are recognised by their PalmDOC header and refused by name, because no maintained crate reads them; see [Ebooks](#ebooks). |
+| HTML and Markdown | HTML/XHTML, Markdown | PDF, EPUB, HTML, Markdown, text encodings | HTML and Markdown render to PDF through the same `printpdf`/`azul-layout` engine and vendored fonts as office documents; Markdown is parsed as CommonMark with tables, footnotes, strikethrough and task lists, and HTML is normalised to XHTML with `html5ever`. Inline styles and `<style>` blocks are kept; scripts, external stylesheets, remote/relative images and inline SVG are dropped, and data-URL images are embedded. See [HTML and Markdown to PDF](#html-and-markdown-to-pdf). |
 | Fonts | TTF, OTF, WOFF, WOFF2, TTC/OTC | TTF, OTF, WOFF, WOFF2, SVG | Every font table is copied verbatim and only the container is rewritten, so outlines, advance widths, units-per-em, the cmap and the name table survive a conversion. TTF and OTF output relabel the container and keep the source outline format, so they differ only in file name; there is no `glyf`↔`CFF ` outline conversion (see Known gaps). A `.ttc`/`.otc` collection is converted from its first face. WOFF2 input reverses the `glyf`/`loca` transform; WOFF2 output uses the null transform the format allows. SVG output is the web handler's font specimen (one `<glyph>` per mapped codepoint), not a rasterisable text document. |
 
 ## Web-only handlers not yet ported
@@ -36,7 +37,9 @@ JavaScript/WASM libraries or
 external tools that do not have a verified native equivalent in this crate.
 The ebook family is no longer on that list for EPUB: the native app reads EPUB 2
 and 3 and writes EPUB from text, Markdown and HTML, and refuses MOBI/AZW3 by
-name. See [Ebooks](#ebooks).
+name. See [Ebooks](#ebooks). HTML and Markdown to PDF are native too, through
+the shared layout engine; the rest of the Pandoc/Typst graph (office format
+conversion, Typst input) stays on the web.
 
 Office documents used to be in that list and are not any more, but the native
 handler is narrower than the web app's two paths. The web app converts *between*
@@ -312,6 +315,58 @@ there, so the tracer writes white into those pixels before clustering while
 keeping the alpha. A transparent background large enough for the tracer to key
 out stays transparent; one it does not key out becomes white rather than a black
 shape.
+
+## HTML and Markdown to PDF
+
+HTML and Markdown render to PDF in-process through the same `printpdf` 0.14
+`from_html` (azul-layout) engine and vendored Liberation/Droid Sans Fallback
+fonts as office documents. Markdown is parsed as CommonMark with the tables,
+footnotes, strikethrough and task-list extensions (`pulldown-cmark`), then
+both inputs go through the same path: `html5ever` reads the markup into a DOM,
+the DOM is written back out as well-formed XHTML, and the layout engine
+paginates it. `printpdf` and `azul-layout` are pure Rust under
+MIT/BSD-3-Clause, so there is no C toolchain, no external tool and no network
+access at conversion time.
+
+**HTML.** The browser-grade `html5ever` parser accepts unclosed tags, bare
+entities and malformed nesting, and the serialiser closes every element and
+quotes every attribute. Inline `style` attributes and `<style>` blocks are
+kept, with the default stylesheet first and the document's own CSS after it so
+author rules win. Scripts, iframes, media, form controls, external stylesheets
+and `<link>`/`<meta>` elements are dropped; `<form>` and `<picture>` wrappers
+are unwrapped so their content survives. Links keep `http`/`https`/`mailto`/
+`#` targets and lose `javascript:`/`data:`/`vbscript:`/`file:` URLs. Inline
+`<svg>` and MathML are not drawn.
+
+**Markdown.** Headings, paragraphs, emphasis, strikethrough, inline code,
+fenced code blocks, blockquotes, ordered and unordered lists (including nested
+lists), task lists, tables, links, images, footnotes and horizontal rules are
+rendered. Task-list checkboxes become `[ ]` / `[x]` text because form controls
+are not drawn. Raw HTML in Markdown goes through the same `html5ever` path.
+
+**Images.** Only data-URL images are embedded: conversion is handed bytes, not
+a folder, and nothing is fetched at conversion time. PNG, JPEG, SVG and the
+raster formats the image reader handles are accepted; the image is decoded and
+re-encoded when needed, and its size comes from the `width`/`height` attributes,
+the inline style, or its natural dimensions, capped to the page's content area
+so it fits on one page. Remote and relative image URLs are dropped.
+
+**Stylesheet and options.** The default stylesheet covers headings, paragraphs,
+bold/italic/underline/strike-through, inline code and code blocks, blockquotes,
+links, tables, lists, definition lists, images, rules, footnotes and page
+breaks (`.page-break`, `.__page`, `.epub-section`, and CSS `break-before` /
+`page-break-before`). The page size, orientation and margin come from the PDF
+options, and the font-size option sets the base body size (headings scale with
+it). `@font-face`, CSS `background-image: url()` and `@page` are not read; page
+geometry comes from the options, not the document.
+
+**Limits and errors.** The input and the generated HTML may each be at most
+64 MiB, and a document may carry at most 512 images of at most 64 MiB each.
+The page count is capped by the same `MAX_PDF_PAGES` limit as the PDF reader.
+A layout-engine panic is caught and returned as `MarkupPdf` instead of taking
+the app down. The site's own HTML → PDF path only maps inline styles and page
+breaks (Pandoc → Typst); keeping `<style>` blocks is parity-plus, not full
+browser CSS fidelity.
 
 ## Office documents to PDF
 
@@ -618,6 +673,14 @@ whichever track is decoded.
   `.ppt`, and the OpenDocument presentation and graphics formats (`.odp`,
   `.odg`), are not inputs at all: the same reader for each is a document
   writer's worth of work, and none of them is in the top office pairs.
+- **HTML and Markdown to PDF:** the layout engine is not a browser. Inline
+  styles and `<style>` blocks are honoured, but `@font-face`, CSS
+  `background-image: url()` and `@page` are not read, and inline SVG/MathML are
+  not drawn. Remote and relative images and external stylesheets are never
+  fetched, because conversion is bytes-only and offline; only data-URL images
+  are embedded. Form controls are not interactive (task-list checkboxes become
+  `[ ]`/`[x]` text), and the site's own HTML → PDF path is narrower still
+  (inline styles only). Full browser CSS fidelity would need a browser engine.
 - **Packaging/auto-update:** the release workflow builds binaries, but installer
   signing and an updater are infrastructure work that needs certificates and a
   release channel.
