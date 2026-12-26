@@ -25,6 +25,7 @@ mod image_text_font;
 mod images;
 pub mod input_extensions;
 pub mod input_format;
+mod latex;
 mod markup_pdf;
 mod office;
 mod office_pdf;

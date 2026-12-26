@@ -110,6 +110,10 @@ pub(crate) fn is_rtf_extension(extension: &str) -> bool {
     input_extensions::RTF_INPUT_EXTENSIONS.contains(&extension)
 }
 
+pub(crate) fn is_latex_extension(extension: &str) -> bool {
+    input_extensions::LATEX_INPUT_EXTENSIONS.contains(&extension)
+}
+
 pub(crate) fn base64_encode(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);

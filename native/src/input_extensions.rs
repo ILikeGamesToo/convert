@@ -56,6 +56,9 @@ pub const EPUB_INPUT_EXTENSIONS: &[&str] = &["epub"];
 /// Rich Text Format documents.
 pub const RTF_INPUT_EXTENSIONS: &[&str] = &["rtf"];
 
+/// LaTeX source documents.
+pub const LATEX_INPUT_EXTENSIONS: &[&str] = &["tex", "latex", "ltx"];
+
 /// HTML and XHTML documents.
 pub const HTML_INPUT_EXTENSIONS: &[&str] = &["html", "htm", "xhtml"];
 
@@ -90,6 +93,7 @@ pub fn supported_input_extensions() -> Vec<&'static str> {
         .chain(OFFICE_INPUT_EXTENSIONS)
         .chain(EPUB_INPUT_EXTENSIONS)
         .chain(RTF_INPUT_EXTENSIONS)
+        .chain(LATEX_INPUT_EXTENSIONS)
         .chain(HTML_INPUT_EXTENSIONS)
         .chain(MARKDOWN_INPUT_EXTENSIONS)
     {
