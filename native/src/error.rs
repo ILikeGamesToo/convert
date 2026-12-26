@@ -141,6 +141,8 @@ pub enum ConvertError {
     JxlEncode(String),
     #[error("could not decode the HEIC image: {0}")]
     Heic(String),
+    #[error("could not decode the PSD image: {0}")]
+    Psd(String),
     #[error("the document is encrypted or password-protected; this app cannot ask for a password")]
     OfficeEncrypted,
     #[error("the {format} document's container is corrupt: {message}")]

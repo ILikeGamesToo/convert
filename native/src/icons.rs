@@ -35,6 +35,7 @@ pub enum FormatIcon {
     Json,
     Markdown,
     Pdf,
+    Photoshop,
     Powerpoint,
     Svg,
     Table,
@@ -47,7 +48,7 @@ pub enum FormatIcon {
 }
 
 impl FormatIcon {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Audio,
         Self::Document,
         Self::Epub,
@@ -58,6 +59,7 @@ impl FormatIcon {
         Self::Json,
         Self::Markdown,
         Self::Pdf,
+        Self::Photoshop,
         Self::Powerpoint,
         Self::Svg,
         Self::Table,
@@ -83,6 +85,7 @@ impl FormatIcon {
             Self::Json => "json",
             Self::Markdown => "markdown",
             Self::Pdf => "pdf",
+            Self::Photoshop => "adobe-photoshop",
             Self::Powerpoint => "powerpoint",
             Self::Svg => "svg",
             Self::Table => "table",

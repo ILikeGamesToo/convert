@@ -105,6 +105,8 @@ pub(crate) fn load_image(
         jxl::decode_still(input)?
     } else if crate::shared::is_jng_input(input) {
         jng::decode(input)?
+    } else if input.starts_with(b"8BPS") {
+        crate::psd::decode(input)?
     } else if crate::shared::is_apng_input(input) {
         // A still PNG target takes the first animation frame, not a separate
         // default image that APNG uses as a thumbnail.
