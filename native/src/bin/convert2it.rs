@@ -167,13 +167,15 @@ fn print_format_registry() {
          Text and SVG become HTML with the website's htmlEmbed wrapper. DOCX, PPTX, XLSX, \
          HTML, Markdown and plain text also render to every image target and to SVG/SVGZ \
          through the same layout engine and PDF rasteriser, one file per page. A PDF can be \
-         written as a page-image DOCX (one SVG page per Word page) or PPTX (one PNG page per slide)."
+         written as a page-image DOCX (one SVG page per Word page) or PPTX (one PNG page per slide). \
+         Text, markup, office, EPUB and image inputs also become an editable DOCX (headings, \
+         paragraphs, list items, tables and inline PNG pictures); PDF keeps the page-image path."
     );
     println!();
     println!(
-        "Ebooks: EPUB 2 and 3 become text, Markdown, HTML or PDF; PDF becomes an EPUB with \
-         reflowed text and embedded images. --epub-toc adds a contents page to EPUB output. \
-         A PDF page with no text or extractable image falls back to a page image."
+        "Ebooks: EPUB 2 and 3 become text, Markdown, HTML, PDF or DOCX; PDF becomes an EPUB \
+         with reflowed text and embedded images. --epub-toc adds a contents page to EPUB \
+         output. A PDF page with no text or extractable image falls back to a page image."
     );
     println!();
     println!(

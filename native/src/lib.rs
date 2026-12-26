@@ -9,6 +9,7 @@ mod convert;
 mod data;
 mod dds;
 mod document;
+mod docx_write;
 mod ebook;
 mod ebook_pdf;
 mod error;

@@ -606,7 +606,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Epub => "EPUB ebook",
         OutputFormat::Html => "HTML document",
         OutputFormat::Markdown => "Markdown document",
-        OutputFormat::Docx => "Word document (page images)",
+        OutputFormat::Docx => "Word document",
         OutputFormat::Pptx => "PowerPoint presentation (page images)",
         OutputFormat::Xlsx => "Excel workbook",
     }
@@ -4764,7 +4764,11 @@ fn main() {
                 OutputFormat::Jxl,
                 OutputFormat::Avif,
                 OutputFormat::Gif87,
-                OutputFormat::Jng
+                OutputFormat::Jng,
+                OutputFormat::Dds,
+                OutputFormat::Icns,
+                OutputFormat::Cur,
+                OutputFormat::Docx
             ]
         );
     }
@@ -4774,6 +4778,21 @@ fn main() {
         assert_eq!(
             available_targets(Some(InputFormat::Text)),
             [
+                OutputFormat::Png,
+                OutputFormat::Jpeg,
+                OutputFormat::Webp,
+                OutputFormat::Gif,
+                OutputFormat::Bmp,
+                OutputFormat::Tiff,
+                OutputFormat::Ico,
+                OutputFormat::Ppm,
+                OutputFormat::Pbm,
+                OutputFormat::Pgm,
+                OutputFormat::Pam,
+                OutputFormat::Tga,
+                OutputFormat::Qoi,
+                OutputFormat::Hdr,
+                OutputFormat::Farbfeld,
                 OutputFormat::Pdf,
                 OutputFormat::Text,
                 OutputFormat::TextUtf8NoBom,
@@ -4784,13 +4803,28 @@ fn main() {
                 OutputFormat::TextUtf32Be,
                 OutputFormat::Csv,
                 OutputFormat::Json,
+                OutputFormat::Xml,
                 OutputFormat::Yaml,
                 OutputFormat::Toml,
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
-                OutputFormat::Epub
+                OutputFormat::Svg,
+                OutputFormat::Svgz,
+                OutputFormat::Epub,
+                OutputFormat::Html,
+                OutputFormat::Markdown,
+                OutputFormat::Apng,
+                OutputFormat::Jxl,
+                OutputFormat::Avif,
+                OutputFormat::Gif87,
+                OutputFormat::Jng,
+                OutputFormat::Dds,
+                OutputFormat::Icns,
+                OutputFormat::Cur,
+                OutputFormat::Docx,
+                OutputFormat::Xlsx
             ]
         );
     }
@@ -4830,6 +4864,7 @@ fn main() {
                 OutputFormat::Gzip,
                 OutputFormat::Html,
                 OutputFormat::Markdown,
+                OutputFormat::Docx,
             ]
         );
     }
@@ -4861,6 +4896,9 @@ fn main() {
                 OutputFormat::TextUtf16Be,
                 OutputFormat::TextUtf32Le,
                 OutputFormat::TextUtf32Be,
+                OutputFormat::Csv,
+                OutputFormat::Json,
+                OutputFormat::Xml,
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
@@ -4868,11 +4906,16 @@ fn main() {
                 OutputFormat::Svg,
                 OutputFormat::Svgz,
                 OutputFormat::Epub,
+                OutputFormat::Html,
+                OutputFormat::Markdown,
                 OutputFormat::Apng,
                 OutputFormat::Jxl,
                 OutputFormat::Avif,
                 OutputFormat::Gif87,
                 OutputFormat::Jng,
+                OutputFormat::Dds,
+                OutputFormat::Icns,
+                OutputFormat::Cur,
                 OutputFormat::Docx,
                 OutputFormat::Pptx
             ]
@@ -4919,6 +4962,10 @@ fn main() {
             OutputFormat::Avif,
             OutputFormat::Gif87,
             OutputFormat::Jng,
+            OutputFormat::Dds,
+            OutputFormat::Icns,
+            OutputFormat::Cur,
+            OutputFormat::Docx,
         ];
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);
@@ -5692,15 +5739,21 @@ fn main() {
     #[test]
     fn yaml_and_toml_files_offer_data_outputs() {
         let expected = [
+            OutputFormat::Pdf,
             OutputFormat::Text,
             OutputFormat::Csv,
             OutputFormat::Json,
+            OutputFormat::Xml,
             OutputFormat::Yaml,
             OutputFormat::Toml,
             OutputFormat::Zip,
             OutputFormat::Tar,
             OutputFormat::TarGz,
             OutputFormat::Gzip,
+            OutputFormat::Html,
+            OutputFormat::Markdown,
+            OutputFormat::Docx,
+            OutputFormat::Xlsx,
         ];
         for input in [InputFormat::Yaml, InputFormat::Toml] {
             assert_eq!(available_targets(Some(input)), expected);

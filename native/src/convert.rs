@@ -229,6 +229,10 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
+    if target == OutputFormat::Docx && !is_pdf_extension(&extension) {
+        return crate::docx_write::convert(input_name, input, &extension, options);
+    }
+
     if target.is_video_target() {
         // A GIF and an audio-only file are not video containers, but the
         // target is: the image kind's frames are encoded and the audio stream

@@ -109,6 +109,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     // them keeps working; the metadata note is a separate paragraph.
     for line in stdout.lines() {
         if line.starts_with("Metadata:")
+            || line.starts_with("Data:")
             || line.starts_with("Video:")
             || line.starts_with("Office:")
             || line.starts_with("Ebooks:")
