@@ -89,6 +89,7 @@ pub(crate) fn convert_text(
             let value = parse_data_to_json(&extension, &text)?;
             json_to_xml(&value).into_bytes()
         }
+        OutputFormat::Markdown => text.into_bytes(),
         _ => return Err(unsupported(&extension, target)),
     };
 

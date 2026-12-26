@@ -81,12 +81,12 @@ struct ImageSink {
     count: usize,
 }
 
-pub(crate) fn convert(
+fn rendered_document(
     input_name: &str,
     input: &[u8],
     kind: OfficeKind,
-    options: ConversionOptions,
-) -> Result<Vec<ConvertedFile>, ConvertError> {
+    options: &ConversionOptions,
+) -> Result<(String, Rendered), ConvertError> {
     if !supports_kind(kind) {
         return Err(crate::shared::unsupported(
             &file_extension(input_name),
@@ -94,9 +94,9 @@ pub(crate) fn convert(
         ));
     }
     let rendered = match kind {
-        OfficeKind::Docx => docx_document(input, &options)?,
+        OfficeKind::Docx => docx_document(input, options)?,
         OfficeKind::Pptx => pptx_document(input)?,
-        OfficeKind::Xlsx => xlsx_document(input, &options)?,
+        OfficeKind::Xlsx => xlsx_document(input, options)?,
         _ => unreachable!("checked by supports_kind"),
     };
     let title = Path::new(input_name)
@@ -104,6 +104,16 @@ pub(crate) fn convert(
         .filter(|stem| !stem.is_empty())
         .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_else(|| "document".to_owned());
+    Ok((title, rendered))
+}
+
+pub(crate) fn convert(
+    input_name: &str,
+    input: &[u8],
+    kind: OfficeKind,
+    options: ConversionOptions,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let (title, rendered) = rendered_document(input_name, input, kind, &options)?;
     let html = document_html(&title, &rendered.body);
     if html.len() > MAX_HTML_BYTES {
         return Err(ConvertError::OfficePdf(
@@ -123,6 +133,58 @@ pub(crate) fn convert(
         name: output_name(input_name, OutputFormat::Pdf.extension()),
         bytes,
     }])
+}
+
+/// The office document as one self-contained HTML file. Images are inlined as
+/// data URLs, so the result has no external references.
+pub(crate) fn html_document(
+    input_name: &str,
+    input: &[u8],
+    kind: OfficeKind,
+    options: ConversionOptions,
+) -> Result<String, ConvertError> {
+    let (title, rendered) = rendered_document(input_name, input, kind, &options)?;
+    let mut html = document_html(&title, &rendered.body);
+    for (key, image) in rendered.images {
+        let raw = match image {
+            Base64OrRaw::Raw(bytes) => bytes,
+            Base64OrRaw::B64(text) => text.into_bytes(),
+        };
+        let (bytes, _) = prepare_image(&raw).unwrap_or((raw, None));
+        let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            "image/png"
+        } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            "image/jpeg"
+        } else {
+            "application/octet-stream"
+        };
+        let data_url = format!("data:{mime};base64,{}", base64_encode(&bytes));
+        html = html.replace(&format!("src=\"{key}\""), &format!("src=\"{data_url}\""));
+    }
+    Ok(html)
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let first = chunk[0];
+        let second = chunk.get(1).copied().unwrap_or(0);
+        let third = chunk.get(2).copied().unwrap_or(0);
+        out.push(ALPHABET[(first >> 2) as usize] as char);
+        out.push(ALPHABET[(((first & 0x03) << 4) | (second >> 4)) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(ALPHABET[(((second & 0x0f) << 2) | (third >> 6)) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(ALPHABET[(third & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
 }
 
 fn document_html(title: &str, body: &str) -> String {

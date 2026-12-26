@@ -21,10 +21,10 @@ use crate::office;
 use crate::options::ConversionOptions;
 use crate::pdf;
 use crate::shared::{
-    file_extension, is_archive_name, is_audio_extension, is_ebook_extension, is_epub_extension,
-    is_font_extension, is_html_extension, is_image_input_extension, is_markdown_extension,
-    is_pdf_extension, is_video_input_extension, output_name, page_output_name, safe_file_name,
-    unsupported,
+    file_extension, is_archive_name, is_audio_extension, is_data_extension, is_ebook_extension,
+    is_epub_extension, is_font_extension, is_html_extension, is_image_input_extension,
+    is_markdown_extension, is_pdf_extension, is_video_input_extension, output_name,
+    page_output_name, safe_file_name, unsupported,
 };
 use crate::text::{convert_text, encode_text};
 use crate::trace;
@@ -422,7 +422,55 @@ pub fn convert_bytes_with_video_control(
     // text and data targets, and the container rather than the name decides
     // which office format it is.
     if let Some(kind) = office::detect(input_name, input)? {
+        if target == OutputFormat::Html {
+            let html = if crate::office_pdf::supports_kind(kind) {
+                crate::office_pdf::html_document(input_name, input, kind, options)?
+            } else {
+                let text = office::convert(input_name, input, kind, OutputFormat::Text)?;
+                let text = String::from_utf8_lossy(&text[0].bytes);
+                format!(
+                    "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><pre>{}</pre></body></html>",
+                    crate::html_pdf::escape_xml(&text)
+                )
+            };
+            return Ok(vec![ConvertedFile {
+                name: output_name(input_name, target.extension()),
+                bytes: html.into_bytes(),
+            }]);
+        }
+        if target == OutputFormat::Epub {
+            let markdown = office::convert(input_name, input, kind, OutputFormat::Markdown)?;
+            return crate::ebook::convert_to_epub(input_name, &markdown[0].bytes, "md", options);
+        }
         return office::convert(input_name, input, kind, target);
+    }
+
+    if target == OutputFormat::Html {
+        if extension == "svg" {
+            let html = format!(
+                "<meta charset=\"utf-8\"><div><template shadowrootmode=\"open\">{}</template></div><br>",
+                String::from_utf8_lossy(input)
+            );
+            return Ok(vec![ConvertedFile {
+                name: output_name(input_name, target.extension()),
+                bytes: html.into_bytes(),
+            }]);
+        }
+        if is_data_extension(&extension) {
+            let text = if extension == "txt" {
+                crate::text::decode_text(input)?
+            } else {
+                String::from_utf8_lossy(input).into_owned()
+            };
+            let html = format!(
+                "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><pre>{}</pre></body></html>",
+                crate::html_pdf::escape_xml(&text)
+            );
+            return Ok(vec![ConvertedFile {
+                name: output_name(input_name, target.extension()),
+                bytes: html.into_bytes(),
+            }]);
+        }
     }
 
     convert_text(input_name, input, target)

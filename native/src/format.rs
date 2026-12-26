@@ -473,9 +473,20 @@ impl OutputFormat {
                     || is_markdown_extension(&extension)
                     || is_html_extension(&extension)
                     || is_pdf_extension(&extension)
+                    || is_office_extension(&extension)
             }
-            Self::Html => is_epub_extension(&extension) || is_markdown_extension(&extension),
-            Self::Markdown => is_epub_extension(&extension) || is_html_extension(&extension),
+            Self::Html => {
+                is_epub_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_data_extension(&extension)
+            }
+            Self::Markdown => {
+                is_epub_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_data_extension(&extension)
+            }
         }
     }
 }
