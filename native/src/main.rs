@@ -434,7 +434,7 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Cur
         | OutputFormat::Svg
         | OutputFormat::Svgz => FormatCategory::Image,
-        OutputFormat::Pdf => FormatCategory::Document,
+        OutputFormat::Pdf | OutputFormat::Ai => FormatCategory::Document,
         OutputFormat::Text
         | OutputFormat::TextUtf8NoBom
         | OutputFormat::TextUtf8Bom
@@ -504,6 +504,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Hdr => "HDR",
         OutputFormat::Farbfeld => "FF",
         OutputFormat::Pdf => "PDF",
+        OutputFormat::Ai => "AI",
         OutputFormat::Text => "TXT",
         OutputFormat::TextUtf8NoBom => "UTF8",
         OutputFormat::TextUtf8Bom => "UTF8 BOM",
@@ -576,6 +577,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Hdr => "Radiance HDR image",
         OutputFormat::Farbfeld => "Farbfeld image",
         OutputFormat::Pdf => "Portable Document Format",
+        OutputFormat::Ai => "Adobe Illustrator (PDF-compatible)",
         OutputFormat::Text => "Plain text",
         OutputFormat::TextUtf8NoBom => "Plain text, UTF-8 without BOM",
         OutputFormat::TextUtf8Bom => "Plain text, UTF-8 with BOM",
@@ -4790,7 +4792,8 @@ fn main() {
                 OutputFormat::Dds,
                 OutputFormat::Icns,
                 OutputFormat::Cur,
-                OutputFormat::Docx
+                OutputFormat::Docx,
+                OutputFormat::Ai
             ]
         );
     }
@@ -4939,7 +4942,8 @@ fn main() {
                 OutputFormat::Icns,
                 OutputFormat::Cur,
                 OutputFormat::Docx,
-                OutputFormat::Pptx
+                OutputFormat::Pptx,
+                OutputFormat::Ai
             ]
         );
     }
@@ -4989,6 +4993,7 @@ fn main() {
             OutputFormat::Icns,
             OutputFormat::Cur,
             OutputFormat::Docx,
+            OutputFormat::Ai,
         ];
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);

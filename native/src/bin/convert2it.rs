@@ -143,7 +143,9 @@ fn print_format_registry() {
          decoder (compressed DXT DDS still goes through the image crate); ICNS writes the \
          website's 16-1024 px PNG chunks, and CUR is an ICO with a zero hotspot. Raster \
          images also become ASCII art text through the website's image-to-txt shape table. \
-         RPG Maker MV encrypted images (rpgmvp) are decrypted before the normal image path."
+         RPG Maker MV encrypted images (rpgmvp) are decrypted before the normal image path. \
+         ai is written as a PDF-compatible Illustrator document: a PDF is copied unchanged and \
+         an image or SVG is embedded in a PDF page; EPS/PS/AI input is not read."
     );
     println!();
     println!(
