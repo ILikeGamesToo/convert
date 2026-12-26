@@ -540,8 +540,15 @@ impl OutputFormat {
                 is_data_extension(&extension)
                     || is_office_extension(&extension)
                     || is_pdf_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
             }
-            Self::Xml => is_data_extension(&extension) || is_pdf_extension(&extension),
+            Self::Xml => {
+                is_data_extension(&extension)
+                    || is_pdf_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+            }
             Self::Yaml | Self::Toml => is_data_extension(&extension),
             Self::TextUtf8NoBom
             | Self::TextUtf8Bom
