@@ -199,6 +199,20 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
+    if target == OutputFormat::Ai {
+        let pdf = if is_pdf_extension(&extension) {
+            input.to_vec()
+        } else if is_image_input_extension(&extension) {
+            image_to_pdf(input, &extension, options)?
+        } else {
+            return Err(unsupported(&extension, target));
+        };
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes: pdf,
+        }]);
+    }
+
     if is_pdf_extension(&extension) {
         if target == OutputFormat::Epub {
             return crate::ebook_pdf::pdf_to_epub(input_name, input, options);

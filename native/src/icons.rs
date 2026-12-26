@@ -184,6 +184,8 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "au" => FormatIcon::Audio,
         // application/vnd.comicbook+zip
         "cbz" => FormatIcon::Zip,
+        // PDF-compatible Adobe Illustrator document
+        "ai" => FormatIcon::Pdf,
         // image/svg+xml (gzip-compressed SVG)
         "svgz" => FormatIcon::Svg,
         // image/vnd.radiance, image/qoi, image/x-portable-arbitrarymap,

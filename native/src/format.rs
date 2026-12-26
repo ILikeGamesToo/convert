@@ -112,10 +112,12 @@ pub enum OutputFormat {
     Pptx,
     /// An Excel workbook written from tabular data or office tables.
     Xlsx,
+    /// Adobe Illustrator file written as PDF-compatible AI.
+    Ai,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 67] = [
+    pub const ALL: [Self; 68] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -183,6 +185,7 @@ impl OutputFormat {
         Self::Docx,
         Self::Pptx,
         Self::Xlsx,
+        Self::Ai,
     ];
 
     pub fn label(self) -> &'static str {
@@ -254,6 +257,7 @@ impl OutputFormat {
             Self::Docx => "DOCX document",
             Self::Pptx => "PPTX presentation",
             Self::Xlsx => "Excel workbook",
+            Self::Ai => "Adobe Illustrator (PDF-compatible)",
         }
     }
 
@@ -406,6 +410,7 @@ impl OutputFormat {
             Self::Docx => "docx",
             Self::Pptx => "pptx",
             Self::Xlsx => "xlsx",
+            Self::Ai => "ai",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -571,6 +576,7 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
             }
+            Self::Ai => is_pdf_extension(&extension) || is_image_input_extension(&extension),
             Self::Epub => {
                 extension == "txt"
                     || is_markdown_extension(&extension)
@@ -1159,6 +1165,32 @@ mod tests {
             .find(|handler| handler.input == input_format::InputFormat::Pdf)
             .unwrap();
         assert!(pdf.outputs.contains(&OutputFormat::Docx));
+    }
+
+    #[test]
+    fn ai_is_a_pdf_compatible_document_target() {
+        assert_eq!(OutputFormat::Ai.extension(), "ai");
+        assert_eq!(
+            OutputFormat::Ai.label(),
+            "Adobe Illustrator (PDF-compatible)"
+        );
+        assert_eq!(OutputFormat::from_extension("ai"), Some(OutputFormat::Ai));
+        assert!(OutputFormat::Ai.supports_input("report.pdf"));
+        assert!(OutputFormat::Ai.supports_input("photo.png"));
+        assert!(OutputFormat::Ai.supports_input("icon.svg"));
+        assert!(!OutputFormat::Ai.supports_input("song.mp3"));
+
+        let pdf =
+            crate::document::text_to_pdf(b"hello", crate::options::ConversionOptions::default())
+                .unwrap();
+        let files = crate::convert::convert_bytes("report.pdf", &pdf, OutputFormat::Ai).unwrap();
+        assert_eq!(files[0].name, std::path::PathBuf::from("report.ai"));
+        assert!(files[0].bytes.starts_with(b"%PDF-"));
+
+        let png = crate::test_support::png_fixture();
+        let files = crate::convert::convert_bytes("photo.png", &png, OutputFormat::Ai).unwrap();
+        assert_eq!(files[0].name, std::path::PathBuf::from("photo.ai"));
+        assert!(files[0].bytes.starts_with(b"%PDF-"));
     }
 
     #[test]
