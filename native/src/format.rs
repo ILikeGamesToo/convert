@@ -400,7 +400,7 @@ impl OutputFormat {
             Self::Toml => "toml",
             Self::Wav => "wav",
             Self::Flac => "flac",
-            Self::Aiff => "aiff",
+            Self::Aiff => "aif",
             Self::Au => "au",
             Self::Opus => "opus",
             Self::Mp3 => "mp3",
@@ -457,7 +457,7 @@ impl OutputFormat {
         let normalized = match extension.as_str() {
             "jpeg" => "jpg",
             "tif" => "tiff",
-            "aif" => "aiff",
+            "aiff" | "aif" => "aif",
             "adts" => "aac",
             "matroska" => "mkv",
             "latex" | "ltx" => "tex",

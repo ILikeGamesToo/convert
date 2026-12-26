@@ -2910,7 +2910,7 @@ mod tests {
         let original = parse_wav(&wav);
 
         let aiff = convert_bytes("tone.wav", &wav, OutputFormat::Aiff).unwrap();
-        assert_eq!(aiff[0].name, PathBuf::from("tone.aiff"));
+        assert_eq!(aiff[0].name, PathBuf::from("tone.aif"));
         assert_eq!(&aiff[0].bytes[0..4], b"FORM");
         assert_eq!(&aiff[0].bytes[8..12], b"AIFF");
         let back = convert_bytes("tone.aiff", &aiff[0].bytes, OutputFormat::Wav).unwrap();
