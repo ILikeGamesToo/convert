@@ -5617,6 +5617,7 @@ fn main() {
                 OutputFormat::Gzip,
                 OutputFormat::Html,
                 OutputFormat::Apng,
+                OutputFormat::Avif,
                 OutputFormat::Pptx
             ]
         );

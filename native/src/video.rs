@@ -3099,6 +3099,17 @@ mod tests {
         .unwrap();
         assert_eq!(pdf[0].name, PathBuf::from("clip.pdf"));
         assert!(pdf[0].bytes.starts_with(b"%PDF-"));
+
+        let avif = convert_bytes_with_video_config(
+            "clip.mp4",
+            &input,
+            OutputFormat::Avif,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(avif[0].name, PathBuf::from("clip.avif"));
+        assert_eq!(avif[0].bytes.get(4..8), Some(&b"ftyp"[..]));
     }
 
     #[test]
