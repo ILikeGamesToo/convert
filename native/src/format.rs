@@ -94,6 +94,12 @@ pub enum OutputFormat {
     Gif87,
     /// JPEG Network Graphics.
     Jng,
+    /// DirectDraw Surface texture, written as uncompressed BGRA8.
+    Dds,
+    /// Apple icon image, written as a set of PNG chunks.
+    Icns,
+    /// Windows cursor, written as an ICO with a zero hotspot.
+    Cur,
     /// A PDF written as a Word document with one SVG page image per page.
     Docx,
     /// A PDF written as a PowerPoint presentation with one PNG page per slide.
@@ -103,7 +109,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 64] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -162,6 +168,9 @@ impl OutputFormat {
         Self::Avif,
         Self::Gif87,
         Self::Jng,
+        Self::Dds,
+        Self::Icns,
+        Self::Cur,
         Self::Docx,
         Self::Pptx,
         Self::Xlsx,
@@ -227,6 +236,9 @@ impl OutputFormat {
             Self::Avif => "AVIF image",
             Self::Gif87 => "GIF87a image",
             Self::Jng => "JNG image",
+            Self::Dds => "DDS texture",
+            Self::Icns => "Apple icon",
+            Self::Cur => "Windows cursor",
             Self::Docx => "DOCX document",
             Self::Pptx => "PPTX presentation",
             Self::Xlsx => "Excel workbook",
@@ -238,7 +250,16 @@ impl OutputFormat {
     /// is still an image target.
     pub fn is_image_target(self) -> bool {
         self.image_format().is_some()
-            || matches!(self, Self::Jxl | Self::Avif | Self::Gif87 | Self::Jng)
+            || matches!(
+                self,
+                Self::Jxl
+                    | Self::Avif
+                    | Self::Gif87
+                    | Self::Jng
+                    | Self::Dds
+                    | Self::Icns
+                    | Self::Cur
+            )
     }
 
     pub(crate) fn image_format(self) -> Option<image::ImageFormat> {
@@ -345,6 +366,9 @@ impl OutputFormat {
             Self::Avif => "avif",
             Self::Gif87 => "gif87",
             Self::Jng => "jng",
+            Self::Dds => "dds",
+            Self::Icns => "icns",
+            Self::Cur => "cur",
             Self::Docx => "docx",
             Self::Pptx => "pptx",
             Self::Xlsx => "xlsx",
@@ -395,7 +419,14 @@ impl OutputFormat {
             }
             // APNG is an image target: a video source would only give a still
             // frame, so video inputs do not offer it.
-            Self::Apng | Self::Jxl | Self::Avif | Self::Gif87 | Self::Jng => {
+            Self::Apng
+            | Self::Jxl
+            | Self::Avif
+            | Self::Gif87
+            | Self::Jng
+            | Self::Dds
+            | Self::Icns
+            | Self::Cur => {
                 is_image_input_extension(&extension)
                     || is_pdf_extension(&extension)
                     || is_office_extension(&extension)

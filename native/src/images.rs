@@ -107,6 +107,8 @@ pub(crate) fn load_image(
         jng::decode(input)?
     } else if input.starts_with(b"8BPS") {
         crate::psd::decode(input)?
+    } else if input.starts_with(b"DDS ") {
+        crate::dds::decode(input)?
     } else if crate::shared::is_apng_input(input) {
         // A still PNG target takes the first animation frame, not a separate
         // default image that APNG uses as a thumbnail.
@@ -362,6 +364,101 @@ pub(crate) fn flatten_image(
     image::DynamicImage::ImageRgb8(rgb)
 }
 
+fn encode_dds(image: &image::DynamicImage) -> Vec<u8> {
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let mut out = Vec::with_capacity(128 + (width * height * 4) as usize);
+    out.extend_from_slice(b"DDS ");
+    out.extend_from_slice(&124_u32.to_le_bytes());
+    out.extend_from_slice(&0x100F_u32.to_le_bytes());
+    out.extend_from_slice(&height.to_le_bytes());
+    out.extend_from_slice(&width.to_le_bytes());
+    out.extend_from_slice(&(width * 4).to_le_bytes());
+    out.extend_from_slice(&0_u32.to_le_bytes());
+    out.extend_from_slice(&0_u32.to_le_bytes());
+    out.extend_from_slice(&[0_u8; 44]);
+    out.extend_from_slice(&32_u32.to_le_bytes());
+    out.extend_from_slice(&0x41_u32.to_le_bytes());
+    out.extend_from_slice(&0_u32.to_le_bytes());
+    out.extend_from_slice(&32_u32.to_le_bytes());
+    out.extend_from_slice(&0x00FF0000_u32.to_le_bytes());
+    out.extend_from_slice(&0x0000FF00_u32.to_le_bytes());
+    out.extend_from_slice(&0x000000FF_u32.to_le_bytes());
+    out.extend_from_slice(&0xFF000000_u32.to_le_bytes());
+    out.extend_from_slice(&0x1000_u32.to_le_bytes());
+    out.extend_from_slice(&[0_u8; 16]);
+    for pixel in rgba.pixels() {
+        let [red, green, blue, alpha] = pixel.0;
+        out.extend_from_slice(&[blue, green, red, alpha]);
+    }
+    out
+}
+
+fn encode_icns(image: &image::DynamicImage) -> Result<Vec<u8>, ConvertError> {
+    const SIZES: [u32; 7] = [16, 32, 64, 128, 256, 512, 1024];
+    const TYPES: [&[u8; 4]; 7] = [
+        b"icp4", b"icp5", b"icp6", b"ic07", b"ic08", b"ic09", b"ic10",
+    ];
+    let max_dimension = image.width().max(image.height()).max(1);
+    let largest = SIZES
+        .iter()
+        .copied()
+        .find(|size| max_dimension <= *size)
+        .unwrap_or(1024);
+    let mut chunks: Vec<(&[u8; 4], Vec<u8>)> = Vec::new();
+    for (size, kind) in SIZES.iter().copied().zip(TYPES) {
+        if size > largest {
+            break;
+        }
+        let resized = image.resize_exact(size, size, image::imageops::FilterType::Lanczos3);
+        let mut png = Vec::new();
+        resized
+            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+            .map_err(ConvertError::Image)?;
+        chunks.push((kind, png));
+    }
+    let total: usize = 8 + chunks
+        .iter()
+        .map(|(_, bytes)| 8 + bytes.len())
+        .sum::<usize>();
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(b"icns");
+    out.extend_from_slice(&(total as u32).to_be_bytes());
+    for (kind, bytes) in chunks {
+        out.extend_from_slice(kind);
+        out.extend_from_slice(&((bytes.len() + 8) as u32).to_be_bytes());
+        out.extend_from_slice(&bytes);
+    }
+    Ok(out)
+}
+
+fn encode_cur(
+    image: &image::DynamicImage,
+    options: ConversionOptions,
+    metadata: &ImageMetadata,
+) -> Result<Vec<u8>, ConvertError> {
+    let mut bytes =
+        encode_image_with_metadata(image.clone(), OutputFormat::Ico, options, metadata)?;
+    if bytes.len() < 6 {
+        return Err(ConvertError::Image(image::ImageError::Encoding(
+            image::error::EncodingError::new(
+                image::error::ImageFormatHint::Exact(image::ImageFormat::Ico),
+                "the ICO encoder produced a truncated header",
+            ),
+        )));
+    }
+    bytes[2] = 2;
+    let count = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
+    for index in 0..count {
+        let entry = 6 + index * 16;
+        if entry + 8 > bytes.len() {
+            break;
+        }
+        bytes[entry + 4..entry + 8].fill(0);
+    }
+    Ok(bytes)
+}
+
 pub(crate) fn encode_image(
     image: image::DynamicImage,
     target: OutputFormat,
@@ -390,6 +487,15 @@ pub(crate) fn encode_image_with_metadata(
     }
     if target == OutputFormat::Jng {
         return jng::encode(&image, metadata, options);
+    }
+    if target == OutputFormat::Dds {
+        return Ok(encode_dds(&image));
+    }
+    if target == OutputFormat::Icns {
+        return encode_icns(&image);
+    }
+    if target == OutputFormat::Cur {
+        return encode_cur(&image, options, metadata);
     }
     let format = target
         .image_format()
@@ -1044,6 +1150,30 @@ mod tests {
             assert_eq!((decoded.width(), decoded.height()), (2, 2));
         }
     }
+    #[test]
+    fn converts_png_to_dds_icns_and_cur() {
+        let dds = convert_bytes("sample.png", &png_fixture(), OutputFormat::Dds).unwrap();
+        assert_eq!(dds[0].name, PathBuf::from("sample.dds"));
+        assert!(dds[0].bytes.starts_with(b"DDS "));
+        let decoded = convert_bytes("sample.dds", &dds[0].bytes, OutputFormat::Png).unwrap();
+        let decoded = image::load_from_memory(&decoded[0].bytes).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (2, 2));
+
+        let icns = convert_bytes("sample.png", &png_fixture(), OutputFormat::Icns).unwrap();
+        assert_eq!(icns[0].name, PathBuf::from("sample.icns"));
+        assert!(icns[0].bytes.starts_with(b"icns"));
+        assert!(icns[0].bytes.windows(4).any(|window| window == b"icp4"));
+        assert!(icns[0]
+            .bytes
+            .windows(8)
+            .any(|window| window == [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]));
+
+        let cur = convert_bytes("sample.png", &png_fixture(), OutputFormat::Cur).unwrap();
+        assert_eq!(cur[0].name, PathBuf::from("sample.cur"));
+        assert_eq!(&cur[0].bytes[..4], &[0, 0, 2, 0]);
+        assert!(u16::from_le_bytes([cur[0].bytes[4], cur[0].bytes[5]]) >= 1);
+    }
+
     #[test]
     fn converts_png_to_pnm_variants() {
         for (target, extension, magic) in [

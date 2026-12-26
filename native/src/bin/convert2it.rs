@@ -139,7 +139,9 @@ fn print_format_registry() {
          becomes an HTML table or a PDF through the same layout engine. PDF text \
          extraction also feeds CSV, HTML, Markdown, JSON and XML. PSD input is decoded \
          from its composite image in pure Rust (raw, PackBits RLE or ZIP; RGB, grayscale, \
-         indexed and CMYK)."
+         indexed and CMYK). DDS is written uncompressed BGRA8 and read back by the native \
+         decoder (compressed DXT DDS still goes through the image crate); ICNS writes the \
+         website's 16-1024 px PNG chunks, and CUR is an ICO with a zero hotspot."
     );
     println!();
     println!(
