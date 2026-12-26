@@ -158,7 +158,8 @@ fn print_format_registry() {
          frames become a video container instead of a single thumbnail, raster images \
          (png/jpg/webp/gif/bmp/tiff/tga/apng) fill mp4/webm/mov/avi/mkv through ffmpeg, and \
          PDF/DOCX/PPTX/XLSX/HTML/Markdown/EPUB/TXT and tabular data pages become a video at one \
-         second per page, and a video becomes a one-page PDF holding its first frame. An audio-only source into MP4 follows --audio-container: auto (the \
+         second per page, and a video becomes a one-page PDF or one-slide PPTX holding its first \
+         frame. An audio-only source into MP4 follows --audio-container: auto (the \
          default) encodes MP3 audio to AAC because MP4 players do not all take MP3, copy keeps the \
          original stream, and AAC is already copied as it is; MP3 and M4A also fill MKV. m4a and \
          aac encode the first audio track to AAC at 192 kbps through ffmpeg. avi/wmv/mpeg, the \
@@ -186,6 +187,7 @@ fn print_format_registry() {
          written as a page-image DOCX (one SVG page per Word page) or PPTX (one PNG page per slide). \
          Text, markup, office, EPUB and image inputs also become an editable DOCX (headings, \
          paragraphs, list items, tables and inline PNG pictures); PDF keeps the page-image path. \
+         Images and videos also become a one-slide page-image PPTX. \
          RTF is read into paragraphs, headings, inline formatting and simple tables and rendered \
          through the same HTML, PDF, DOCX, XLSX, EPUB, Markdown, text, CSV, JSON, XML, image, \
          SVG/SVGZ and page-image PPTX paths. DOCX, PPTX, XLSX, \

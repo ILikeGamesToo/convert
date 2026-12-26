@@ -3054,6 +3054,17 @@ mod tests {
         .unwrap();
         assert_eq!(data[0].name, PathBuf::from("people.mp4"));
         assert_eq!(data[0].bytes.get(4..8), Some(&b"ftyp"[..]));
+
+        let pptx = convert_bytes_with_video_config(
+            "clip.mp4",
+            &std::fs::read(crate::test_support::fixture_path("sample-vp9-opus.mp4")).unwrap(),
+            OutputFormat::Pptx,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(pptx[0].name, PathBuf::from("clip.pptx"));
+        assert!(pptx[0].bytes.starts_with(b"PK"));
     }
 
     #[test]
