@@ -121,10 +121,12 @@ pub enum OutputFormat {
     Eps,
     /// LaTeX source document.
     Latex,
+    /// Rich Text Format document.
+    Rtf,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 71] = [
+    pub const ALL: [Self; 72] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -196,6 +198,7 @@ impl OutputFormat {
         Self::Ai,
         Self::Eps,
         Self::Latex,
+        Self::Rtf,
     ];
 
     pub fn label(self) -> &'static str {
@@ -271,6 +274,7 @@ impl OutputFormat {
             Self::Ai => "Adobe Illustrator (PDF-compatible)",
             Self::Eps => "Encapsulated PostScript",
             Self::Latex => "LaTeX document",
+            Self::Rtf => "Rich Text Format document",
         }
     }
 
@@ -430,6 +434,7 @@ impl OutputFormat {
             Self::Ai => "ai",
             Self::Eps => "eps",
             Self::Latex => "tex",
+            Self::Rtf => "rtf",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -675,6 +680,16 @@ impl OutputFormat {
                     || is_epub_extension(&extension)
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
+            }
+            Self::Rtf => {
+                is_pdf_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_epub_extension(&extension)
+                    || is_rtf_extension(&extension)
+                    || is_latex_extension(&extension)
+                    || extension == "txt"
             }
             Self::Epub => {
                 extension == "txt"

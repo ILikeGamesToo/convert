@@ -36,6 +36,7 @@ mod pdf;
 mod psd;
 mod rpgmvp;
 mod rtf;
+mod rtf_write;
 mod shared;
 mod streaming;
 #[cfg(test)]
