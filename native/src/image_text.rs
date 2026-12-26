@@ -21,7 +21,7 @@ const SHAPE_POSITIONS: [(f64, f64); 6] = [
     (0.5, 2.0 / 3.0),
 ];
 
-fn grayscale(rgba: &[u8]) -> f64 {
+fn grayscale(rgba: &[u8; 4]) -> f64 {
     let r = f64::from(rgba[0]) / 255.0;
     let g = f64::from(rgba[1]) / 255.0;
     let b = f64::from(rgba[2]) / 255.0;
