@@ -588,7 +588,10 @@ impl OutputFormat {
                 is_video_input_extension(&extension)
                     || video_container_source(self, &extension).is_some()
             }
-            Self::Mov | Self::Avi => is_video_input_extension(&extension),
+            Self::Mov | Self::Avi => {
+                is_video_input_extension(&extension)
+                    || video_container_source(self, &extension).is_some()
+            }
             Self::Zip | Self::Tar | Self::TarGz | Self::Gzip => true,
             Self::Cbz => {
                 is_archive_name(file_name)
@@ -982,11 +985,11 @@ mod tests {
     }
     #[test]
     fn a_gif_and_the_audio_kinds_reach_the_mp4_container() {
-        // The GIF kind keeps every image target and gains MP4, which encodes
-        // its frames; WebM would need a VP9 encode and stays out.
+        // The GIF kind keeps every image target and gains every video
+        // container, which encodes its frames.
         assert!(OutputFormat::Gif.supports_input("animation.gif"));
         assert!(OutputFormat::Mp4.supports_input("animation.gif"));
-        assert!(!OutputFormat::Webm.supports_input("animation.gif"));
+        assert!(OutputFormat::Webm.supports_input("animation.gif"));
         // Only the audio kinds MP4 holds without re-encoding.
         assert!(OutputFormat::Mp4.supports_input("song.mp3"));
         assert!(OutputFormat::Mp4.supports_input("song.m4a"));
@@ -1013,6 +1016,14 @@ mod tests {
                 "{} does not offer MP4",
                 input.label()
             );
+        }
+        assert!(handler(input_format::InputFormat::Gif)
+            .outputs
+            .contains(&OutputFormat::Webm));
+        for input in [
+            input_format::InputFormat::Mp3,
+            input_format::InputFormat::M4a,
+        ] {
             assert!(
                 !handler(input).outputs.contains(&OutputFormat::Webm),
                 "{} must not offer WebM",
@@ -1380,7 +1391,7 @@ mod tests {
             assert!(target.supports_input("movie.avi"), "{target:?}");
             assert!(target.supports_input("movie.av1"), "{target:?}");
             assert!(!target.supports_input("song.mp3"), "{target:?}");
-            assert!(!target.supports_input("photo.png"), "{target:?}");
+            assert!(target.supports_input("photo.png"), "{target:?}");
         }
 
         let registry = native_format_registry();

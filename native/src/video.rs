@@ -16,7 +16,7 @@ use crate::ffmpeg::{
 use crate::format::OutputFormat;
 use crate::images::encode_image;
 use crate::options::ConversionOptions;
-use crate::shared::{file_extension, output_name};
+use crate::shared::{file_extension, is_image_input_extension, output_name};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -143,11 +143,40 @@ pub fn video_container_source(
     target: OutputFormat,
     extension: &str,
 ) -> Option<VideoContainerSource> {
+    if matches!(
+        target,
+        OutputFormat::Mp4
+            | OutputFormat::Webm
+            | OutputFormat::Mov
+            | OutputFormat::Avi
+            | OutputFormat::Mkv
+    ) && is_video_image_source(extension)
+    {
+        return Some(VideoContainerSource::Image);
+    }
     match (target, extension) {
-        (OutputFormat::Mp4 | OutputFormat::Mkv, "gif") => Some(VideoContainerSource::Image),
         (OutputFormat::Mp4 | OutputFormat::Mkv, "mp3" | "m4a") => Some(VideoContainerSource::Audio),
         _ => None,
     }
+}
+
+/// Raster inputs ffmpeg can read as a one-frame or animated video source.
+fn is_video_image_source(extension: &str) -> bool {
+    is_image_input_extension(extension)
+        && matches!(
+            extension,
+            "png"
+                | "jpg"
+                | "jpeg"
+                | "webp"
+                | "gif"
+                | "gif87"
+                | "bmp"
+                | "tif"
+                | "tiff"
+                | "tga"
+                | "apng"
+        )
 }
 
 /// How an audio-only source's stream enters a video container.
@@ -366,6 +395,24 @@ pub fn native_video_routes() -> Vec<VideoRouteInfo> {
     // MP4 holds MP3, but not everywhere plays it, so the default re-encodes.
     // `Copy` is the same pair without the encode, which no route list can show
     // as two rows; the CLI footer says so.
+    for source_extension in ["png", "jpg", "jpeg", "webp", "apng"] {
+        for target in [
+            OutputFormat::Mp4,
+            OutputFormat::Webm,
+            OutputFormat::Mov,
+            OutputFormat::Avi,
+            OutputFormat::Mkv,
+        ] {
+            routes.push(VideoRouteInfo {
+                source_extension,
+                target,
+                route: VideoRoute::Transcode,
+                video_codecs: &[],
+                audio_codecs: &[],
+                fallback: None,
+            });
+        }
+    }
     for (source_extension, route, audio_codecs) in [
         ("gif", VideoRoute::Transcode, &[][..]),
         ("mp3", VideoRoute::Transcode, &[][..]),
@@ -1909,8 +1956,19 @@ mod tests {
             video_container_source(OutputFormat::Mp4, "m4a"),
             Some(VideoContainerSource::Audio)
         );
-        // WebM needs Opus or Vorbis audio and a VP9 encode, so it stays out.
-        assert_eq!(video_container_source(OutputFormat::Webm, "gif"), None);
+        // An image source fills any video container by encoding its frames.
+        assert_eq!(
+            video_container_source(OutputFormat::Webm, "gif"),
+            Some(VideoContainerSource::Image)
+        );
+        assert_eq!(
+            video_container_source(OutputFormat::Mp4, "png"),
+            Some(VideoContainerSource::Image)
+        );
+        assert_eq!(
+            video_container_source(OutputFormat::Mov, "jpeg"),
+            Some(VideoContainerSource::Image)
+        );
         assert_eq!(video_container_source(OutputFormat::Webm, "mp3"), None);
         assert_eq!(video_container_source(OutputFormat::Mp4, "flac"), None);
 
@@ -2757,6 +2815,37 @@ mod tests {
     /// re-encoded or dropped it cannot pass.
     fn copied_audio_md5(ffmpeg: &Path, path: &Path) -> String {
         copied_stream_md5(ffmpeg, path, "0:a")
+    }
+
+    #[test]
+    fn real_ffmpeg_encodes_images_into_video_containers() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("library image-to-video test") else {
+            return;
+        };
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let png = crate::test_support::png_fixture();
+        for target in [
+            OutputFormat::Mp4,
+            OutputFormat::Webm,
+            OutputFormat::Mov,
+            OutputFormat::Avi,
+            OutputFormat::Mkv,
+        ] {
+            let converted = convert_bytes_with_video_config(
+                "still.png",
+                &png,
+                target,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap();
+            assert_eq!(
+                converted[0].name,
+                PathBuf::from(format!("still.{}", target.extension()))
+            );
+            assert!(!converted[0].bytes.is_empty());
+        }
     }
 
     #[test]
