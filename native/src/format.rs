@@ -84,10 +84,12 @@ pub enum OutputFormat {
     Jxl,
     /// AVIF image, still or animated.
     Avif,
+    /// GIF87a: a still GIF with no extensions.
+    Gif87,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 55] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -142,6 +144,7 @@ impl OutputFormat {
         Self::Apng,
         Self::Jxl,
         Self::Avif,
+        Self::Gif87,
     ];
 
     pub fn label(self) -> &'static str {
@@ -200,6 +203,7 @@ impl OutputFormat {
             Self::Apng => "APNG image",
             Self::Jxl => "JPEG XL image",
             Self::Avif => "AVIF image",
+            Self::Gif87 => "GIF87a image",
         }
     }
 
@@ -207,7 +211,7 @@ impl OutputFormat {
     /// module rather than `image`, so it is not in [`Self::image_format`] but
     /// is still an image target.
     pub fn is_image_target(self) -> bool {
-        self.image_format().is_some() || matches!(self, Self::Jxl | Self::Avif)
+        self.image_format().is_some() || matches!(self, Self::Jxl | Self::Avif | Self::Gif87)
     }
 
     pub(crate) fn image_format(self) -> Option<image::ImageFormat> {
@@ -247,7 +251,14 @@ impl OutputFormat {
     pub fn uses_image_background(self) -> bool {
         matches!(
             self,
-            Self::Jpeg | Self::Bmp | Self::Hdr | Self::Ppm | Self::Pbm | Self::Pgm | Self::Pdf
+            Self::Jpeg
+                | Self::Bmp
+                | Self::Hdr
+                | Self::Ppm
+                | Self::Pbm
+                | Self::Pgm
+                | Self::Pdf
+                | Self::Gif87
         )
     }
 
@@ -302,6 +313,7 @@ impl OutputFormat {
             Self::Apng => "apng",
             Self::Jxl => "jxl",
             Self::Avif => "avif",
+            Self::Gif87 => "gif87",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -354,7 +366,7 @@ impl OutputFormat {
             }
             // APNG is an image target: a video source would only give a still
             // frame, so video inputs do not offer it.
-            Self::Apng | Self::Jxl | Self::Avif => {
+            Self::Apng | Self::Jxl | Self::Avif | Self::Gif87 => {
                 is_image_input_extension(&extension) || is_pdf_extension(&extension)
             }
             Self::Bmp
@@ -845,5 +857,28 @@ mod tests {
         assert!(avif.outputs.contains(&OutputFormat::Png));
         assert!(avif.outputs.contains(&OutputFormat::Gif));
         assert!(avif.outputs.contains(&OutputFormat::Webp));
+    }
+
+    #[test]
+    fn gif87_is_a_still_gif_target_for_image_inputs() {
+        assert_eq!(OutputFormat::Gif87.extension(), "gif87");
+        assert_eq!(OutputFormat::Gif87.label(), "GIF87a image");
+        assert_eq!(
+            OutputFormat::from_extension("gif87"),
+            Some(OutputFormat::Gif87)
+        );
+        assert!(OutputFormat::Gif87.supports_input("photo.png"));
+        assert!(OutputFormat::Gif87.supports_input("animation.gif"));
+        assert!(OutputFormat::Gif87.supports_input("photo.gif87"));
+        assert!(!OutputFormat::Gif87.supports_input("movie.mp4"));
+        assert!(!OutputFormat::Gif87.supports_input("song.mp3"));
+        assert!(OutputFormat::Png.supports_input("photo.gif87"));
+
+        let registry = native_format_registry();
+        let gif = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Gif)
+            .unwrap();
+        assert!(gif.outputs.contains(&OutputFormat::Gif87));
     }
 }

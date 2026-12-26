@@ -181,7 +181,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "cbz" | "files" => FormatIcon::Zip,
         // image/vnd.radiance, image/qoi, image/x-portable-arbitrarymap,
         // image/x-farbfeld, image/png (APNG)
-        "apng" | "ff" | "hdr" | "pam" | "qoi" => FormatIcon::Image,
+        "apng" | "ff" | "gif87" | "hdr" | "pam" | "qoi" => FormatIcon::Image,
         _ => return None,
     })
 }

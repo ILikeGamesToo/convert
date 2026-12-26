@@ -13,6 +13,7 @@ pub(crate) mod anim;
 pub(crate) mod apng;
 pub(crate) mod avif;
 pub(crate) mod avif_anim;
+pub(crate) mod gif87;
 pub(crate) mod gif_anim;
 pub(crate) mod heic;
 pub(crate) mod jxl;
@@ -378,6 +379,9 @@ pub(crate) fn encode_image_with_metadata(
     }
     if target == OutputFormat::Avif {
         return avif::encode_still(&image, metadata, options);
+    }
+    if target == OutputFormat::Gif87 {
+        return gif87::encode_still(&image, options);
     }
     let format = target
         .image_format()

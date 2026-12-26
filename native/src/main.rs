@@ -426,7 +426,8 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Farbfeld
         | OutputFormat::Apng
         | OutputFormat::Jxl
-        | OutputFormat::Avif => FormatCategory::Image,
+        | OutputFormat::Avif
+        | OutputFormat::Gif87 => FormatCategory::Image,
         // A PDF page rendered as SVG, and an image traced to SVG, are both
         // things you can look at or drop into a layout, so they belong beside
         // the raster targets rather than with the documents the app reads.
@@ -474,6 +475,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Apng => "APNG",
         OutputFormat::Jxl => "JXL",
         OutputFormat::Avif => "AVIF",
+        OutputFormat::Gif87 => "GIF87",
         OutputFormat::Bmp => "BMP",
         OutputFormat::Tiff => "TIFF",
         OutputFormat::Ico => "ICO",
@@ -533,6 +535,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Apng => "APNG image",
         OutputFormat::Jxl => "JPEG XL image",
         OutputFormat::Avif => "AVIF image",
+        OutputFormat::Gif87 => "GIF87a image",
         OutputFormat::Bmp => "BMP image",
         OutputFormat::Tiff => "TIFF image",
         OutputFormat::Ico => "Windows icon",
@@ -4590,7 +4593,8 @@ fn main() {
                 OutputFormat::SvgTrace,
                 OutputFormat::Apng,
                 OutputFormat::Jxl,
-                OutputFormat::Avif
+                OutputFormat::Avif,
+                OutputFormat::Gif87
             ]
         );
     }
@@ -4681,7 +4685,8 @@ fn main() {
                 OutputFormat::SvgPage,
                 OutputFormat::Apng,
                 OutputFormat::Jxl,
-                OutputFormat::Avif
+                OutputFormat::Avif,
+                OutputFormat::Gif87
             ]
         );
     }
@@ -4713,6 +4718,7 @@ fn main() {
             OutputFormat::Apng,
             OutputFormat::Jxl,
             OutputFormat::Avif,
+            OutputFormat::Gif87,
         ];
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);
