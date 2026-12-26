@@ -186,7 +186,8 @@ fn print_format_registry() {
          HTML, Markdown, text, RTF, LaTeX and EPUB also become a page-image PPTX by rendering to \
          PDF and turning each page into a PNG slide. LaTeX is read as a structural subset: \
          headings, inline formatting, list items, tabular tables and verbatim blocks; it is not a \
-         TeX engine."
+         TeX engine. tex output writes a standalone LaTeX article from HTML or extracted PDF text \
+         with sections, itemize/enumerate, tabular tables and escaped special characters."
     );
     println!();
     println!(

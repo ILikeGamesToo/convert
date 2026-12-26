@@ -206,6 +206,27 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
+    if target == OutputFormat::Latex {
+        let bytes = if is_pdf_extension(&extension) {
+            let text = extract_pdf_text(input)?;
+            crate::latex_write::from_text(&text).into_bytes()
+        } else {
+            let html = convert_bytes_with_video_control(
+                input_name,
+                input,
+                OutputFormat::Html,
+                options,
+                video,
+                control,
+            )?;
+            crate::latex_write::from_html(&String::from_utf8_lossy(&html[0].bytes)).into_bytes()
+        };
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
+
     if target == OutputFormat::Ai {
         let pdf = if is_pdf_extension(&extension) {
             input.to_vec()

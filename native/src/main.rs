@@ -435,7 +435,7 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Svg
         | OutputFormat::Svgz
         | OutputFormat::Eps => FormatCategory::Image,
-        OutputFormat::Pdf | OutputFormat::Ai => FormatCategory::Document,
+        OutputFormat::Pdf | OutputFormat::Ai | OutputFormat::Latex => FormatCategory::Document,
         OutputFormat::Text
         | OutputFormat::TextUtf8NoBom
         | OutputFormat::TextUtf8Bom
@@ -506,6 +506,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Farbfeld => "FF",
         OutputFormat::Pdf => "PDF",
         OutputFormat::Ai => "AI",
+        OutputFormat::Latex => "TEX",
         OutputFormat::Text => "TXT",
         OutputFormat::TextUtf8NoBom => "UTF8",
         OutputFormat::TextUtf8Bom => "UTF8 BOM",
@@ -580,6 +581,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Farbfeld => "Farbfeld image",
         OutputFormat::Pdf => "Portable Document Format",
         OutputFormat::Ai => "Adobe Illustrator (PDF-compatible)",
+        OutputFormat::Latex => "LaTeX document",
         OutputFormat::Text => "Plain text",
         OutputFormat::TextUtf8NoBom => "Plain text, UTF-8 without BOM",
         OutputFormat::TextUtf8Bom => "Plain text, UTF-8 with BOM",
@@ -4856,7 +4858,8 @@ fn main() {
                 OutputFormat::Docx,
                 OutputFormat::Pptx,
                 OutputFormat::Xlsx,
-                OutputFormat::Eps
+                OutputFormat::Eps,
+                OutputFormat::Latex
             ]
         );
     }
@@ -4898,6 +4901,7 @@ fn main() {
                 OutputFormat::Markdown,
                 OutputFormat::Docx,
                 OutputFormat::Pptx,
+                OutputFormat::Latex,
             ]
         );
     }
@@ -4952,7 +4956,8 @@ fn main() {
                 OutputFormat::Docx,
                 OutputFormat::Pptx,
                 OutputFormat::Ai,
-                OutputFormat::Eps
+                OutputFormat::Eps,
+                OutputFormat::Latex
             ]
         );
     }
@@ -5802,6 +5807,7 @@ fn main() {
             OutputFormat::Markdown,
             OutputFormat::Docx,
             OutputFormat::Xlsx,
+            OutputFormat::Latex,
         ];
         for input in [InputFormat::Yaml, InputFormat::Toml] {
             assert_eq!(available_targets(Some(input)), expected);
