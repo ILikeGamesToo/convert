@@ -23,6 +23,17 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     assert!(stdout.contains("EPUB ebook\tepub\t"), "{stdout}");
     assert!(stdout.contains("HTML document\thtml\t"), "{stdout}");
     assert!(stdout.contains("Markdown document\tmd\t"), "{stdout}");
+    // Raw AV1 bitstreams are video inputs, so the Video row keeps the video
+    // targets and the note names the extensions that always encode.
+    let video = stdout
+        .lines()
+        .find(|line| line.starts_with("Video\tmp4\t"))
+        .unwrap_or_else(|| panic!("Video row is missing from\n{stdout}"));
+    let video_outputs: Vec<&str> = video.split('\t').nth(2).unwrap().split(',').collect();
+    for target in ["mp4", "webm", "gif", "png", "jpg", "webp"] {
+        assert!(video_outputs.contains(&target), "{video}");
+    }
+    assert!(stdout.contains("raw AV1 (av1/ivf/obu)"), "{stdout}");
     // The GIF and audio rows reach the MP4 container and nothing else new.
     for row in ["GIF image\tgif\t", "MP3 audio\tmp3\t", "M4A audio\tm4a\t"] {
         let line = stdout

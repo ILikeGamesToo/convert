@@ -8,7 +8,8 @@ source of truth for later work; the implementation and tests follow it.
 The slice covers automatic container conversion, animation and
 frame/thumbnail extraction:
 
-- MP4/MOV/M4V/WebM/MKV/AVI/WMV/MPEG input to MP4, WebM or an animated GIF.
+- MP4/MOV/M4V/WebM/MKV/AVI/WMV/MPEG and raw AV1 (AV1/IVF/OBU) input to MP4,
+  WebM or an animated GIF.
 - Stream-copy remux when the target container already takes every source
   codec, and ffmpeg re-encoding of the streams that it does not.
 - PNG/JPEG/WebP thumbnails from video.
@@ -44,7 +45,9 @@ below, and not user-selectable yet.
    stream-copied when every stream's codec is on the target's copy list.
 3. Every other case encodes. That includes a parsed container with a codec
    outside the list, a codec the parser does not recognise, and every
-   AVI/WMV/MPEG file, whose codecs only ffmpeg reads.
+   AVI/WMV/MPEG file or raw AV1 bitstream (AV1/IVF/OBU), whose codecs only
+   ffmpeg reads. Raw AV1 carries no timestamps, so ffmpeg's 25 fps default
+   applies.
 
 Current copy allowances:
 

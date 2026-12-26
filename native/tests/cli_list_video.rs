@@ -27,6 +27,21 @@ fn list_video_reports_copy_lists_and_encode_routes() {
     // Only ffmpeg reads AVI, so there is no codec list to copy and nothing to
     // fall back from.
     assert!(stdout.contains("avi\tmp4\ttranscode\t\t\tnone"), "{stdout}");
+    // Raw AV1 bitstreams are ffmpeg-only inputs and always encode.
+    for source in ["av1", "ivf", "obu"] {
+        assert!(
+            stdout.contains(&format!("{source}\tmp4\ttranscode\t\t\tnone")),
+            "{source} MP4 route is missing from\n{stdout}"
+        );
+        assert!(
+            stdout.contains(&format!("{source}\twebm\ttranscode\t\t\tnone")),
+            "{source} WebM route is missing from\n{stdout}"
+        );
+        assert!(
+            stdout.contains(&format!("{source}\tgif\ttranscode\t\t\tnone")),
+            "{source} GIF route is missing from\n{stdout}"
+        );
+    }
     assert!(stdout.contains("mp4\tgif\ttranscode\t\t\tnone"), "{stdout}");
     // Non-video sources: a GIF is encoded, an audio-only stream is copied.
     assert!(stdout.contains("gif\tmp4\ttranscode\t\t\tnone"), "{stdout}");

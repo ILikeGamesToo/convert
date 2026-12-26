@@ -284,6 +284,10 @@ const PARSED_VIDEO_CONTAINERS: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm"];
 /// because the native parser cannot prove that a stream copy would be legal.
 const ENCODED_VIDEO_CONTAINERS: &[&str] = &["avi", "wmv", "mpeg", "mpg"];
 
+/// Raw AV1 bitstreams: Annex B (`.av1`), IVF (`.ivf`) and low-overhead OBU
+/// (`.obu`). ffmpeg alone reads them, so every conversion encodes.
+const RAW_AV1_INPUTS: &[&str] = &["av1", "ivf", "obu"];
+
 fn remux_codecs(
     target: OutputFormat,
 ) -> Option<(&'static [&'static str], &'static [&'static str])> {
@@ -304,6 +308,7 @@ pub fn native_video_routes() -> Vec<VideoRouteInfo> {
     for source_extension in PARSED_VIDEO_CONTAINERS
         .iter()
         .chain(ENCODED_VIDEO_CONTAINERS)
+        .chain(RAW_AV1_INPUTS)
     {
         let parsed = PARSED_VIDEO_CONTAINERS.contains(source_extension);
         for target in [OutputFormat::Mp4, OutputFormat::Webm] {
@@ -1807,6 +1812,44 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
     }
     #[test]
+    fn raw_av1_inputs_reach_the_mp4_encode_path() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-av1-encode-test-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let prepared = directory.join("prepared.mp4");
+        std::fs::write(&prepared, b"\0\0\0\x18ftypstub").unwrap();
+        let mut env = EnvVars::new();
+        env.set("STUB_OUTPUT", &prepared)
+            .remove("STUB_EXIT")
+            .remove("STUB_EMPTY");
+        for extension in ["av1", "ivf", "obu"] {
+            let log = directory.join(format!("args-{extension}.log"));
+            env.set("STUB_LOG", &log);
+            let input_name = format!("sample.{extension}");
+            let result = convert_bytes_with_video_config(
+                &input_name,
+                b"stub raw av1 bytes",
+                OutputFormat::Mp4,
+                ConversionOptions::default(),
+                &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+            )
+            .unwrap();
+            assert_eq!(result[0].name, PathBuf::from("sample.mp4"));
+            assert_eq!(result[0].bytes, b"\0\0\0\x18ftypstub");
+            let args = std::fs::read_to_string(&log).unwrap();
+            assert!(args.contains("-c:v\nlibx264"), "{extension}: {args}");
+            assert!(args.contains("-f\nmp4"), "{extension}: {args}");
+            assert!(
+                args.contains(&format!(".{extension}")),
+                "{extension}: {args}"
+            );
+            assert!(!args.contains("-c\ncopy"), "{extension}: {args}");
+            assert!(!args.contains("-c:v\ncopy"), "{extension}: {args}");
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+    #[test]
     fn h264_mp4_to_mp4_remuxes_with_stream_copy() {
         let _lock = VIDEO_ENV_LOCK.lock().unwrap();
         let directory =
@@ -1950,6 +1993,63 @@ mod tests {
             assert!(probe.contains("width=320"), "{probe}");
         }
 
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_encodes_raw_av1_into_mp4() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("raw AV1 encode test") else {
+            return;
+        };
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-real-av1-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let ffprobe = ffprobe_for(&ffmpeg);
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("testdata")
+            .join("sample-opus.mp4");
+        for (extension, format) in [("av1", "obu"), ("ivf", "ivf"), ("obu", "obu")] {
+            let raw_path = directory.join(format!("raw.{extension}"));
+            let output = std::process::Command::new(&ffmpeg)
+                .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+                .arg(&source)
+                .args(["-map", "0:v:0", "-c:v", "copy", "-f", format])
+                .arg(&raw_path)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "ffmpeg could not extract raw AV1 .{extension}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let raw = std::fs::read(&raw_path).unwrap();
+            let converted = convert_bytes_with_video_config(
+                &format!("raw.{extension}"),
+                &raw,
+                OutputFormat::Mp4,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap();
+            assert_eq!(converted[0].name, PathBuf::from("raw.mp4"));
+            assert_eq!(converted[0].bytes.get(4..8), Some(b"ftyp".as_slice()));
+            let mp4_path = directory.join(format!("encoded-{extension}.mp4"));
+            std::fs::write(&mp4_path, &converted[0].bytes).unwrap();
+            if let Some(ffprobe) = ffprobe.as_ref() {
+                let probe = ffprobe_streams(ffprobe, &mp4_path);
+                assert!(
+                    probe.contains("codec_name=h264") || probe.contains("codec_name=mpeg4"),
+                    "{extension}: {probe}"
+                );
+                assert!(probe.contains("codec_type=video"), "{extension}: {probe}");
+                assert!(probe.contains("width=320"), "{extension}: {probe}");
+                assert!(probe.contains("height=240"), "{extension}: {probe}");
+                assert!(probe.contains("nb_frames=82"), "{extension}: {probe}");
+                assert!(!probe.contains("codec_type=audio"), "{extension}: {probe}");
+            }
+        }
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

@@ -16,11 +16,13 @@ pub const PDF_INPUT_EXTENSIONS: &[&str] = &["pdf"];
 
 /// Video container extensions. The first five are parsed in process for their
 /// codecs, so a target that already takes them is stream-copied; AVI, WMV and
-/// MPEG are read by ffmpeg alone and are therefore always re-encoded. They are
-/// listed for the video targets only: the audio targets decode through
-/// Symphonia, which has no AVI, ASF or MPEG program-stream demuxer.
+/// MPEG are read by ffmpeg alone and are therefore always re-encoded. The raw
+/// AV1 bitstream extensions (`av1` Annex B, `ivf`, `obu`) are also ffmpeg-only
+/// and always re-encoded. They are listed for the video targets only: the
+/// audio targets decode through Symphonia, which has no AVI, ASF, MPEG
+/// program-stream or raw AV1 demuxer.
 pub const VIDEO_INPUT_EXTENSIONS: &[&str] = &[
-    "mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "mpeg", "mpg",
+    "mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "mpeg", "mpg", "av1", "ivf", "obu",
 ];
 
 /// Audio extensions accepted by the conversion engine, including video

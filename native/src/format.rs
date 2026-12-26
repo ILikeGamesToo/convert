@@ -560,6 +560,31 @@ mod tests {
         assert!(OutputFormat::Yaml.supports_input("config.toml"));
     }
     #[test]
+    fn raw_av1_extensions_are_video_inputs() {
+        for name in ["movie.av1", "movie.ivf", "movie.obu"] {
+            assert!(OutputFormat::Mp4.supports_input(name), "{name}");
+            assert!(OutputFormat::Webm.supports_input(name), "{name}");
+            assert!(OutputFormat::Gif.supports_input(name), "{name}");
+            assert!(OutputFormat::Png.supports_input(name), "{name}");
+            assert!(!OutputFormat::Wav.supports_input(name), "{name}");
+        }
+        let registry = native_format_registry();
+        let video = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Video)
+            .unwrap();
+        for source in ["av1", "ivf", "obu"] {
+            assert!(
+                video.video_routes.iter().any(|route| {
+                    route.source_extension == source
+                        && route.target == OutputFormat::Mp4
+                        && route.route == crate::video::VideoRoute::Transcode
+                }),
+                "missing MP4 transcode route for {source}"
+            );
+        }
+    }
+    #[test]
     fn epub_html_and_markdown_route_between_the_text_formats() {
         assert_eq!(OutputFormat::Epub.extension(), "epub");
         assert_eq!(OutputFormat::Epub.label(), "EPUB ebook");
