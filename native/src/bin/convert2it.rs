@@ -176,8 +176,8 @@ fn print_format_registry() {
          tables, links, code blocks and data-URL images; scripts, remote/relative images and \
          external stylesheets are dropped). docx, pptx and odt also become Markdown-shaped \
          text (headings, list items and pipe tables in reading order); xlsx, xls and ods \
-         become one CSV per sheet, one JSON document, or one text file of tab-separated rows \
-         per sheet. DOCX, PPTX and XLSX also become one self-contained HTML file (images \
+         become one CSV per sheet, one JSON or XML document, or one text file of tab-separated \
+         rows per sheet. DOCX, PPTX and XLSX also become one self-contained HTML file (images \
          inlined as data URLs), Markdown, or EPUB; ODT/ODS/XLS fall back to text-shaped HTML. \
          Text and SVG become HTML with the website's htmlEmbed wrapper. HTML and Markdown \
          tables become JSON, CSV, XML or XLSX. DOCX, PPTX, XLSX, \
