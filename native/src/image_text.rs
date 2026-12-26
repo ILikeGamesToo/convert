@@ -62,7 +62,13 @@ pub(crate) fn image_to_text(image: &DynamicImage) -> String {
     let rgba = image.to_rgba8();
     let width = rgba.width() as usize;
     let height = rgba.height() as usize;
-    let pixels: Vec<f64> = rgba.as_raw().chunks_exact(4).map(grayscale).collect();
+    let pixels: Vec<f64> = rgba
+        .as_raw()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(grayscale)
+        .collect();
     let mut output = String::new();
     let cell_rows = height.div_ceil(CELL_HEIGHT);
     let cell_columns = width.div_ceil(CELL_WIDTH);
