@@ -1170,6 +1170,171 @@ fn encode_apng(
     run_encode(&mut command, ffmpeg, control)
 }
 
+/// Encodes a sequence of PNG pages as a video, one second per page. This is
+/// how a document becomes MP4, WebM, MOV, AVI or MKV: the pages are rendered
+/// first and ffmpeg turns them into frames, with no audio track.
+pub(crate) fn encode_pages_to_video(
+    input_name: &str,
+    pages: &[Vec<u8>],
+    target: OutputFormat,
+    video: &VideoToolConfig,
+    mut control: Option<&mut VideoControl<'_>>,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
+    if pages.is_empty() {
+        return Err(ConvertError::FfmpegEmptyOutput);
+    }
+    let ffmpeg = resolve_ffmpeg(video)?;
+    let directory = TempPageDir::new();
+    std::fs::create_dir_all(&directory.path)?;
+    for (index, page) in pages.iter().enumerate() {
+        std::fs::write(
+            directory.path.join(format!("page_{:04}.png", index + 1)),
+            page,
+        )?;
+    }
+    let output_path = TempVideoPath::new(target.extension());
+    let pattern = directory.path.join("page_%04d.png");
+    let mut command = ffmpeg_command(&ffmpeg);
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+        .args(progress_args(control.is_some()))
+        .args(["-framerate", "1", "-i"])
+        .arg(&pattern)
+        .args(["-an"]);
+    match target {
+        OutputFormat::Mp4 | OutputFormat::Mov | OutputFormat::Mkv => {
+            command.args([
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            ]);
+        }
+        OutputFormat::Webm => {
+            command.args([
+                "-c:v",
+                "libvpx-vp9",
+                "-crf",
+                "32",
+                "-b:v",
+                "0",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            ]);
+        }
+        OutputFormat::Avi => {
+            command.args([
+                "-c:v",
+                "mpeg4",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            ]);
+        }
+        _ => unreachable!("only a video container reaches encode_pages_to_video"),
+    }
+    match target {
+        OutputFormat::Mp4 => {
+            command.args(["-movflags", "+faststart", "-f", "mp4"]);
+        }
+        OutputFormat::Mov => {
+            command.args(["-movflags", "+faststart", "-f", "mov"]);
+        }
+        OutputFormat::Webm => {
+            command.args(["-f", "webm"]);
+        }
+        OutputFormat::Avi => {
+            command.args(["-f", "avi"]);
+        }
+        OutputFormat::Mkv => {
+            command.args(["-f", "matroska"]);
+        }
+        _ => unreachable!("only a video container reaches encode_pages_to_video"),
+    }
+    command.arg(output_path.path());
+    let result = run_encode(&mut command, &ffmpeg, control.as_deref_mut());
+    if let Err(error) = result {
+        if !matches!(
+            target,
+            OutputFormat::Mp4 | OutputFormat::Mov | OutputFormat::Mkv
+        ) || !matches!(&error, ConvertError::FfmpegFailed { stderr, .. } if h264_missing(stderr))
+        {
+            return Err(error);
+        }
+        let mut retry = ffmpeg_command(&ffmpeg);
+        retry
+            .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+            .args(progress_args(control.is_some()))
+            .args(["-framerate", "1", "-i"])
+            .arg(&pattern)
+            .args([
+                "-an",
+                "-c:v",
+                "mpeg4",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            ]);
+        match target {
+            OutputFormat::Mp4 => {
+                retry.args(["-movflags", "+faststart", "-f", "mp4"]);
+            }
+            OutputFormat::Mov => {
+                retry.args(["-movflags", "+faststart", "-f", "mov"]);
+            }
+            OutputFormat::Mkv => {
+                retry.args(["-f", "matroska"]);
+            }
+            _ => unreachable!("only MP4, MOV and MKV retry without libx264"),
+        }
+        retry.arg(output_path.path());
+        run_encode(&mut retry, &ffmpeg, control)?;
+    }
+    let bytes = std::fs::read(output_path.path()).map_err(|_| ConvertError::FfmpegEmptyOutput)?;
+    validate_video_output(&bytes, target)?;
+    Ok(vec![ConvertedFile {
+        name: output_name(input_name, target.extension()),
+        bytes,
+    }])
+}
+
+struct TempPageDir {
+    path: PathBuf,
+}
+
+impl TempPageDir {
+    fn new() -> Self {
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let sequence = COUNTER.fetch_add(1, Ordering::Relaxed);
+        Self {
+            path: std::env::temp_dir().join(format!(
+                "convert2it-pages-{}-{sequence}",
+                std::process::id()
+            )),
+        }
+    }
+}
+
+impl Drop for TempPageDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
 pub(crate) fn extract_video_frame(
     input_name: &str,
     input: &[u8],
@@ -2846,6 +3011,38 @@ mod tests {
             );
             assert!(!converted[0].bytes.is_empty());
         }
+    }
+
+    #[test]
+    fn real_ffmpeg_encodes_document_pages_into_video_containers() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("library document-to-video test") else {
+            return;
+        };
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let html = convert_bytes_with_video_config(
+            "page.html",
+            b"<h1>Hello video</h1><p>One page.</p>",
+            OutputFormat::Mp4,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(html[0].name, PathBuf::from("page.mp4"));
+        assert_eq!(html[0].bytes.get(4..8), Some(&b"ftyp"[..]));
+
+        let pdf =
+            crate::convert::convert_bytes("note.txt", b"Hello video", OutputFormat::Pdf).unwrap();
+        let video = convert_bytes_with_video_config(
+            "note.pdf",
+            &pdf[0].bytes,
+            OutputFormat::Mp4,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(video[0].name, PathBuf::from("note.mp4"));
+        assert_eq!(video[0].bytes.get(4..8), Some(&b"ftyp"[..]));
     }
 
     #[test]
