@@ -141,7 +141,7 @@ document Chrome wrote, and RAR and 7z reading for the comic re-pack path.
 - `sample.jng` — a 64×64 JNG: four solid 32×32 quadrants (red, green, blue, white), 409 bytes. Generated with ImageMagick 6.9.11 from a PNG drawn with ImageMagick, so it is an independent encoder's output; the JPEG is lossy, so the test compares each quadrant within a tolerance of 4.
 - `sample-alpha.jng` — a 16×16 JNG with a translucent red square on a transparent background, 523 bytes, with the alpha mask in PNG-style `IDAT` chunks. Generated with ImageMagick 6.9.11; the test checks the exact alpha values and the reddish centre.
 - `sample-jdaa.jng` — the same 16×16 alpha image with the alpha mask stored as a JPEG grayscale `JDAA` datastream (`alpha_compression_method` 8), 800 bytes. Built from `sample-alpha.jng` by replacing its `IDAT` chunks with a JPEG of the extracted alpha channel and setting the JHDR alpha compression byte to 8; the test checks the alpha is near 128 and the centre is reddish.
-- `sample-gray.jng` — a 16×16 grayscale JNG (`color_type` 8) with a black-to-white vertical gradient, 176 bytes. Generated with ImageMagick 6.9.11; the test checks the top is dark, the bottom is bright and the channels are equal.
+- `sample-gray.jng` — a 16×16 grayscale JNG (`color_type` 8) with a black-to-white vertical gradient, 252 bytes. Generated with ImageMagick 6.9.11; the test checks the top is dark, the bottom is bright and the channels are equal.
 - `sample-chrome.pdf` — a one-page A4 PDF written by Chrome 158's own PDF
   backend from `pdf-source.html`, 55 KB. The page carries Abel text in two
   sizes, an inline SVG with five coloured shapes, and a bordered table, so the
