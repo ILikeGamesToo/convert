@@ -774,6 +774,16 @@ pub(crate) fn convert_audio_target(
                 "adts".into(),
             ]);
         }
+        OutputFormat::Ac3 => {
+            codec_args.extend([
+                "-c:a".into(),
+                "ac3".into(),
+                "-b:a".into(),
+                AUDIO_CONTAINER_AAC_BITRATE.into(),
+                "-f".into(),
+                "ac3".into(),
+            ]);
+        }
         _ => unreachable!("only audio targets reach convert_audio_target"),
     }
     if let Some(rate) = sample_rate {
@@ -885,6 +895,7 @@ fn validate_video_output(bytes: &[u8], target: OutputFormat) -> Result<(), Conve
     let valid_container = match target {
         OutputFormat::Mp4 | OutputFormat::M4a => bytes.get(4..8) == Some(b"ftyp"),
         OutputFormat::Aac => bytes.len() >= 2 && bytes[0] == 0xff && (bytes[1] & 0xf0) == 0xf0,
+        OutputFormat::Ac3 => bytes.len() >= 2 && bytes[0] == 0x0b && bytes[1] == 0x77,
         OutputFormat::Mov => bytes.get(4..8) == Some(b"ftyp") && bytes.get(8..12) == Some(b"qt  "),
         OutputFormat::Webm | OutputFormat::Mkv => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
         OutputFormat::Avi => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"AVI "),
@@ -3863,6 +3874,48 @@ mod tests {
                 "{name} -> mp3 does not decode cleanly: {}",
                 String::from_utf8_lossy(&decoded.stderr)
             );
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_encodes_ac3_audio_targets() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("AC-3 audio target test") else {
+            return;
+        };
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let input = video_testdata("metadata-tone.mp3");
+        let converted = convert_bytes_with_video_config(
+            "metadata-tone.mp3",
+            &input,
+            OutputFormat::Ac3,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(converted[0].name, PathBuf::from("metadata-tone.ac3"));
+        assert_eq!(converted[0].bytes[0], 0x0b);
+        assert_eq!(converted[0].bytes[1], 0x77);
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-real-ac3-target-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let output_path = directory.join("tone.ac3");
+        std::fs::write(&output_path, &converted[0].bytes).unwrap();
+        let decoded = std::process::Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(&output_path)
+            .args(["-map", "0:a", "-f", "null", "-"])
+            .output()
+            .unwrap();
+        assert!(
+            decoded.status.success() && decoded.stderr.is_empty(),
+            "mp3 -> ac3 does not decode cleanly: {}",
+            String::from_utf8_lossy(&decoded.stderr)
+        );
+        if let Some(ffprobe) = ffprobe_for(&ffmpeg) {
+            let probe = ffprobe_streams(&ffprobe, &output_path);
+            assert!(probe.contains("codec_name=ac3"), "{probe}");
         }
         std::fs::remove_dir_all(&directory).unwrap();
     }

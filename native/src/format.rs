@@ -54,6 +54,8 @@ pub enum OutputFormat {
     M4a,
     /// Raw AAC audio in an ADTS stream, encoded with ffmpeg.
     Aac,
+    /// Dolby AC-3 audio.
+    Ac3,
     /// Remux a compatible video into an MP4 container without re-encoding.
     Mp4,
     /// Remux a compatible video into WebM without re-encoding. Incompatible
@@ -128,7 +130,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 73] = [
+    pub const ALL: [Self; 74] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -166,6 +168,7 @@ impl OutputFormat {
         Self::Ogg,
         Self::M4a,
         Self::Aac,
+        Self::Ac3,
         Self::Mp4,
         Self::Webm,
         Self::Mov,
@@ -243,6 +246,7 @@ impl OutputFormat {
             Self::Ogg => "Ogg audio",
             Self::M4a => "M4A audio",
             Self::Aac => "AAC audio",
+            Self::Ac3 => "AC-3 audio",
             Self::Mp4 => "MP4 video (stream copy)",
             Self::Webm => "WebM video (stream copy)",
             Self::Mov => "MOV video",
@@ -339,6 +343,7 @@ impl OutputFormat {
                 | Self::Ogg
                 | Self::M4a
                 | Self::Aac
+                | Self::Ac3
         )
     }
 
@@ -407,6 +412,7 @@ impl OutputFormat {
             Self::Ogg => "ogg",
             Self::M4a => "m4a",
             Self::Aac => "aac",
+            Self::Ac3 => "ac3",
             Self::Mp4 => "mp4",
             Self::Webm => "webm",
             Self::Mov => "mov",
@@ -611,7 +617,8 @@ impl OutputFormat {
             | Self::Mp3
             | Self::Ogg
             | Self::M4a
-            | Self::Aac => is_audio_extension(&extension),
+            | Self::Aac
+            | Self::Ac3 => is_audio_extension(&extension),
             // A GIF's frames and an audio-only stream fill an MP4 as well, so
             // the container targets accept them; see
             // [`crate::video::video_container_source`].

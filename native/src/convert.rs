@@ -598,8 +598,10 @@ pub fn convert_bytes_with_video_control(
     }
 
     if target.is_audio_target()
-        && (matches!(target, OutputFormat::M4a | OutputFormat::Aac)
-            || is_ffmpeg_audio_extension(&extension))
+        && (matches!(
+            target,
+            OutputFormat::M4a | OutputFormat::Aac | OutputFormat::Ac3
+        ) || is_ffmpeg_audio_extension(&extension))
     {
         if !is_audio_extension(&extension) {
             return Err(unsupported(&extension, target));

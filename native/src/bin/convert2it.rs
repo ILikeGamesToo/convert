@@ -162,7 +162,8 @@ fn print_format_registry() {
          first frame. An audio-only source into MP4 follows --audio-container: auto (the \
          default) encodes MP3 audio to AAC because MP4 players do not all take MP3, copy keeps the \
          original stream, and AAC is already copied as it is; MP3 and M4A also fill MKV. m4a and \
-         aac encode the first audio track to AAC at 192 kbps through ffmpeg. avi/wmv/mpeg, the \
+         aac encode the first audio track to AAC at 192 kbps through ffmpeg, and ac3 encodes it \
+         to AC-3 at 192 kbps. avi/wmv/mpeg, the \
          ffmpeg-only containers (ts/mts/m2ts, flv/f4v, 3gp/3g2, hevc, vob, ogv, mxf, asf, wtv, bik, \
          mvi, m2v, mod) and raw AV1 (av1/ivf/obu) are always re-encoded; all require ffmpeg (PATH, \
          CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg). Audio targets also accept the ffmpeg-only audio \

@@ -461,7 +461,8 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Mp3
         | OutputFormat::Ogg
         | OutputFormat::M4a
-        | OutputFormat::Aac => FormatCategory::Audio,
+        | OutputFormat::Aac
+        | OutputFormat::Ac3 => FormatCategory::Audio,
         OutputFormat::Mp4
         | OutputFormat::Webm
         | OutputFormat::Mov
@@ -536,6 +537,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Ogg => "OGG",
         OutputFormat::M4a => "M4A",
         OutputFormat::Aac => "AAC",
+        OutputFormat::Ac3 => "AC3",
         OutputFormat::Zip => "ZIP",
         OutputFormat::Tar => "TAR",
         OutputFormat::TarGz => "TAR.GZ",
@@ -614,6 +616,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Ogg => "Ogg audio (Opus)",
         OutputFormat::M4a => "M4A audio (AAC)",
         OutputFormat::Aac => "AAC audio",
+        OutputFormat::Ac3 => "AC-3 audio",
         OutputFormat::Zip => "ZIP archive",
         OutputFormat::Tar => "TAR archive",
         OutputFormat::TarGz => "Gzipped TAR archive",
@@ -5553,6 +5556,7 @@ fn main() {
             OutputFormat::Ogg,
             OutputFormat::M4a,
             OutputFormat::Aac,
+            OutputFormat::Ac3,
         ];
         // MP3 and M4A also fill an MP4 container, which copies the stream
         // rather than decoding it.
@@ -5606,6 +5610,7 @@ fn main() {
                 OutputFormat::Ogg,
                 OutputFormat::M4a,
                 OutputFormat::Aac,
+                OutputFormat::Ac3,
                 OutputFormat::Mp4,
                 OutputFormat::Webm,
                 OutputFormat::Mov,
@@ -5914,6 +5919,7 @@ fn main() {
                 OutputFormat::Ogg,
                 OutputFormat::M4a,
                 OutputFormat::Aac,
+                OutputFormat::Ac3,
                 OutputFormat::Mp4,
                 OutputFormat::Mkv,
                 OutputFormat::Zip,
