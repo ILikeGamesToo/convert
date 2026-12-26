@@ -371,6 +371,7 @@ mod tests {
             InputFormat::Avif,
             InputFormat::Heic,
             InputFormat::Apng,
+            InputFormat::Jxl,
             InputFormat::Text,
             InputFormat::Csv,
             InputFormat::Json,

@@ -86,5 +86,8 @@ pub(crate) fn decode(input: &[u8]) -> Result<Option<Animation>, ConvertError> {
     if crate::shared::is_apng_input(input) {
         return crate::images::apng::decode(input);
     }
+    if crate::shared::is_jxl_input(input) {
+        return crate::images::jxl::decode_animation(input);
+    }
     Ok(None)
 }

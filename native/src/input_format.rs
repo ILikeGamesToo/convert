@@ -24,6 +24,8 @@ pub enum InputFormat {
     Heic,
     /// Animated PNG, recognised by the `acTL` chunk before the first `IDAT`.
     Apng,
+    /// JPEG XL, still or animated.
+    Jxl,
     Text,
     Csv,
     Json,
@@ -72,7 +74,7 @@ pub enum InputFormat {
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 50] = [
+    pub const SELECTABLE: [Self; 51] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -91,6 +93,7 @@ impl InputFormat {
         Self::Avif,
         Self::Heic,
         Self::Apng,
+        Self::Jxl,
         Self::Text,
         Self::Csv,
         Self::Json,
@@ -144,6 +147,7 @@ impl InputFormat {
             Self::Avif => "AVIF image",
             Self::Heic => "HEIC image",
             Self::Apng => "APNG image",
+            Self::Jxl => "JPEG XL image",
             Self::Text => "Plain text",
             Self::Csv => "CSV data",
             Self::Json => "JSON data",
@@ -200,6 +204,7 @@ impl InputFormat {
             Self::Avif => "AV1 Image File Format",
             Self::Heic => "High Efficiency Image File Format (HEVC)",
             Self::Apng => "Animated Portable Network Graphics",
+            Self::Jxl => "JPEG XL image",
             Self::Text => "Plain text and text encodings",
             Self::Csv => "Comma-separated values",
             Self::Json => "JavaScript Object Notation",
@@ -255,6 +260,7 @@ impl InputFormat {
             Self::Avif => "AVIF",
             Self::Heic => "HEIC",
             Self::Apng => "APNG",
+            Self::Jxl => "JXL",
             Self::Text => "TXT",
             Self::Csv => "CSV",
             Self::Json => "JSON",
@@ -311,6 +317,7 @@ impl InputFormat {
             Self::Avif => "avif",
             Self::Heic => "heic",
             Self::Apng => "apng",
+            Self::Jxl => "jxl",
             Self::Text => "txt",
             Self::Csv => "csv",
             Self::Json => "json",
@@ -367,6 +374,7 @@ impl InputFormat {
                 | Self::Avif
                 | Self::Heic
                 | Self::Apng
+                | Self::Jxl
         )
     }
 
@@ -441,6 +449,7 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "avif" => InputFormat::Avif,
         "heic" | "heif" => InputFormat::Heic,
         "apng" => InputFormat::Apng,
+        "jxl" => InputFormat::Jxl,
         "txt" => InputFormat::Text,
         "csv" => InputFormat::Csv,
         "json" => InputFormat::Json,
@@ -507,6 +516,9 @@ fn sniff(bytes: &[u8]) -> Option<InputFormat> {
         } else {
             InputFormat::Png
         });
+    }
+    if crate::shared::is_jxl_input(bytes) {
+        return Some(InputFormat::Jxl);
     }
     if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
         return Some(InputFormat::Jpeg);
@@ -685,6 +697,7 @@ mod tests {
             ("image.heic", InputFormat::Heic),
             ("image.heif", InputFormat::Heic),
             ("image.apng", InputFormat::Apng),
+            ("image.jxl", InputFormat::Jxl),
             ("notes.txt", InputFormat::Text),
             ("data.csv", InputFormat::Csv),
             ("data.json", InputFormat::Json),
@@ -753,6 +766,16 @@ mod tests {
         apng.extend_from_slice(b"acTL");
         apng.extend_from_slice(&[0; 8]);
         assert_eq!(detect_from_bytes("mystery.bin", &apng), InputFormat::Apng);
+
+        let jxl = [0xFF, 0x0A, 0x00, 0x01];
+        assert_eq!(detect_from_bytes("mystery.bin", &jxl), InputFormat::Jxl);
+        let jxl_container = [
+            0x00, 0x00, 0x00, 0x0C, b'J', b'X', b'L', b' ', 0x0D, 0x0A, 0x87, 0x0A,
+        ];
+        assert_eq!(
+            detect_from_bytes("mystery.bin", &jxl_container),
+            InputFormat::Jxl
+        );
 
         let jpeg = [0xff, 0xd8, 0xff, 0xe0];
         assert_eq!(detect_from_bytes("mystery.png", &jpeg), InputFormat::Jpeg);

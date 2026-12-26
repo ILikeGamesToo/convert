@@ -148,6 +148,15 @@ pub(crate) fn is_apng_input(bytes: &[u8]) -> bool {
     false
 }
 
+/// Whether `bytes` start with the JPEG XL codestream signature (`FF 0A`) or
+/// the JXL container signature.
+pub(crate) fn is_jxl_input(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xFF, 0x0A])
+        || bytes.starts_with(&[
+            0x00, 0x00, 0x00, 0x0C, b'J', b'X', b'L', b' ', 0x0D, 0x0A, 0x87, 0x0A,
+        ])
+}
+
 /// Whether `bytes` begin with an ISO BMFF `ftyp` box naming the AVIF still
 /// image brand (`avif`) or the AVIF image sequence brand (`avis`), as either
 /// the major brand or one of the compatible brands.

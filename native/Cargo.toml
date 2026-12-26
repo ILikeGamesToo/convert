@@ -81,6 +81,13 @@ pdf-writer = "0.15"
 # APNG encoding writes the `acTL`/`fcTL`/`fdAT` chunks itself; the `png` crate
 # is already in the tree through `image`, so this adds no crate to the lock.
 png = "0.18"
+# JPEG XL decoding, still and animated, in pure Rust (MIT OR Apache-2.0). The
+# default `rayon` feature is off because the app decodes one image at a time.
+jxl-oxide = { version = "0.12", default-features = false }
+# JPEG XL still encoding in pure Rust (MIT OR Apache-2.0), with no dependencies
+# of its own. It writes lossless modular codestreams; animated JXL output is not
+# supported by this encoder.
+jxlite = "0.4"
 # WordprocessingML, PresentationML and OpenDocument text are read directly on
 # `quick-xml` (MIT, pure Rust) over the ZIP package the archive path already
 # opens. The parts this app needs are a handful of elements each, so a format

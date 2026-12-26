@@ -300,6 +300,17 @@ pub fn convert_bytes_with_video_control(
                         bytes,
                     }]);
                 }
+                // The JXL encoder is still-only, so an animated JXL keeps its
+                // source bytes rather than losing its frames; any other
+                // animated source falls through to the still encoder.
+                OutputFormat::Jxl
+                    if animation.is_animated() && crate::shared::is_jxl_input(input) =>
+                {
+                    return Ok(vec![ConvertedFile {
+                        name: output_name(input_name, target.extension()),
+                        bytes: input.to_vec(),
+                    }]);
+                }
                 _ => {}
             }
         }

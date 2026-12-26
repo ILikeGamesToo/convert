@@ -14,6 +14,7 @@ pub(crate) mod apng;
 pub(crate) mod avif;
 pub(crate) mod gif_anim;
 pub(crate) mod heic;
+pub(crate) mod jxl;
 pub(crate) mod webp_anim;
 
 pub(crate) const MAX_SVG_DIMENSION: u32 = 8_192;
@@ -88,6 +89,8 @@ pub(crate) fn load_image(
         avif::decode(input)?
     } else if crate::shared::is_heic_input(input) {
         heic::decode(input)?
+    } else if crate::shared::is_jxl_input(input) {
+        jxl::decode_still(input)?
     } else if crate::shared::is_apng_input(input) {
         // A still PNG target takes the first animation frame, not a separate
         // default image that APNG uses as a thumbnail.
@@ -360,6 +363,9 @@ pub(crate) fn encode_image_with_metadata(
     options: ConversionOptions,
     metadata: &ImageMetadata,
 ) -> Result<Vec<u8>, ConvertError> {
+    if target == OutputFormat::Jxl {
+        return jxl::encode_still(&image, metadata, options);
+    }
     let format = target
         .image_format()
         .expect("encode_image is only called for image targets");

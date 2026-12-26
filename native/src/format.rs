@@ -80,10 +80,12 @@ pub enum OutputFormat {
     SvgTrace,
     /// Animated PNG: every frame, delay and loop count, written as an APNG.
     Apng,
+    /// JPEG XL image.
+    Jxl,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 53] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -136,6 +138,7 @@ impl OutputFormat {
         Self::Markdown,
         Self::SvgTrace,
         Self::Apng,
+        Self::Jxl,
     ];
 
     pub fn label(self) -> &'static str {
@@ -192,12 +195,15 @@ impl OutputFormat {
             Self::Markdown => "Markdown document",
             Self::SvgTrace => "SVG trace",
             Self::Apng => "APNG image",
+            Self::Jxl => "JPEG XL image",
         }
     }
 
-    /// Whether this target is an image format.
+    /// Whether this target is an image format. JXL is encoded by its own
+    /// module rather than `image`, so it is not in [`Self::image_format`] but
+    /// is still an image target.
     pub fn is_image_target(self) -> bool {
-        self.image_format().is_some()
+        self.image_format().is_some() || matches!(self, Self::Jxl)
     }
 
     pub(crate) fn image_format(self) -> Option<image::ImageFormat> {
@@ -290,6 +296,7 @@ impl OutputFormat {
             Self::Woff2 => "woff2",
             Self::Svg | Self::SvgPage | Self::SvgTrace => "svg",
             Self::Apng => "apng",
+            Self::Jxl => "jxl",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -342,7 +349,9 @@ impl OutputFormat {
             }
             // APNG is an image target: a video source would only give a still
             // frame, so video inputs do not offer it.
-            Self::Apng => is_image_input_extension(&extension) || is_pdf_extension(&extension),
+            Self::Apng | Self::Jxl => {
+                is_image_input_extension(&extension) || is_pdf_extension(&extension)
+            }
             Self::Bmp
             | Self::Tiff
             | Self::Ico
@@ -778,5 +787,30 @@ mod tests {
         assert!(apng.outputs.contains(&OutputFormat::Png));
         assert!(apng.outputs.contains(&OutputFormat::Gif));
         assert!(apng.outputs.contains(&OutputFormat::Webp));
+    }
+
+    #[test]
+    fn jxl_is_an_image_target_for_image_inputs() {
+        assert_eq!(OutputFormat::Jxl.extension(), "jxl");
+        assert_eq!(OutputFormat::Jxl.label(), "JPEG XL image");
+        assert_eq!(OutputFormat::from_extension("jxl"), Some(OutputFormat::Jxl));
+        assert!(OutputFormat::Jxl.supports_input("photo.png"));
+        assert!(OutputFormat::Jxl.supports_input("animation.gif"));
+        assert!(OutputFormat::Jxl.supports_input("photo.jxl"));
+        assert!(!OutputFormat::Jxl.supports_input("movie.mp4"));
+        assert!(!OutputFormat::Jxl.supports_input("song.mp3"));
+        assert!(OutputFormat::Png.supports_input("photo.jxl"));
+        assert!(OutputFormat::Gif.supports_input("photo.jxl"));
+
+        let registry = native_format_registry();
+        let jxl = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Jxl)
+            .unwrap();
+        assert_eq!(jxl.canonical_extension, Some("jxl"));
+        assert!(jxl.outputs.contains(&OutputFormat::Jxl));
+        assert!(jxl.outputs.contains(&OutputFormat::Png));
+        assert!(jxl.outputs.contains(&OutputFormat::Gif));
+        assert!(jxl.outputs.contains(&OutputFormat::Webp));
     }
 }

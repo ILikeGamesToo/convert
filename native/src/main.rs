@@ -424,7 +424,8 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Qoi
         | OutputFormat::Hdr
         | OutputFormat::Farbfeld
-        | OutputFormat::Apng => FormatCategory::Image,
+        | OutputFormat::Apng
+        | OutputFormat::Jxl => FormatCategory::Image,
         // A PDF page rendered as SVG, and an image traced to SVG, are both
         // things you can look at or drop into a layout, so they belong beside
         // the raster targets rather than with the documents the app reads.
@@ -470,6 +471,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Webp => "WEBP",
         OutputFormat::Gif => "GIF",
         OutputFormat::Apng => "APNG",
+        OutputFormat::Jxl => "JXL",
         OutputFormat::Bmp => "BMP",
         OutputFormat::Tiff => "TIFF",
         OutputFormat::Ico => "ICO",
@@ -527,6 +529,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Webp => "WebP image",
         OutputFormat::Gif => "GIF image",
         OutputFormat::Apng => "APNG image",
+        OutputFormat::Jxl => "JPEG XL image",
         OutputFormat::Bmp => "BMP image",
         OutputFormat::Tiff => "TIFF image",
         OutputFormat::Ico => "Windows icon",
@@ -4582,7 +4585,8 @@ fn main() {
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
                 OutputFormat::SvgTrace,
-                OutputFormat::Apng
+                OutputFormat::Apng,
+                OutputFormat::Jxl
             ]
         );
     }
@@ -4671,7 +4675,8 @@ fn main() {
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
                 OutputFormat::SvgPage,
-                OutputFormat::Apng
+                OutputFormat::Apng,
+                OutputFormat::Jxl
             ]
         );
     }
@@ -4701,6 +4706,7 @@ fn main() {
             OutputFormat::Gzip,
             OutputFormat::SvgTrace,
             OutputFormat::Apng,
+            OutputFormat::Jxl,
         ];
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);
