@@ -45,6 +45,13 @@ const MUTED: Color32 = Color32::from_rgb(154, 154, 154);
 const FOOTER_TEXT: Color32 = Color32::from_rgb(94, 94, 94);
 const GREEN: Color32 = Color32::from_rgb(83, 190, 132);
 const RED: Color32 = Color32::from_rgb(235, 93, 93);
+// One hover treatment for every control: the same background, border and text
+// change the theme gives a standard button. `BORDER_HOVER` is the website's
+// `--border-secondary` for the non-clickable file chip, and `PRIMARY_HOVER` is
+// the site's primary button at 90% opacity over the page background.
+const HOVER_BG: Color32 = Color32::from_rgb(49, 49, 49);
+const BORDER_HOVER: Color32 = Color32::from_rgb(77, 77, 77);
+const PRIMARY_HOVER: Color32 = Color32::from_rgb(34, 120, 206);
 const ACTION_BAR_HEIGHT: f32 = 70.0;
 const FORMAT_LIST_SCROLLBAR_GUTTER: f32 = 15.0;
 const HOME_CARD_HEIGHT: f32 = 354.36;
@@ -120,15 +127,25 @@ fn apply_theme(context: &egui::Context) {
     visuals.widgets.noninteractive.bg_fill = CARD;
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     visuals.widgets.inactive.bg_fill = SOFT;
+    visuals.widgets.inactive.weak_bg_fill = SOFT;
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER);
-    visuals.widgets.hovered.bg_fill = Color32::from_rgb(49, 49, 49);
+    visuals.widgets.hovered.bg_fill = HOVER_BG;
+    visuals.widgets.hovered.weak_bg_fill = HOVER_BG;
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
     visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, PRIMARY);
+    visuals.widgets.hovered.corner_radius = visuals.widgets.inactive.corner_radius;
+    visuals.widgets.hovered.expansion = 0.0;
     visuals.widgets.active.bg_fill = Color32::from_rgb(41, 98, 157);
+    visuals.widgets.active.weak_bg_fill = Color32::from_rgb(41, 98, 157);
     visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, PRIMARY);
+    visuals.widgets.active.expansion = 0.0;
     visuals.widgets.open.bg_fill = SOFT;
+    visuals.widgets.open.weak_bg_fill = SOFT;
     visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, TEXT);
+    visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, BORDER);
+    visuals.interact_cursor = Some(egui::CursorIcon::PointingHand);
     visuals.hyperlink_color = PRIMARY;
     visuals.override_text_color = Some(TEXT);
     context.set_visuals(visuals);
@@ -665,20 +682,49 @@ fn available_targets(input_format: Option<InputFormat>) -> Vec<OutputFormat> {
         .collect()
 }
 
+fn pointing(response: egui::Response) -> egui::Response {
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn selectable_label(
+    ui: &mut egui::Ui,
+    selected: bool,
+    text: impl Into<egui::WidgetText>,
+) -> egui::Response {
+    pointing(ui.selectable_label(selected, text))
+}
+
+fn checkbox(
+    ui: &mut egui::Ui,
+    checked: &mut bool,
+    text: impl Into<egui::WidgetText>,
+) -> egui::Response {
+    pointing(ui.checkbox(checked, text))
+}
+
+fn input_format_count() -> usize {
+    InputFormat::SELECTABLE
+        .into_iter()
+        .filter(|format| !matches!(format, InputFormat::Any | InputFormat::Mixed))
+        .count()
+}
+
 fn close_icon_button(ui: &mut egui::Ui) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(30.0), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Close"));
+    let hovered = response.hovered();
     ui.painter().rect_filled(
         rect,
         egui::CornerRadius::same(7),
-        if response.hovered() { SOFT } else { CARD },
+        if hovered { HOVER_BG } else { CARD },
     );
     ui.painter().rect_stroke(
         rect,
         egui::CornerRadius::same(7),
-        Stroke::new(1.0_f32, BORDER),
+        Stroke::new(1.0_f32, if hovered { PRIMARY } else { BORDER }),
         egui::StrokeKind::Inside,
     );
-    let color = if response.hovered() { TEXT } else { MUTED };
+    let color = if hovered { Color32::WHITE } else { MUTED };
     let center = rect.center();
     let arm = 5.5;
     let stroke = Stroke::new(1.5_f32, color);
@@ -696,32 +742,58 @@ fn close_icon_button(ui: &mut egui::Ui) -> egui::Response {
         ],
         stroke,
     );
-    response
+    pointing(response)
 }
 
 fn secondary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    ui.add(
-        egui::Button::new(RichText::new(label).size(12.8).color(TEXT))
-            .fill(CARD)
-            .stroke(Stroke::new(1.0_f32, BORDER))
-            .corner_radius(egui::CornerRadius::same(8))
-            .min_size(Vec2::new(0.0, 34.0)),
-    )
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), FontId::proportional(12.8), TEXT)
+        .size()
+        .x;
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(text_width + 28.0, 34.0), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    let hovered = response.hovered();
+    ui.painter().rect_filled(
+        rect,
+        egui::CornerRadius::same(8),
+        if hovered { HOVER_BG } else { CARD },
+    );
+    ui.painter().rect_stroke(
+        rect,
+        egui::CornerRadius::same(8),
+        Stroke::new(1.0_f32, if hovered { PRIMARY } else { BORDER }),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(12.8),
+        if hovered { Color32::WHITE } else { TEXT },
+    );
+    pointing(response)
 }
 
 fn primary_button(ui: &mut egui::Ui, label: &str, width: f32) -> egui::Response {
-    ui.add_sized(
-        Vec2::new(width, 36.0),
-        egui::Button::new(
-            RichText::new(label)
-                .size(13.0)
-                .strong()
-                .color(Color32::WHITE),
-        )
-        .fill(PRIMARY)
-        .stroke(Stroke::NONE)
-        .corner_radius(egui::CornerRadius::same(8)),
-    )
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 36.0), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    let fill = if response.hovered() {
+        PRIMARY_HOVER
+    } else {
+        PRIMARY
+    };
+    ui.painter()
+        .rect_filled(rect, egui::CornerRadius::same(8), fill);
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        bold_font(13.0),
+        Color32::WHITE,
+    );
+    pointing(response)
 }
 
 fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions) -> bool {
@@ -829,12 +901,12 @@ fn optional_setting(
             ui.label(RichText::new(label).size(12.8).strong().color(TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut automatic = value.is_none();
-                if ui
-                    .checkbox(
-                        &mut automatic,
-                        RichText::new("Auto").size(11.5).color(MUTED),
-                    )
-                    .changed()
+                if checkbox(
+                    ui,
+                    &mut automatic,
+                    RichText::new("Auto").size(11.5).color(MUTED),
+                )
+                .changed()
                 {
                     *value = if automatic { None } else { Some(default) };
                 }
@@ -858,12 +930,12 @@ fn optional_trace_colors(ui: &mut egui::Ui, value: &mut Option<u16>) {
             ui.label(RichText::new("Colors").size(12.8).strong().color(TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut automatic = value.is_none();
-                if ui
-                    .checkbox(
-                        &mut automatic,
-                        RichText::new("Auto").size(11.5).color(MUTED),
-                    )
-                    .changed()
+                if checkbox(
+                    ui,
+                    &mut automatic,
+                    RichText::new("Auto").size(11.5).color(MUTED),
+                )
+                .changed()
                 {
                     *value = if automatic { None } else { Some(16) };
                 }
@@ -894,12 +966,12 @@ fn optional_sample_rate(ui: &mut egui::Ui, sample_rate: &mut Option<u32>) {
             ui.label(RichText::new("Sample rate").size(12.8).strong().color(TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut automatic = sample_rate.is_none();
-                if ui
-                    .checkbox(
-                        &mut automatic,
-                        RichText::new("Auto").size(11.5).color(MUTED),
-                    )
-                    .changed()
+                if checkbox(
+                    ui,
+                    &mut automatic,
+                    RichText::new("Auto").size(11.5).color(MUTED),
+                )
+                .changed()
                 {
                     *sample_rate = if automatic {
                         None
@@ -935,22 +1007,22 @@ fn optional_channels(ui: &mut egui::Ui, channels: &mut Option<AudioChannels>) {
     ui.vertical(|ui| {
         ui.label(RichText::new("Channels").size(12.8).strong().color(TEXT));
         settings_input_frame(ui, |ui| {
-            egui::ComboBox::from_id_salt("audio-channels")
+            let _ = egui::ComboBox::from_id_salt("audio-channels")
                 .selected_text((*channels).map(AudioChannels::label).unwrap_or("Auto"))
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(channels.is_none(), "Auto").clicked() {
+                    if selectable_label(ui, channels.is_none(), "Auto").clicked() {
                         *channels = None;
                     }
                     for option in [AudioChannels::Mono, AudioChannels::Stereo] {
-                        if ui
-                            .selectable_label(*channels == Some(option), option.label())
-                            .clicked()
+                        if selectable_label(ui, *channels == Some(option), option.label()).clicked()
                         {
                             *channels = Some(option);
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
         });
     });
 }
@@ -964,19 +1036,18 @@ fn mp3_bitrate_setting(ui: &mut egui::Ui, bitrate: &mut Mp3Bitrate) {
                 .color(MUTED),
         );
         settings_input_frame(ui, |ui| {
-            egui::ComboBox::from_id_salt("mp3-bitrate")
+            let _ = egui::ComboBox::from_id_salt("mp3-bitrate")
                 .selected_text(bitrate.label())
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
                     for option in Mp3Bitrate::ALL {
-                        if ui
-                            .selectable_label(*bitrate == option, option.label())
-                            .clicked()
-                        {
+                        if selectable_label(ui, *bitrate == option, option.label()).clicked() {
                             *bitrate = option;
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
         });
     });
 }
@@ -1006,19 +1077,18 @@ fn audio_bit_depth_setting(ui: &mut egui::Ui, depth: &mut AudioBitDepth, target:
     ui.vertical(|ui| {
         ui.label(RichText::new("Bit depth").size(12.8).strong().color(TEXT));
         settings_input_frame(ui, |ui| {
-            egui::ComboBox::from_id_salt("audio-bit-depth")
+            let _ = egui::ComboBox::from_id_salt("audio-bit-depth")
                 .selected_text(depth.label())
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
                     for option in choices {
-                        if ui
-                            .selectable_label(*depth == *option, option.label())
-                            .clicked()
-                        {
+                        if selectable_label(ui, *depth == *option, option.label()).clicked() {
                             *depth = *option;
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
         });
     });
 }
@@ -1034,7 +1104,10 @@ fn image_settings(ui: &mut egui::Ui, options: &mut ConversionOptions, show_backg
             );
             settings_input_frame(ui, |ui| {
                 ui.horizontal(|ui| {
-                    egui::color_picker::color_edit_button_srgb(ui, &mut options.image_background);
+                    pointing(egui::color_picker::color_edit_button_srgb(
+                        ui,
+                        &mut options.image_background,
+                    ));
                     ui.label(
                         RichText::new(format!(
                             "#{:02X}{:02X}{:02X}",
@@ -1050,7 +1123,8 @@ fn image_settings(ui: &mut egui::Ui, options: &mut ConversionOptions, show_backg
         });
         ui.add_space(14.0);
     }
-    ui.checkbox(
+    checkbox(
+        ui,
         &mut options.image_apply_exif_orientation,
         RichText::new("Apply EXIF orientation")
             .size(12.8)
@@ -1069,19 +1143,20 @@ fn pdf_choice_setting<T: Copy + PartialEq>(
     ui.vertical(|ui| {
         ui.label(RichText::new(label).size(12.8).strong().color(TEXT));
         settings_input_frame(ui, |ui| {
-            egui::ComboBox::from_id_salt(id)
+            let _ = egui::ComboBox::from_id_salt(id)
                 .selected_text(option_label(*selected))
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
                     for option in options {
-                        if ui
-                            .selectable_label(*selected == *option, option_label(*option))
+                        if selectable_label(ui, *selected == *option, option_label(*option))
                             .clicked()
                         {
                             *selected = *option;
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
         });
     });
 }
@@ -1200,19 +1275,18 @@ fn audio_container_setting(ui: &mut egui::Ui, codec: &mut AudioContainerCodec) {
                 .color(MUTED),
         );
         settings_input_frame(ui, |ui| {
-            egui::ComboBox::from_id_salt("audio-container-codec")
+            let _ = egui::ComboBox::from_id_salt("audio-container-codec")
                 .selected_text(codec.label())
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
                     for option in AudioContainerCodec::ALL {
-                        if ui
-                            .selectable_label(*codec == option, option.label())
-                            .clicked()
-                        {
+                        if selectable_label(ui, *codec == option, option.label()).clicked() {
                             *codec = option;
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
         });
     });
 }
@@ -1334,11 +1408,11 @@ impl ConvertApp {
             egui::pos2(card.left() + 21.0, card.top() + 77.0),
             Vec2::new(card.width() - 42.0, 204.36),
         );
-        let response = ui.interact(
+        let response = pointing(ui.interact(
             dropzone,
             ui.make_persistent_id("upload-dropzone"),
             egui::Sense::click(),
-        );
+        ));
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Click to select a file")
         });
@@ -1351,11 +1425,7 @@ impl ConvertApp {
                     .unwrap_or(false)
         });
         let hovered = response.hovered() || hovering_files;
-        let background = if hovered {
-            Color32::from_rgb(47, 47, 47)
-        } else {
-            SOFT
-        };
+        let background = if hovered { HOVER_BG } else { SOFT };
         ui.painter()
             .rect_filled(dropzone, egui::CornerRadius::same(12), background);
         paint_dashed_border(
@@ -1405,26 +1475,28 @@ impl ConvertApp {
                 "help" => "Help & Info",
                 _ => "View supported formats",
             };
-            let response = ui.interact(
+            let response = pointing(ui.interact(
                 button,
                 ui.make_persistent_id(("upload-action", id)),
                 egui::Sense::click(),
-            );
+            ));
             response
                 .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tooltip));
-            let fill = if response.hovered() { SOFT } else { CARD };
+            let hovered = response.hovered();
+            let fill = if hovered { HOVER_BG } else { CARD };
             ui.painter()
                 .rect_filled(button, egui::CornerRadius::same(10), fill);
             ui.painter().rect_stroke(
                 button,
                 egui::CornerRadius::same(10),
-                Stroke::new(1.0_f32, BORDER),
+                Stroke::new(1.0_f32, if hovered { PRIMARY } else { BORDER }),
                 egui::StrokeKind::Inside,
             );
+            let icon_color = if hovered { Color32::WHITE } else { FOOTER_TEXT };
             match *id {
-                "settings" => paint_settings_icon(ui.painter(), button.shrink(9.0), FOOTER_TEXT),
-                "help" => paint_help_icon(ui.painter(), button.shrink(9.0), FOOTER_TEXT),
-                "formats" => paint_formats_icon(ui.painter(), button.shrink(9.0), FOOTER_TEXT),
+                "settings" => paint_settings_icon(ui.painter(), button.shrink(9.0), icon_color),
+                "help" => paint_help_icon(ui.painter(), button.shrink(9.0), icon_color),
+                "formats" => paint_formats_icon(ui.painter(), button.shrink(9.0), icon_color),
                 _ => {}
             }
 
@@ -1467,11 +1539,11 @@ impl ConvertApp {
             egui::pos2(footer.right() - 16.0 - source_width, footer.top()),
             Vec2::new(source_width, footer.height()),
         );
-        let response = ui.interact(
+        let response = pointing(ui.interact(
             source,
             ui.make_persistent_id("source-link"),
             egui::Sense::click(),
-        );
+        ));
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, "Source"));
         let color = if response.hovered() {
             MUTED
@@ -1648,13 +1720,18 @@ impl ConvertApp {
                     target_has_applied_setting(target, &self.conversion_options)
                 }) {
                     ui.add_space(2.0);
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new("Reset").size(12.8).color(PRIMARY))
-                                .frame(false),
-                        )
-                        .clicked()
-                    {
+                    let reset = ui
+                        .scope(|ui| {
+                            ui.style_mut().visuals.widgets.inactive.fg_stroke =
+                                Stroke::new(1.0_f32, PRIMARY);
+                            ui.add(
+                                egui::Button::new(RichText::new("Reset").size(12.8))
+                                    .corner_radius(egui::CornerRadius::same(8))
+                                    .min_size(Vec2::new(0.0, 30.0)),
+                            )
+                        })
+                        .inner;
+                    if reset.clicked() {
                         self.conversion_options = ConversionOptions::default();
                     }
                 }
@@ -1753,7 +1830,8 @@ impl ConvertApp {
                     Some("Lossy by default; 1 is the smallest file, 100 the best quality."),
                 );
                 ui.add_space(10.0);
-                ui.checkbox(
+                checkbox(
+                    ui,
                     &mut self.conversion_options.webp_lossless,
                     RichText::new("Lossless").size(12.8).color(TEXT),
                 );
@@ -1963,7 +2041,8 @@ impl ConvertApp {
             OutputFormat::Epub => {
                 settings_section_heading(ui, "Ebook", None);
                 ui.add_space(10.0);
-                ui.checkbox(
+                checkbox(
+                    ui,
                     &mut self.conversion_options.epub_toc,
                     RichText::new("Table of contents").size(12.8).color(TEXT),
                 );
@@ -2024,31 +2103,33 @@ impl ConvertApp {
             );
             settings_input_frame(ui, |ui| {
                 let selected = audio_track_selection_label(&self.conversion_options, &choices);
-                egui::ComboBox::from_id_salt("audio-track")
+                let _ = egui::ComboBox::from_id_salt("audio-track")
                     .selected_text(selected)
                     .width(ui.available_width())
                     .show_ui(ui, |ui| {
-                        if ui
-                            .selectable_label(
-                                self.conversion_options.audio_track.is_none(),
-                                "Auto (first track)",
-                            )
-                            .clicked()
+                        if selectable_label(
+                            ui,
+                            self.conversion_options.audio_track.is_none(),
+                            "Auto (first track)",
+                        )
+                        .clicked()
                         {
                             self.conversion_options.audio_track = None;
                         }
                         for (index, track) in choices.iter().enumerate() {
-                            if ui
-                                .selectable_label(
-                                    self.conversion_options.audio_track == Some(index),
-                                    track.label(),
-                                )
-                                .clicked()
+                            if selectable_label(
+                                ui,
+                                self.conversion_options.audio_track == Some(index),
+                                track.label(),
+                            )
+                            .clicked()
                             {
                                 self.conversion_options.audio_track = Some(index);
                             }
                         }
-                    });
+                    })
+                    .response
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
             });
         });
         if self.audio_tracks_loading {
@@ -2184,16 +2265,22 @@ impl ConvertApp {
             Some(InputFormat::Any | InputFormat::Mixed) => effective,
             _ => None,
         });
-        let mut open = true;
+        let mut close = false;
         let mut selected = None;
 
         egui::Window::new("Input format")
             .collapsible(false)
             .resizable(false)
             .default_width(560.0)
-            .open(&mut open)
             .show(context, |ui| {
-                ui.label(format!("Detected: {detected_label}"));
+                ui.horizontal(|ui| {
+                    ui.label(format!("Detected: {detected_label}"));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if close_icon_button(ui).clicked() {
+                            close = true;
+                        }
+                    });
+                });
                 if let Some(format) = using {
                     ui.label(format!("Using: {}", format.label()));
                 }
@@ -2241,8 +2328,7 @@ impl ConvertApp {
                                             == Some(format)
                                             || (self.input_format_override.is_none()
                                                 && effective == Some(format));
-                                        if ui
-                                            .selectable_label(selected_format, format.label())
+                                        if selectable_label(ui, selected_format, format.label())
                                             .clicked()
                                         {
                                             selected = Some(format);
@@ -2259,7 +2345,10 @@ impl ConvertApp {
                 }
             });
 
-        self.show_input_format_picker = open;
+        if context.input(|input| input.key_pressed(egui::Key::Escape)) {
+            close = true;
+        }
+        self.show_input_format_picker = !close;
         if let Some(format) = selected {
             self.choose_input_format(format);
         }
@@ -2403,14 +2492,6 @@ impl ConvertApp {
             egui::pos2(header.left() + 20.0, header.center().y - 12.0),
             Vec2::splat(24.0),
         );
-        paint_refresh_icon(painter, logo, PRIMARY);
-        painter.text(
-            egui::pos2(logo.right() + 10.0, header.center().y),
-            egui::Align2::LEFT_CENTER,
-            "Convert to it!",
-            bold_font(19.2),
-            TEXT,
-        );
         let title_width = painter
             .layout_no_wrap("Convert to it!".to_owned(), bold_font(19.2), TEXT)
             .size()
@@ -2419,11 +2500,11 @@ impl ConvertApp {
             egui::pos2(logo.left(), header.top()),
             egui::pos2(logo.right() + 10.0 + title_width, header.bottom()),
         );
-        let logo_response = ui.interact(
+        let logo_response = pointing(ui.interact(
             title,
             ui.make_persistent_id("back-to-upload-logo"),
             egui::Sense::click(),
-        );
+        ));
         logo_response.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Button,
@@ -2431,6 +2512,15 @@ impl ConvertApp {
                 "Back to upload",
             )
         });
+        let logo_hovered = logo_response.hovered() && !self.is_converting();
+        paint_refresh_icon(painter, logo, PRIMARY);
+        painter.text(
+            egui::pos2(logo.right() + 10.0, header.center().y),
+            egui::Align2::LEFT_CENTER,
+            "Convert to it!",
+            bold_font(19.2),
+            if logo_hovered { Color32::WHITE } else { TEXT },
+        );
         logo_response.clone().on_hover_text("Back to upload");
         if logo_response.clicked() && !self.is_converting() {
             self.return_to_upload();
@@ -2444,11 +2534,11 @@ impl ConvertApp {
                 ),
                 Vec2::splat(36.0),
             );
-            let response = ui.interact(
+            let response = pointing(ui.interact(
                 button,
                 ui.make_persistent_id(("conversion-action", id)),
                 egui::Sense::click(),
-            );
+            ));
             let label = if *id == "settings" {
                 "App settings"
             } else {
@@ -2457,13 +2547,14 @@ impl ConvertApp {
             response
                 .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
             let active = *id == "conversion-settings" && self.show_conversion_settings;
+            let hovered = response.hovered();
             painter.rect_filled(
                 button,
                 egui::CornerRadius::same(8),
                 if active {
                     Color32::from_rgb(32, 42, 51)
-                } else if response.hovered() {
-                    SOFT
+                } else if hovered {
+                    HOVER_BG
                 } else {
                     CARD
                 },
@@ -2475,13 +2566,21 @@ impl ConvertApp {
                     1.0_f32,
                     if active {
                         Color32::from_rgb(33, 62, 90)
+                    } else if hovered {
+                        PRIMARY
                     } else {
                         BORDER
                     },
                 ),
                 egui::StrokeKind::Inside,
             );
-            let icon_color = if active { PRIMARY } else { MUTED };
+            let icon_color = if active {
+                PRIMARY
+            } else if hovered {
+                Color32::WHITE
+            } else {
+                MUTED
+            };
             match *id {
                 "settings" => paint_settings_icon(painter, button.shrink(9.0), icon_color),
                 "conversion-settings" => {
@@ -2511,16 +2610,13 @@ impl ConvertApp {
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
                 let input_format = self.effective_input_format();
                 let targets = available_targets(input_format);
+                let any_file = self.inputs.is_empty();
                 ui.add_space(20.0);
 
                 let source_format = input_format.unwrap_or(InputFormat::Any);
-                let source_label = if self.inputs.is_empty() {
-                    "ANY FILE".to_owned()
-                } else {
-                    source_format.extension_label().to_owned()
-                };
+                let source_label = source_format.extension_label().to_owned();
                 let row_height = 51.0;
-                let source_width = 148.0;
+                let source_width = 190.0;
                 let output_width = 190.0;
                 let gap = 12.0;
                 let arrow_width = 24.0;
@@ -2536,48 +2632,35 @@ impl ConvertApp {
                     Vec2::new(output_width, row_height),
                 );
                 let painter = ui.painter();
-                painter.rect_filled(source, egui::CornerRadius::same(8), SOFT);
-                let source_icon = egui::Rect::from_center_size(
-                    egui::pos2(source.left() + 28.0, source.center().y),
-                    Vec2::splat(18.0),
-                );
-                let source_icon_kind = match input_format {
-                    Some(format) => icons::for_input(format),
-                    None => FormatIcon::File,
-                };
-                self.format_icons
-                    .paint(ui.ctx(), painter, source_icon, source_icon_kind);
-                painter.text(
-                    egui::pos2(source.left() + 48.0, source.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    &source_label,
-                    bold_font(14.0),
-                    TEXT,
-                );
-                if !self.inputs.is_empty() && !self.is_converting() {
-                    let chevron = egui::pos2(source.right() - 14.0, source.center().y);
-                    painter.add(egui::Shape::convex_polygon(
-                        vec![
-                            egui::pos2(chevron.x - 3.5, chevron.y - 2.0),
-                            egui::pos2(chevron.x + 3.5, chevron.y - 2.0),
-                            egui::pos2(chevron.x, chevron.y + 2.0),
-                        ],
+                if any_file {
+                    painter.rect_filled(source, egui::CornerRadius::same(8), SOFT);
+                    paint_dashed_border_with_radius(painter, source, BORDER, 8.0);
+                    painter.text(
+                        source.center(),
+                        egui::Align2::CENTER_CENTER,
+                        format!("{} input formats", input_format_count()),
+                        FontId::proportional(14.0),
                         MUTED,
-                        Stroke::NONE,
-                    ));
-                    let source_response = ui.interact(
-                        source,
-                        ui.make_persistent_id("input-format-source"),
-                        egui::Sense::click(),
                     );
-                    source_response.widget_info(|| {
-                        egui::WidgetInfo::labeled(
-                            egui::WidgetType::ComboBox,
-                            true,
-                            format!("Input format: {source_label}"),
-                        )
-                    });
-                    if source_response.hovered() {
+                } else {
+                    let source_response = if self.is_converting() {
+                        None
+                    } else {
+                        Some(pointing(ui.interact(
+                            source,
+                            ui.make_persistent_id("input-format-source"),
+                            egui::Sense::click(),
+                        )))
+                    };
+                    let hovered = source_response
+                        .as_ref()
+                        .is_some_and(egui::Response::hovered);
+                    painter.rect_filled(
+                        source,
+                        egui::CornerRadius::same(8),
+                        if hovered { HOVER_BG } else { SOFT },
+                    );
+                    if hovered {
                         painter.rect_stroke(
                             source,
                             egui::CornerRadius::same(8),
@@ -2585,10 +2668,46 @@ impl ConvertApp {
                             egui::StrokeKind::Inside,
                         );
                     }
-                    if source_response.clicked() {
-                        self.open_input_format_picker();
+                    let source_icon = egui::Rect::from_center_size(
+                        egui::pos2(source.left() + 28.0, source.center().y),
+                        Vec2::splat(18.0),
+                    );
+                    let source_icon_kind = match input_format {
+                        Some(format) => icons::for_input(format),
+                        None => FormatIcon::File,
+                    };
+                    self.format_icons
+                        .paint(ui.ctx(), painter, source_icon, source_icon_kind);
+                    painter.text(
+                        egui::pos2(source.left() + 48.0, source.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        &source_label,
+                        bold_font(14.0),
+                        if hovered { Color32::WHITE } else { TEXT },
+                    );
+                    if let Some(source_response) = source_response {
+                        let chevron = egui::pos2(source.right() - 14.0, source.center().y);
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                egui::pos2(chevron.x - 3.5, chevron.y - 2.0),
+                                egui::pos2(chevron.x + 3.5, chevron.y - 2.0),
+                                egui::pos2(chevron.x, chevron.y + 2.0),
+                            ],
+                            if hovered { Color32::WHITE } else { MUTED },
+                            Stroke::NONE,
+                        ));
+                        source_response.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::ComboBox,
+                                true,
+                                format!("Input format: {source_label}"),
+                            )
+                        });
+                        if source_response.clicked() {
+                            self.open_input_format_picker();
+                        }
+                        let _ = source_response.on_hover_text("Change input format");
                     }
-                    let _ = source_response.on_hover_text("Change input format");
                 }
                 paint_arrow_right(
                     painter,
@@ -2697,16 +2816,15 @@ impl ConvertApp {
                     for (index, category, chip_width) in row {
                         let selected = self.selected_category == Some(*category);
                         let label = category.label();
-                        let text_color = if selected { Color32::WHITE } else { MUTED };
                         let chip = egui::Rect::from_min_size(
                             egui::pos2(chip_x, top),
                             Vec2::new(*chip_width, chip_height),
                         );
-                        let response = ui.interact(
+                        let response = pointing(ui.interact(
                             chip,
                             ui.make_persistent_id(("format-category-chip", *index)),
                             egui::Sense::click(),
-                        );
+                        ));
                         response.widget_info(|| {
                             egui::WidgetInfo::selected(
                                 egui::WidgetType::Checkbox,
@@ -2715,18 +2833,19 @@ impl ConvertApp {
                                 label,
                             )
                         });
+                        let hovered = response.hovered();
                         painter.rect_filled(
                             chip,
                             egui::CornerRadius::same(6),
                             if selected {
                                 PRIMARY
-                            } else if response.hovered() {
-                                Color32::from_rgb(45, 45, 45)
+                            } else if hovered {
+                                HOVER_BG
                             } else {
                                 SOFT
                             },
                         );
-                        if selected {
+                        if selected || hovered {
                             painter.rect_stroke(
                                 chip,
                                 egui::CornerRadius::same(6),
@@ -2741,7 +2860,7 @@ impl ConvertApp {
                                 Vec2::splat(14.0),
                             ),
                             *category,
-                            if selected {
+                            if selected || hovered {
                                 Color32::WHITE
                             } else {
                                 FOOTER_TEXT
@@ -2752,7 +2871,11 @@ impl ConvertApp {
                             egui::Align2::LEFT_CENTER,
                             label,
                             FontId::proportional(12.0),
-                            text_color,
+                            if selected || hovered {
+                                Color32::WHITE
+                            } else {
+                                MUTED
+                            },
                         );
                         if response.clicked() {
                             self.selected_category = if selected { None } else { Some(*category) };
@@ -2831,6 +2954,7 @@ impl ConvertApp {
                                             Vec2::new(cell_width, 54.0),
                                             egui::Sense::click(),
                                         );
+                                        let response = pointing(response);
                                         let selected = self.target == Some(*format);
                                         response.widget_info(|| {
                                             egui::WidgetInfo::selected(
@@ -2844,13 +2968,14 @@ impl ConvertApp {
                                                 ),
                                             )
                                         });
+                                        let hovered = response.hovered();
                                         ui.painter().rect_filled(
                                             rect,
                                             egui::CornerRadius::same(10),
                                             if selected {
                                                 Color32::from_rgb(38, 55, 70)
-                                            } else if response.hovered() {
-                                                SOFT
+                                            } else if hovered {
+                                                HOVER_BG
                                             } else {
                                                 CARD
                                             },
@@ -2860,7 +2985,7 @@ impl ConvertApp {
                                             egui::CornerRadius::same(10),
                                             Stroke::new(
                                                 1.5_f32,
-                                                if selected { PRIMARY } else { BORDER },
+                                                if selected || hovered { PRIMARY } else { BORDER },
                                             ),
                                             egui::StrokeKind::Inside,
                                         );
@@ -2881,14 +3006,14 @@ impl ConvertApp {
                                             egui::Align2::LEFT_CENTER,
                                             format!(".{}", format_extension(*format)),
                                             bold_font(14.0),
-                                            TEXT,
+                                            if hovered { Color32::WHITE } else { TEXT },
                                         );
                                         ui.painter().text(
                                             egui::pos2(rect.left() + 40.0, rect.center().y + 11.0),
                                             egui::Align2::LEFT_CENTER,
                                             format_description(*format),
                                             FontId::proportional(11.0),
-                                            FOOTER_TEXT,
+                                            if hovered { MUTED } else { FOOTER_TEXT },
                                         );
                                         if response.clicked() {
                                             self.target = Some(*format);
@@ -2963,19 +3088,18 @@ impl ConvertApp {
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &chip_label)
                 });
-                file_painter.rect_filled(
-                    badge,
-                    egui::CornerRadius::same(8),
-                    if response.hovered() {
-                        Color32::from_rgb(43, 43, 43)
-                    } else {
-                        SOFT
-                    },
-                );
+                file_painter.rect_filled(badge, egui::CornerRadius::same(8), SOFT);
                 file_painter.rect_stroke(
                     badge,
                     egui::CornerRadius::same(8),
-                    Stroke::new(1.0_f32, BORDER),
+                    Stroke::new(
+                        1.0_f32,
+                        if response.hovered() {
+                            BORDER_HOVER
+                        } else {
+                            BORDER
+                        },
+                    ),
                     egui::StrokeKind::Inside,
                 );
 
@@ -3014,11 +3138,11 @@ impl ConvertApp {
                 );
                 if remove_rect.intersects(file_area) {
                     let visible_remove = remove_rect.intersect(file_area);
-                    let remove = ui.interact(
+                    let remove = pointing(ui.interact(
                         visible_remove,
                         ui.make_persistent_id(("remove-file", index)),
                         egui::Sense::click(),
-                    );
+                    ));
                     remove.widget_info(|| {
                         egui::WidgetInfo::labeled(
                             egui::WidgetType::Button,
@@ -3027,7 +3151,11 @@ impl ConvertApp {
                         )
                     });
                     if remove.hovered() {
-                        file_painter.rect_filled(remove_rect, egui::CornerRadius::same(4), CARD);
+                        file_painter.rect_filled(
+                            remove_rect,
+                            egui::CornerRadius::same(4),
+                            Color32::from_rgba_unmultiplied(235, 93, 93, 26),
+                        );
                     }
                     file_painter.text(
                         remove_rect.center(),
@@ -3048,50 +3176,63 @@ impl ConvertApp {
             egui::Rect::from_min_size(egui::pos2(file_x, center_y - 22.5), Vec2::splat(45.0));
         if add_rect.intersects(file_area) {
             let visible_add = add_rect.intersect(file_area);
-            let add = ui.interact(
+            let add = pointing(ui.interact(
                 visible_add,
                 ui.make_persistent_id("add-files"),
                 egui::Sense::click(),
-            );
+            ));
             add.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, !busy, "Add files")
             });
+            let add_hovered = add.hovered();
             file_painter.rect_filled(
                 add_rect,
                 egui::CornerRadius::same(8),
-                if add.hovered() { SOFT } else { CARD },
+                if add_hovered { HOVER_BG } else { CARD },
             );
-            paint_dashed_border_with_radius(&file_painter, add_rect, BORDER, 8.0);
+            paint_dashed_border_with_radius(
+                &file_painter,
+                add_rect,
+                if add_hovered { PRIMARY } else { BORDER },
+                8.0,
+            );
             file_painter.text(
                 add_rect.center(),
                 egui::Align2::CENTER_CENTER,
                 "+",
                 FontId::proportional(21.0),
-                TEXT,
+                if add_hovered { Color32::WHITE } else { TEXT },
             );
             if add.clicked() && !busy {
                 self.pick_files();
             }
         }
 
-        let back = ui.interact(
+        let back = pointing(ui.interact(
             back_rect,
             ui.make_persistent_id("back-to-upload"),
             egui::Sense::click(),
-        );
+        ));
         back.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !busy, "Back"));
         paint_action_button(&painter, back_rect, &back, "", false, !busy);
+        let back_color = if busy {
+            FOOTER_TEXT
+        } else if back.hovered() {
+            Color32::WHITE
+        } else {
+            MUTED
+        };
         paint_arrow_left(
             &painter,
             egui::pos2(back_rect.left() + 17.0, center_y),
-            MUTED,
+            back_color,
         );
         painter.text(
             egui::pos2(back_rect.center().x + 5.0, center_y),
             egui::Align2::CENTER_CENTER,
             "Back",
             FontId::proportional(12.0),
-            if busy { FOOTER_TEXT } else { MUTED },
+            back_color,
         );
         if back.clicked() && !busy {
             self.return_to_upload();
@@ -3101,11 +3242,11 @@ impl ConvertApp {
             && !self.inputs.is_empty()
             && self.target.is_some()
             && self.output_directory.is_some();
-        let convert = ui.interact(
+        let convert = pointing(ui.interact(
             convert_rect,
             ui.make_persistent_id("convert-files"),
             egui::Sense::click(),
-        );
+        ));
         convert.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Button,
@@ -3634,14 +3775,19 @@ fn paint_action_button(
     primary: bool,
     enabled: bool,
 ) {
+    let hovered = response.hovered() && enabled;
     let fill = if primary {
         if enabled {
-            PRIMARY
+            if hovered {
+                PRIMARY_HOVER
+            } else {
+                PRIMARY
+            }
         } else {
             Color32::from_rgb(67, 91, 115)
         }
-    } else if response.hovered() && enabled {
-        SOFT
+    } else if hovered {
+        HOVER_BG
     } else {
         CARD
     };
@@ -3649,7 +3795,16 @@ fn paint_action_button(
     painter.rect_stroke(
         rect,
         egui::CornerRadius::same(8),
-        Stroke::new(1.0_f32, if primary { fill } else { BORDER }),
+        Stroke::new(
+            1.0_f32,
+            if primary {
+                fill
+            } else if hovered {
+                PRIMARY
+            } else {
+                BORDER
+            },
+        ),
         egui::StrokeKind::Inside,
     );
     if !label.is_empty() {
@@ -3659,10 +3814,12 @@ fn paint_action_button(
             } else {
                 MUTED
             }
-        } else if enabled {
-            MUTED
-        } else {
+        } else if !enabled {
             FOOTER_TEXT
+        } else if hovered {
+            Color32::WHITE
+        } else {
+            MUTED
         };
         painter.text(
             rect.center(),
@@ -4324,6 +4481,336 @@ mod tests {
             !uploaded(&second).contains(&[18, 18]),
             "a second frame should reuse the cached texture"
         );
+    }
+
+    fn text_shapes(output: &egui::FullOutput) -> Vec<(String, egui::Pos2)> {
+        output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.pos)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn conversion_frame(
+        app: &mut ConvertApp,
+        context: &egui::Context,
+        pointer: Option<egui::Pos2>,
+    ) -> egui::FullOutput {
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(767.0, 675.0),
+            )),
+            ..Default::default()
+        };
+        if let Some(position) = pointer {
+            input.events.push(egui::Event::PointerMoved(position));
+        }
+        context.run(input, |context| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::ZERO))
+                .show(context, |ui| {
+                    app.show_conversion_page(ui);
+                });
+        })
+    }
+
+    #[test]
+    fn input_format_count_comes_from_the_registry() {
+        assert_eq!(
+            input_format_count(),
+            InputFormat::SELECTABLE
+                .iter()
+                .filter(|format| !matches!(format, InputFormat::Any | InputFormat::Mixed))
+                .count()
+        );
+        assert_eq!(input_format_count(), InputFormat::SELECTABLE.len() - 1);
+    }
+
+    #[test]
+    fn header_shows_registry_counts_when_no_input_is_selected() {
+        let context = egui::Context::default();
+        apply_theme(&context);
+        let mut app = ConvertApp {
+            page: AppPage::Conversion,
+            ..Default::default()
+        };
+        let output = conversion_frame(&mut app, &context, None);
+        let texts: Vec<String> = text_shapes(&output)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        assert!(
+            texts.contains(&format!("{} input formats", input_format_count())),
+            "the any-file header should show the registry input count: {texts:?}"
+        );
+        assert!(
+            texts.contains(&format!("{} output formats", OutputFormat::ALL.len())),
+            "the any-file header should show the registry output count: {texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|text| text == "ANY FILE"),
+            "the any-file placeholder should be replaced by the count: {texts:?}"
+        );
+    }
+
+    #[test]
+    fn header_keeps_the_format_chip_for_a_selected_input() {
+        let context = egui::Context::default();
+        apply_theme(&context);
+        let mut app = ConvertApp {
+            page: AppPage::Conversion,
+            inputs: vec![PathBuf::from("photo.png")],
+            input_formats: vec![InputFormat::Png],
+            ..Default::default()
+        };
+        let output = conversion_frame(&mut app, &context, None);
+        let texts: Vec<String> = text_shapes(&output)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        assert!(
+            texts.iter().any(|text| text == "PNG"),
+            "the selected input should keep its format chip: {texts:?}"
+        );
+        assert!(
+            texts.contains(&format!(
+                "{} output formats",
+                available_targets(Some(InputFormat::Png)).len()
+            )),
+            "the output pill should count the selected input's targets: {texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|text| text.ends_with("input formats")),
+            "a selected input should not show the any-file input count: {texts:?}"
+        );
+    }
+
+    #[test]
+    fn clickable_controls_show_the_pointing_hand_cursor() {
+        let context = egui::Context::default();
+        apply_theme(&context);
+        let mut app = ConvertApp {
+            page: AppPage::Conversion,
+            ..Default::default()
+        };
+        let first = conversion_frame(&mut app, &context, None);
+        let shapes = text_shapes(&first);
+        for label in [".PNG", "Image", "Back", "Convert"] {
+            let (_, position) = shapes
+                .iter()
+                .find(|(text, _)| text == label)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing {label:?} in {:?}",
+                        shapes.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                    )
+                });
+            let output =
+                conversion_frame(&mut app, &context, Some(*position + Vec2::new(12.0, 8.0)));
+            assert_eq!(
+                output.platform_output.cursor_icon,
+                egui::CursorIcon::PointingHand,
+                "hovering {label:?} should show the pointing hand"
+            );
+        }
+    }
+
+    #[test]
+    fn standard_widgets_show_the_pointing_hand_cursor() {
+        let context = egui::Context::default();
+        apply_theme(&context);
+        let mut checked = false;
+        let mut selected = false;
+        let render = |pointer: Option<egui::Pos2>, checked: &mut bool, selected: &mut bool| {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(400.0, 300.0),
+                )),
+                ..Default::default()
+            };
+            if let Some(position) = pointer {
+                input.events.push(egui::Event::PointerMoved(position));
+            }
+            context.run(input, |context| {
+                egui::CentralPanel::default().show(context, |ui| {
+                    let _ = ui.button("Standard");
+                    selectable_label(ui, *selected, "Selectable");
+                    checkbox(ui, checked, "Checkbox");
+                });
+            })
+        };
+        let first = render(None, &mut checked, &mut selected);
+        let shapes = text_shapes(&first);
+        for label in ["Standard", "Selectable", "Checkbox"] {
+            let (_, position) = shapes
+                .iter()
+                .find(|(text, _)| text == label)
+                .unwrap_or_else(|| panic!("missing {label:?}"));
+            let output = render(
+                Some(*position + Vec2::new(8.0, 6.0)),
+                &mut checked,
+                &mut selected,
+            );
+            assert_eq!(
+                output.platform_output.cursor_icon,
+                egui::CursorIcon::PointingHand,
+                "hovering {label:?} should show the pointing hand"
+            );
+        }
+    }
+
+    #[test]
+    fn settings_controls_show_the_pointing_hand_cursor() {
+        let context = egui::Context::default();
+        apply_theme(&context);
+        let mut app = ConvertApp {
+            inputs: vec![PathBuf::from("photo.png")],
+            input_formats: vec![InputFormat::Png],
+            target: Some(OutputFormat::Pdf),
+            ..Default::default()
+        };
+        let render = |app: &mut ConvertApp, pointer: Option<egui::Pos2>| {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(400.0, 700.0),
+                )),
+                ..Default::default()
+            };
+            if let Some(position) = pointer {
+                input.events.push(egui::Event::PointerMoved(position));
+            }
+            context.run(input, |context| {
+                egui::CentralPanel::default().show(context, |ui| {
+                    app.conversion_settings_body(ui);
+                });
+            })
+        };
+        let first = render(&mut app, None);
+        let shapes = text_shapes(&first);
+        for label in ["A4", "Apply EXIF orientation"] {
+            let (_, position) = shapes
+                .iter()
+                .find(|(text, _)| text == label)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing {label:?} in {:?}",
+                        shapes.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                    )
+                });
+            let output = render(&mut app, Some(*position + Vec2::new(8.0, 6.0)));
+            assert_eq!(
+                output.platform_output.cursor_icon,
+                egui::CursorIcon::PointingHand,
+                "hovering {label:?} should show the pointing hand"
+            );
+        }
+    }
+
+    fn rect_shapes(output: &egui::FullOutput) -> Vec<(egui::Rect, Color32, Stroke)> {
+        output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => Some((rect.rect, rect.fill, rect.stroke)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn hovered_format_cell_matches_the_standard_button_hover() {
+        let context = egui::Context::default();
+        apply_theme(&context);
+        let mut app = ConvertApp {
+            page: AppPage::Conversion,
+            ..Default::default()
+        };
+        let first = conversion_frame(&mut app, &context, None);
+        let shapes = text_shapes(&first);
+        let (_, cell_text) = shapes
+            .iter()
+            .find(|(text, _)| text == ".PNG")
+            .expect("the first format cell should be visible");
+        let cell_shapes: Vec<_> = rect_shapes(&first)
+            .into_iter()
+            .filter(|(rect, _, _)| {
+                (rect.width() - 232.0).abs() < 1.0
+                    && (rect.height() - 54.0).abs() < 1.0
+                    && rect.contains(*cell_text)
+            })
+            .collect();
+        assert!(
+            cell_shapes.iter().any(|(_, fill, _)| *fill == CARD),
+            "the resting format cell should be filled with CARD: {cell_shapes:?}"
+        );
+        assert!(
+            cell_shapes
+                .iter()
+                .any(|(_, _, stroke)| stroke.color == BORDER),
+            "the resting format cell should have a BORDER stroke: {cell_shapes:?}"
+        );
+
+        let hovered = conversion_frame(&mut app, &context, Some(*cell_text + Vec2::new(12.0, 8.0)));
+        let hovered_shapes: Vec<_> = rect_shapes(&hovered)
+            .into_iter()
+            .filter(|(rect, _, _)| {
+                (rect.width() - 232.0).abs() < 1.0
+                    && (rect.height() - 54.0).abs() < 1.0
+                    && rect.contains(*cell_text)
+            })
+            .collect();
+        assert!(
+            hovered_shapes.iter().any(|(_, fill, _)| *fill == HOVER_BG),
+            "the hovered format cell should be filled with HOVER_BG: {hovered_shapes:?}"
+        );
+        assert!(
+            hovered_shapes
+                .iter()
+                .any(|(_, _, stroke)| stroke.color == PRIMARY),
+            "the hovered format cell should have a PRIMARY stroke: {hovered_shapes:?}"
+        );
+
+        let mut checked = false;
+        let render_button = |pointer: Option<egui::Pos2>, checked: &mut bool| {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(300.0, 200.0),
+                )),
+                ..Default::default()
+            };
+            if let Some(position) = pointer {
+                input.events.push(egui::Event::PointerMoved(position));
+            }
+            context.run(input, |context| {
+                egui::CentralPanel::default().show(context, |ui| {
+                    let _ = ui.button("Standard");
+                    let _ = checkbox(ui, checked, "Checkbox");
+                });
+            })
+        };
+        let first_button = render_button(None, &mut checked);
+        let (_, button_text) = text_shapes(&first_button)
+            .into_iter()
+            .find(|(text, _)| text == "Standard")
+            .expect("the standard button should be visible");
+        let hovered_button = render_button(Some(button_text + Vec2::new(8.0, 6.0)), &mut checked);
+        let button_hover = rect_shapes(&hovered_button)
+            .into_iter()
+            .find(|(rect, fill, stroke)| {
+                rect.contains(button_text + Vec2::new(8.0, 6.0))
+                    && *fill == HOVER_BG
+                    && stroke.color == PRIMARY
+            })
+            .expect("the hovered standard button should use the shared hover fill and border");
+        assert_eq!(button_hover.1, HOVER_BG);
+        assert_eq!(button_hover.2.color, PRIMARY);
     }
 
     fn ffmpeg_stub() -> &'static Path {
