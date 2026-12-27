@@ -1707,6 +1707,16 @@ mod tests {
         let path = ffmpeg.with_file_name(name);
         path.is_file().then_some(path)
     }
+    /// FFmpeg 8.0.1 prints a spurious Opus parser error when a Matroska decode
+    /// reaches EOF; the stream still decodes and later 8.0.x releases fixed it.
+    /// Ignore only that exact diagnostic so any other decoder error still fails.
+    fn matroska_decode_stderr_is_clean(stderr: &[u8]) -> bool {
+        String::from_utf8_lossy(stderr).lines().all(|line| {
+            line.trim().is_empty()
+                || (line.starts_with("[opus @ ")
+                    && line.ends_with("Error parsing Opus packet header."))
+        })
+    }
     fn ffmpeg_stub() -> &'static Path {
         static STUB: OnceLock<PathBuf> = OnceLock::new();
         STUB.get_or_init(|| {
@@ -3631,7 +3641,7 @@ mod tests {
                 .output()
                 .unwrap();
             assert!(
-                decoded.status.success() && decoded.stderr.is_empty(),
+                decoded.status.success() && matroska_decode_stderr_is_clean(&decoded.stderr),
                 "{name} -> mkv does not decode cleanly: {}",
                 String::from_utf8_lossy(&decoded.stderr)
             );
