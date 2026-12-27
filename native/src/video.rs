@@ -1717,6 +1717,17 @@ mod tests {
                     && line.ends_with("Error parsing Opus packet header."))
         })
     }
+    #[test]
+    fn matroska_decode_stderr_filter_ignores_only_the_ffmpeg_8_opus_eof_line() {
+        assert!(matroska_decode_stderr_is_clean(b""));
+        assert!(matroska_decode_stderr_is_clean(
+            b"[opus @ 0x55] Error parsing Opus packet header.\n"
+        ));
+        assert!(!matroska_decode_stderr_is_clean(
+            b"[opus @ 0x55] Error parsing Opus packet header.\n[opus @ 0x55] real failure\n"
+        ));
+        assert!(!matroska_decode_stderr_is_clean(b"some other error\n"));
+    }
     fn ffmpeg_stub() -> &'static Path {
         static STUB: OnceLock<PathBuf> = OnceLock::new();
         STUB.get_or_init(|| {
