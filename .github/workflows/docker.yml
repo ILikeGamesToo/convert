@@ -11,6 +11,10 @@ permissions:
 
 jobs:
   publish:
+    # This job pushes an image to the canonical repository's container
+    # registry. On a fork it would publish under the fork's name from the same
+    # commit the canonical repository builds.
+    if: github.repository == 'p2r3/convert'
     runs-on: ubuntu-latest
 
     steps:

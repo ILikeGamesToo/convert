@@ -10,6 +10,9 @@ permissions:
 
 jobs:
   check:
+    # This check validates the canonical repository's release uploads. On a
+    # fork it has nothing to verify and only burns Actions minutes.
+    if: github.repository == 'p2r3/convert'
     runs-on: ubuntu-latest
 
     steps:
