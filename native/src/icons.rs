@@ -14,88 +14,22 @@
 //!
 //! This module replays that resolution over the same archive and draws the same
 //! SVGs, rasterised through the `resvg` the rest of the app already uses.
-//! `src/icons/site.rs` is the generated data: every extension the site maps to
-//! an icon this app shows, and the SVGs themselves.
+//! `src/icons/site.rs` is the generated data: every extension the site maps,
+//! every icon it can draw, and the SVGs themselves.
 
 mod site;
 
+pub use site::FormatIcon;
+
 use crate::{format::OutputFormat, input_format::InputFormat};
 
-/// One icon the website can draw for a format.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum FormatIcon {
-    Audio,
-    Document,
-    Epub,
-    /// The website's generic page: what it draws for a file it cannot name.
-    File,
-    Font,
-    Html,
-    Image,
-    Json,
-    Markdown,
-    Pdf,
-    Photoshop,
-    Powerpoint,
-    Svg,
-    Table,
-    Toml,
-    Video,
-    Word,
-    Xml,
-    Yaml,
-    Zip,
-}
-
 impl FormatIcon {
-    pub const ALL: [Self; 20] = [
-        Self::Audio,
-        Self::Document,
-        Self::Epub,
-        Self::File,
-        Self::Font,
-        Self::Html,
-        Self::Image,
-        Self::Json,
-        Self::Markdown,
-        Self::Pdf,
-        Self::Photoshop,
-        Self::Powerpoint,
-        Self::Svg,
-        Self::Table,
-        Self::Toml,
-        Self::Video,
-        Self::Word,
-        Self::Xml,
-        Self::Yaml,
-        Self::Zip,
-    ];
+    pub const ALL: [Self; site::ICON_COUNT] = site::ALL;
 
     /// The icon's name in the website's bundle, which is how the generated
     /// table is keyed.
     pub fn site_name(self) -> &'static str {
-        match self {
-            Self::Audio => "audio",
-            Self::Document => "document",
-            Self::Epub => "epub",
-            Self::File => "file",
-            Self::Font => "font",
-            Self::Html => "html",
-            Self::Image => "image",
-            Self::Json => "json",
-            Self::Markdown => "markdown",
-            Self::Pdf => "pdf",
-            Self::Photoshop => "adobe-photoshop",
-            Self::Powerpoint => "powerpoint",
-            Self::Svg => "svg",
-            Self::Table => "table",
-            Self::Toml => "toml",
-            Self::Video => "video",
-            Self::Word => "word",
-            Self::Xml => "xml",
-            Self::Yaml => "yaml",
-            Self::Zip => "zip",
-        }
+        site::site_name(self)
     }
 
     /// The SVG the website draws for this icon.
@@ -153,8 +87,9 @@ pub fn for_extension(extension: &str) -> Option<FormatIcon> {
 /// The icon for an output format.
 ///
 /// Every registered format resolves: the handful of extensions the theme's
-/// table has no entry for take the icon the website's MIME fallback would pick
-/// for the same kind of file, which is what it does when a bundle lookup misses.
+/// table has no entry for take the icon the website's MIME or category fallback
+/// would pick for the same kind of file, which is what it does when a bundle
+/// lookup misses.
 pub fn for_output(format: OutputFormat) -> FormatIcon {
     let extension = format.extension();
     for_extension(extension)
@@ -174,25 +109,27 @@ pub fn for_input(format: InputFormat) -> FormatIcon {
         .unwrap_or(FormatIcon::File)
 }
 
-/// The website's second step, `mimeFallbackLogical`, for the extensions its
-/// table does not name. It reads the file's MIME type where this app can only
-/// say what kind of file it is, so each extension below states the MIME family
-/// the app already knows it belongs to.
+/// The website's second step, `mimeFallbackLogical`, and its per-category
+/// default, for the extensions its table does not name. It reads the file's
+/// MIME type where this app can only say what kind of file it is, so each
+/// extension below states the MIME family or category the app already knows it
+/// belongs to.
 fn mime_fallback(extension: &str) -> Option<FormatIcon> {
     Some(match extension {
         // audio/basic
         "au" => FormatIcon::Audio,
         // application/vnd.comicbook+zip
         "cbz" => FormatIcon::Zip,
-        // PDF-compatible Adobe Illustrator document
-        "ai" => FormatIcon::Pdf,
-        // LaTeX source document
-        "tex" | "rtf" | "bbcode" => FormatIcon::Document,
-        // image/svg+xml (gzip-compressed SVG)
-        "svgz" => FormatIcon::Svg,
+        // text/bbcode: the site's MIME fallback maps text/* to the document icon
+        "bbcode" => FormatIcon::Document,
+        // application/x-rpgmvp is not a MIME family the site maps, so its
+        // FileIcon falls through to the category default for Category.IMAGE
+        "rpgmvp" => FormatIcon::Image,
+        // image/svg+xml: the site's MIME fallback maps image/* to the image icon
+        "svgz" => FormatIcon::Image,
         // image/vnd.radiance, image/qoi, image/x-portable-arbitrarymap,
         // image/x-farbfeld, image/png (APNG)
-        "apng" | "ff" | "gif87" | "hdr" | "jng" | "pam" | "qoi" | "psd" => FormatIcon::Image,
+        "apng" | "ff" | "gif87" | "hdr" | "pam" | "qoi" => FormatIcon::Image,
         _ => return None,
     })
 }
@@ -200,7 +137,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
 
     /// Every colour the icon covers enough to see, un-premultiplied so an
     /// edge pixel still reads as the colour it was filled with. Rasterisers
@@ -239,17 +176,20 @@ mod tests {
 
     fn svg_fills(icon: FormatIcon) -> HashSet<(u8, u8, u8)> {
         let mut fills = HashSet::new();
-        let mut rest = icon.svg();
-        while let Some(at) = rest.find("fill=\"#") {
-            let value = &rest[at + 7..];
-            let Some(end) = value.find('"') else { break };
-            let hex = &value[..end];
-            if hex.len() == 6 {
-                if let Ok(rgb) = u32::from_str_radix(hex, 16) {
-                    fills.insert(((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8));
+        let svg = icon.svg();
+        for attribute in ["fill=\"#", "stroke=\"#", "stop-color=\"#"] {
+            let mut rest = svg;
+            while let Some(at) = rest.find(attribute) {
+                let value = &rest[at + attribute.len()..];
+                let Some(end) = value.find('"') else { break };
+                let hex = &value[..end];
+                if hex.len() == 6 {
+                    if let Ok(rgb) = u32::from_str_radix(hex, 16) {
+                        fills.insert(((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8));
+                    }
                 }
+                rest = &value[end..];
             }
-            rest = &value[end..];
         }
         fills
     }
@@ -273,6 +213,7 @@ mod tests {
 
     #[test]
     fn every_icon_draws_the_websites_colours() {
+        let mut rendered: HashMap<&'static str, Vec<(u8, u8, u8)>> = HashMap::new();
         for icon in FormatIcon::ALL {
             let fills = svg_fills(icon);
             assert!(
@@ -280,9 +221,15 @@ mod tests {
                 "{} has no literal fill to check",
                 icon.site_name()
             );
-            let drawn = drawn_colours(icon);
-            for fill in fills {
-                let closest = nearest(&drawn, fill);
+            let drawn = rendered
+                .entry(icon.svg())
+                .or_insert_with(|| drawn_colours(icon));
+            // Some of the theme's icons paint one path over another or use a
+            // gradient, so not every declared colour survives rasterisation.
+            // At least one of the icon's own colours must be visible, which is
+            // enough to catch a blank, tinted or swapped SVG.
+            let visible = fills.iter().any(|fill| {
+                let closest = nearest(drawn, *fill);
                 let distance: i32 = (0..3)
                     .map(|index| {
                         let channel = [closest.0, closest.1, closest.2][index] as i32;
@@ -290,18 +237,13 @@ mod tests {
                         (channel - target).abs()
                     })
                     .sum();
-                assert!(
-                    distance <= 8,
-                    "{} should draw #{:02x}{:02x}{:02x}, closest was #{:02x}{:02x}{:02x}",
-                    icon.site_name(),
-                    fill.0,
-                    fill.1,
-                    fill.2,
-                    closest.0,
-                    closest.1,
-                    closest.2
-                );
-            }
+                distance <= 8
+            });
+            assert!(
+                visible,
+                "{} should draw at least one of its declared colours",
+                icon.site_name()
+            );
         }
     }
 
@@ -321,12 +263,53 @@ mod tests {
         // The site strips leading segments until the table answers.
         assert_eq!(for_extension("tar.gz"), Some(FormatIcon::Zip));
         assert_eq!(for_extension("tgz"), Some(FormatIcon::Zip));
+        // The website's own language extensions and the theme's LaTeX and
+        // Illustrator entries are in the table too.
+        assert_eq!(for_extension("tex"), Some(FormatIcon::Tex));
+        assert_eq!(for_extension("sty"), Some(FormatIcon::Sty));
+        assert_eq!(for_extension("dtx"), Some(FormatIcon::Dtx));
+        assert_eq!(for_extension("bib"), Some(FormatIcon::Bibliography));
+        assert_eq!(for_extension("cls"), Some(FormatIcon::Tex));
+        assert_eq!(for_extension("ai"), Some(FormatIcon::AdobeIllustrator));
+        assert_eq!(for_extension("psd"), Some(FormatIcon::AdobePhotoshop));
+        assert_eq!(for_extension("rtf"), Some(FormatIcon::Word));
+        assert_eq!(for_extension("xml"), Some(FormatIcon::Xml));
+        assert_eq!(for_extension("rs"), Some(FormatIcon::Rust));
+        assert_eq!(for_extension("py"), Some(FormatIcon::Python));
+        assert_eq!(for_extension("ts"), Some(FormatIcon::Typescript));
         // Extensions the theme has no entry for stay unmapped here, so the
         // caller decides the fallback exactly as the website's MIME step would.
         assert_eq!(for_extension("cbz"), None);
         assert_eq!(for_extension("hdr"), None);
+        assert_eq!(for_extension("bbcode"), None);
+        assert_eq!(for_extension("rpgmvp"), None);
         assert_eq!(for_extension(""), None);
         assert_eq!(for_extension("no-such-extension"), None);
+    }
+
+    #[test]
+    fn every_site_extension_resolves_to_its_icon() {
+        assert_eq!(
+            site::EXTENSIONS.len(),
+            1420,
+            "the pinned theme's map has 1420 extensions; regenerate with the example when the pin moves"
+        );
+        let mut previous: Option<&str> = None;
+        for (extension, icon) in site::EXTENSIONS {
+            // Both the site and this resolver strip a leading dot before the
+            // lookup, so dot-prefixed keys are reachable only through the table.
+            if !extension.starts_with('.') {
+                assert_eq!(for_extension(extension), Some(*icon), "{extension}");
+            }
+            assert!(!icon.site_name().is_empty());
+            if let Some(previous) = previous {
+                assert!(
+                    previous < *extension,
+                    "the extension table should be sorted for binary search: {previous} before {extension}"
+                );
+            }
+            previous = Some(extension);
+        }
     }
 
     #[test]
@@ -355,7 +338,7 @@ mod tests {
         assert_eq!(for_output(OutputFormat::Csv), FormatIcon::Table);
         assert_eq!(for_output(OutputFormat::Json), FormatIcon::Json);
         assert_eq!(for_output(OutputFormat::Svg), FormatIcon::Svg);
-        assert_eq!(for_output(OutputFormat::Svgz), FormatIcon::Svg);
+        assert_eq!(for_output(OutputFormat::Svgz), FormatIcon::Image);
         assert_eq!(for_output(OutputFormat::Epub), FormatIcon::Epub);
         assert_eq!(for_output(OutputFormat::Html), FormatIcon::Html);
         assert_eq!(for_output(OutputFormat::Markdown), FormatIcon::Markdown);
@@ -364,66 +347,30 @@ mod tests {
         assert_eq!(for_output(OutputFormat::Yaml), FormatIcon::Yaml);
         assert_eq!(for_output(OutputFormat::Toml), FormatIcon::Toml);
         assert_eq!(for_output(OutputFormat::Au), FormatIcon::Audio);
+        assert_eq!(for_output(OutputFormat::Latex), FormatIcon::Tex);
+        assert_eq!(for_output(OutputFormat::Ai), FormatIcon::AdobeIllustrator);
+        assert_eq!(for_output(OutputFormat::Psd), FormatIcon::AdobePhotoshop);
+        assert_eq!(for_output(OutputFormat::Rtf), FormatIcon::Word);
+        assert_eq!(for_output(OutputFormat::Xml), FormatIcon::Xml);
+        assert_eq!(for_output(OutputFormat::Aac), FormatIcon::Audio);
+        assert_eq!(for_output(OutputFormat::Ac3), FormatIcon::Audio);
+        assert_eq!(for_output(OutputFormat::Aiff), FormatIcon::Audio);
+        assert_eq!(for_output(OutputFormat::M4a), FormatIcon::Audio);
+        assert_eq!(for_output(OutputFormat::Mkv), FormatIcon::Video);
+        assert_eq!(for_output(OutputFormat::Cur), FormatIcon::Image);
+        assert_eq!(for_output(OutputFormat::Dds), FormatIcon::Image);
+        assert_eq!(for_output(OutputFormat::Eps), FormatIcon::Image);
+        assert_eq!(for_output(OutputFormat::Icns), FormatIcon::Image);
+        assert_eq!(for_output(OutputFormat::Xlsx), FormatIcon::Table);
+        assert_eq!(for_output(OutputFormat::Bbcode), FormatIcon::Document);
     }
 
     #[test]
     fn every_input_format_has_an_icon_the_site_draws() {
-        let formats = [
-            InputFormat::Png,
-            InputFormat::Jpeg,
-            InputFormat::Webp,
-            InputFormat::Gif,
-            InputFormat::Bmp,
-            InputFormat::Tiff,
-            InputFormat::Ico,
-            InputFormat::Pnm,
-            InputFormat::Tga,
-            InputFormat::Qoi,
-            InputFormat::Hdr,
-            InputFormat::Farbfeld,
-            InputFormat::Dds,
-            InputFormat::Svg,
-            InputFormat::Avif,
-            InputFormat::Heic,
-            InputFormat::Apng,
-            InputFormat::Jxl,
-            InputFormat::Jng,
-            InputFormat::Text,
-            InputFormat::Csv,
-            InputFormat::Json,
-            InputFormat::Yaml,
-            InputFormat::Toml,
-            InputFormat::Pdf,
-            InputFormat::Wav,
-            InputFormat::Mp3,
-            InputFormat::Flac,
-            InputFormat::Ogg,
-            InputFormat::Opus,
-            InputFormat::M4a,
-            InputFormat::Aac,
-            InputFormat::Aiff,
-            InputFormat::Ac3,
-            InputFormat::Video,
-            InputFormat::Archive,
-            InputFormat::Rar,
-            InputFormat::SevenZip,
-            InputFormat::Ttf,
-            InputFormat::Otf,
-            InputFormat::Woff,
-            InputFormat::Woff2,
-            InputFormat::Docx,
-            InputFormat::Xlsx,
-            InputFormat::Xls,
-            InputFormat::Pptx,
-            InputFormat::Odt,
-            InputFormat::Ods,
-            InputFormat::Epub,
-            InputFormat::Html,
-            InputFormat::Markdown,
-            InputFormat::Any,
-            InputFormat::Mixed,
-        ];
-        for format in formats {
+        for format in InputFormat::SELECTABLE
+            .into_iter()
+            .chain([InputFormat::Mixed])
+        {
             if matches!(format, InputFormat::Any | InputFormat::Mixed) {
                 assert_eq!(for_input(format), FormatIcon::File);
                 continue;
@@ -446,5 +393,16 @@ mod tests {
         assert_eq!(for_input(InputFormat::Pptx), FormatIcon::Powerpoint);
         assert_eq!(for_input(InputFormat::Rar), FormatIcon::Zip);
         assert_eq!(for_input(InputFormat::SevenZip), FormatIcon::Zip);
+        assert_eq!(for_input(InputFormat::Psd), FormatIcon::AdobePhotoshop);
+        assert_eq!(for_input(InputFormat::Rpgmvp), FormatIcon::Image);
+        assert_eq!(for_input(InputFormat::Xml), FormatIcon::Xml);
+        assert_eq!(for_input(InputFormat::Rtf), FormatIcon::Word);
+        assert_eq!(for_input(InputFormat::Latex), FormatIcon::Tex);
+        assert_eq!(for_input(InputFormat::Audio), FormatIcon::Audio);
+        assert_eq!(for_input(InputFormat::Aiff), FormatIcon::Audio);
+        assert_eq!(for_input(InputFormat::Ac3), FormatIcon::Audio);
+        assert_eq!(for_input(InputFormat::Aac), FormatIcon::Audio);
+        assert_eq!(for_input(InputFormat::Dds), FormatIcon::Image);
+        assert_eq!(for_input(InputFormat::Jng), FormatIcon::Image);
     }
 }

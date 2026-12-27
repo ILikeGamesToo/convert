@@ -5,11 +5,12 @@
 //!
 //! The website does not ship its own icons: `recipe/requirements.config.ts`
 //! downloads `material-extensions/vscode-material-icon-theme` at a fixed commit
-//! and `recipe/material-icons/assemble.ts` turns its `fileIcons.ts` table into
+//! and `recipe/material-icons/assemble.ts` turns its `fileIcons.ts` table, plus
+//! the website's own `extra-language-extensions.ts`, into
 //! `built/material-icons/icons.json`, a map of file extension to icon name plus
 //! the SVG for each name. `src/ui/components/FileIcon/index.tsx` resolves a file
 //! through that map. This example replays the same resolution and emits the
-//! subset the app's formats need.
+//! whole map, every icon it can draw, and the SVGs themselves.
 //!
 //! ```text
 //! curl -LO https://github.com/material-extensions/vscode-material-icon-theme/archive/<commit>.tar.gz
@@ -21,7 +22,7 @@
 //! The output path defaults to `src/icons/site.rs`.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -29,30 +30,6 @@ use std::{
 /// The archive `recipe/requirements.config.ts` pins, and the hash it checks.
 const THEME_COMMIT: &str = "f368264282ef14ee7feb012fd54e825181eff9c3";
 const THEME_SHA256: &str = "e5a830c2cd1315f43361a773a16c1728262651f87746da3a9faa76d160dbc832";
-
-/// The icon names this app draws, with the Rust variant each becomes. The list
-/// is closed on purpose: importing the theme's 383 icons would put a few hundred
-/// kilobytes of unused vector data in the binary, and the app has no format that
-/// resolves to any of the others.
-const KEPT: &[(&str, &str)] = &[
-    ("audio", "Audio"),
-    ("document", "Document"),
-    ("epub", "Epub"),
-    ("font", "Font"),
-    ("html", "Html"),
-    ("image", "Image"),
-    ("json", "Json"),
-    ("markdown", "Markdown"),
-    ("pdf", "Pdf"),
-    ("powerpoint", "Powerpoint"),
-    ("svg", "Svg"),
-    ("table", "Table"),
-    ("toml", "Toml"),
-    ("video", "Video"),
-    ("word", "Word"),
-    ("yaml", "Yaml"),
-    ("zip", "Zip"),
-];
 
 /// `assemble.ts` synthesizes the generic file icon instead of reading one, from
 /// this path and colour.
@@ -98,33 +75,82 @@ fn main() {
         extensions.entry(extension).or_insert(name);
     }
 
-    let kept: BTreeMap<&str, &str> = KEPT.iter().copied().collect();
-    let mut selected: BTreeMap<String, String> = BTreeMap::new();
-    for (extension, name) in &extensions {
-        if kept.contains_key(name.as_str()) {
-            selected.insert(extension.clone(), name.clone());
-        }
+    let mut logical_names: BTreeSet<String> = extensions.values().cloned().collect();
+    logical_names.insert("file".to_owned());
+
+    let mut variants: BTreeMap<String, String> = BTreeMap::new();
+    let mut variant_to_logical: BTreeMap<String, String> = BTreeMap::new();
+    for logical in &logical_names {
+        let variant = variant_name(logical);
+        assert!(
+            variant_to_logical
+                .insert(variant.clone(), logical.clone())
+                .is_none(),
+            "two site icons would share the Rust variant {variant}"
+        );
+        variants.insert(logical.clone(), variant);
     }
 
-    let mut svgs: BTreeMap<&str, String> = BTreeMap::new();
-    for (name, _) in KEPT {
-        let clone_base = entries
-            .iter()
-            .find(|entry| entry.name == *name)
-            .and_then(|entry| entry.clone_base.as_deref());
-        let path = resolve_source(&icons_dir, name, clone_base);
-        svgs.insert(name, read_svg(&path));
+    let mut svg_to_constant: BTreeMap<String, String> = BTreeMap::new();
+    let mut constants: BTreeMap<String, String> = BTreeMap::new();
+    let mut logical_to_constant: BTreeMap<String, String> = BTreeMap::new();
+    for logical in &logical_names {
+        let (svg, stem) = if logical == "file" {
+            (file_svg(), "file".to_owned())
+        } else {
+            let clone_base = entries
+                .iter()
+                .find(|entry| entry.name == *logical)
+                .and_then(|entry| entry.clone_base.as_deref());
+            let path = resolve_source(&icons_dir, logical, clone_base);
+            let stem = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .expect("an icon SVG should have a UTF-8 file name")
+                .to_owned();
+            (read_svg(&path), stem)
+        };
+        let constant = match svg_to_constant.get(&svg) {
+            Some(constant) => constant.clone(),
+            None => {
+                let constant = constant_name(&stem);
+                assert!(
+                    constants.insert(constant.clone(), svg.clone()).is_none(),
+                    "two SVGs would share the Rust constant {constant}"
+                );
+                svg_to_constant.insert(svg, constant.clone());
+                constant
+            }
+        };
+        logical_to_constant.insert(logical.clone(), constant);
     }
 
     fs::create_dir_all(output.parent().expect("the output needs a directory"))
         .expect("could not create the output directory");
-    fs::write(&output, render(&selected, &svgs, &kept)).expect("could not write the module");
+    fs::write(
+        &output,
+        render(
+            &extensions,
+            &variants,
+            &variant_to_logical,
+            &logical_to_constant,
+            &constants,
+        ),
+    )
+    .expect("could not write the module");
     println!(
-        "wrote {} extension entries and {} icons to {}",
-        selected.len(),
-        svgs.len() + 1,
+        "wrote {} extension entries, {} icons and {} unique SVGs to {}",
+        extensions.len(),
+        variant_to_logical.len(),
+        constants.len(),
         output.display()
     );
+}
+
+fn file_svg() -> String {
+    format!(
+        "<svg viewBox=\"0 0 16 16\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"{FILE_SVG_PATH}\" fill=\"{FILE_COLOR}\" /></svg>"
+    )
 }
 
 /// The site looks for `<name>.svg`, then `<name>.clone.svg`, then the clone's
@@ -162,14 +188,22 @@ fn read_svg(path: &Path) -> String {
         "{} would not fit in a raw string",
         path.display()
     );
+    assert!(
+        !text.contains('\r'),
+        "{} has a carriage return",
+        path.display()
+    );
     text.to_owned()
 }
 
 fn render(
-    selected: &BTreeMap<String, String>,
-    svgs: &BTreeMap<&str, String>,
-    kept: &BTreeMap<&str, &str>,
+    extensions: &BTreeMap<String, String>,
+    variants: &BTreeMap<String, String>,
+    variant_to_logical: &BTreeMap<String, String>,
+    logical_to_constant: &BTreeMap<String, String>,
+    constants: &BTreeMap<String, String>,
 ) -> String {
+    let icon_count = variant_to_logical.len();
     let mut out = String::new();
     out.push_str(
         "// SPDX-License-Identifier: GPL-2.0-or-later\n\n\
@@ -182,42 +216,74 @@ fn render(
          // `recipe/material-icons/assemble.ts` resolves it for the website.\n\
          //\n\
          // The website maps a file extension to one of these names and draws the\n\
-         // SVG; this is every extension that resolves to an icon the app shows.\n\n"
+         // SVG; this is every extension the site maps, every icon it can draw,\n\
+         // and the SVGs themselves ({} extensions, {icon_count} icons, {} unique SVGs).\n\n",
+        extensions.len(),
+        constants.len()
     ));
-    out.push_str("use super::FormatIcon;\n\n");
+    out.push_str(
+        "/// One icon the website can draw for a format.\n\
+         #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]\n\
+         pub enum FormatIcon {\n",
+    );
+    for variant in variant_to_logical.keys() {
+        out.push_str(&format!("    {variant},\n"));
+    }
+    out.push_str("}\n\n");
+    out.push_str(&format!(
+        "pub(super) const ICON_COUNT: usize = {icon_count};\n\n"
+    ));
+    out.push_str("pub(super) const ALL: [FormatIcon; ICON_COUNT] = [\n");
+    for variant in variant_to_logical.keys() {
+        out.push_str(&format!("    FormatIcon::{variant},\n"));
+    }
+    out.push_str("];\n\n");
     out.push_str("pub(super) const EXTENSIONS: &[(&str, FormatIcon)] = &[\n");
-    for (extension, name) in selected {
-        let variant = kept[name.as_str()];
+    for (extension, logical) in extensions {
+        let variant = &variants[logical];
         out.push_str(&format!("    (\"{extension}\", FormatIcon::{variant}),\n"));
     }
     out.push_str("];\n\n");
-    out.push_str(
-        "/// The SVG the website draws for this icon. `File` is the generic page\n\
-         /// `assemble.ts` builds itself for a file it cannot name.\n\
-         pub(super) fn site_svg(icon: FormatIcon) -> &'static str {\n    match icon {\n",
-    );
-    out.push_str("        FormatIcon::File => FILE,\n");
-    for (name, variant) in kept {
+    out.push_str("pub(super) fn site_name(icon: FormatIcon) -> &'static str {\n    match icon {\n");
+    for (variant, logical) in variant_to_logical {
         out.push_str(&format!(
-            "        FormatIcon::{variant} => {},\n",
-            constant_name(name)
+            "        FormatIcon::{variant} => \"{logical}\",\n"
         ));
     }
     out.push_str("    }\n}\n\n");
-    out.push_str(&format!(
-        "const FILE: &str = r##\"<svg viewBox=\"0 0 16 16\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"{FILE_SVG_PATH}\" fill=\"{FILE_COLOR}\" /></svg>\"##;\n\n"
-    ));
-    for (name, svg) in svgs {
-        out.push_str(&format!(
-            "const {}: &str = r##\"{svg}\"##;\n\n",
-            constant_name(name)
-        ));
+    out.push_str("pub(super) fn site_svg(icon: FormatIcon) -> &'static str {\n    match icon {\n");
+    for (variant, logical) in variant_to_logical {
+        let constant = &logical_to_constant[logical];
+        out.push_str(&format!("        FormatIcon::{variant} => {constant},\n"));
+    }
+    out.push_str("    }\n}\n\n");
+    for (index, (constant, svg)) in constants.iter().enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        out.push_str(&format!("const {constant}: &str = r##\"{svg}\"##;\n"));
     }
     out
 }
 
+fn variant_name(icon_name: &str) -> String {
+    let mut name = String::new();
+    for part in icon_name.split(|character: char| !character.is_ascii_alphanumeric()) {
+        let mut characters = part.chars();
+        if let Some(first) = characters.next() {
+            name.push(first.to_ascii_uppercase());
+            name.push_str(characters.as_str());
+        }
+    }
+    if name.is_empty() || name.as_bytes()[0].is_ascii_digit() {
+        name.insert_str(0, "Icon");
+    }
+    assert_ne!(name, "Self", "a site icon cannot be named Self");
+    name
+}
+
 fn constant_name(icon_name: &str) -> String {
-    icon_name
+    let mut name: String = icon_name
         .chars()
         .map(|character| {
             if character.is_ascii_alphanumeric() {
@@ -226,7 +292,11 @@ fn constant_name(icon_name: &str) -> String {
                 '_'
             }
         })
-        .collect()
+        .collect();
+    if name.is_empty() || name.as_bytes()[0].is_ascii_digit() {
+        name.insert_str(0, "ICON_");
+    }
+    name
 }
 
 /// Every object inside `parseByPattern([...])` that names a file extension.
