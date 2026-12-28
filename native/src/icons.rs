@@ -137,6 +137,13 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // application/vnd.sqlite3 is not in the theme's extension table; the
         // site's category default for Category.DATABASE is the database icon.
         "itdb" => FormatIcon::Database,
+        // video/* and the FFmpeg video containers whose MIME is application/*
+        // but whose category is video: the site's MIME fallback and category
+        // default both draw the video icon.
+        "3g2" | "3gp" | "amv" | "asf" | "avs2" | "avs3" | "cavsvideo" | "dirac" | "dnxhd"
+        | "dv" | "evc" | "f4v" | "gxf" | "h261" | "h263" | "h264" | "hevc" | "mj2" | "mjpg"
+        | "mpeg2video" | "mpegtsraw" | "mpegvideo" | "mxf" | "mxf_d10" | "nsv" | "nut" | "roq"
+        | "rpl" | "vc1" | "vvc" | "wtv" | "yuv4mpegpipe" => FormatIcon::Video,
         _ => return None,
     })
 }
@@ -376,6 +383,93 @@ mod tests {
         assert_eq!(for_output(OutputFormat::Icns), FormatIcon::Image);
         assert_eq!(for_output(OutputFormat::Xlsx), FormatIcon::Table);
         assert_eq!(for_output(OutputFormat::Bbcode), FormatIcon::Document);
+    }
+
+    #[test]
+    fn ffmpeg_video_extensions_resolve_to_the_site_icon() {
+        for format in [
+            OutputFormat::Wmv,
+            OutputFormat::Flv,
+            OutputFormat::Mpg,
+            OutputFormat::Ogv,
+            OutputFormat::ThreeGp,
+            OutputFormat::ThreeG2,
+            OutputFormat::Hevc,
+            OutputFormat::H264,
+            OutputFormat::M4v,
+            OutputFormat::Vob,
+            OutputFormat::Mxf,
+            OutputFormat::Asf,
+            OutputFormat::Wtv,
+            OutputFormat::F4v,
+            OutputFormat::Dv,
+            OutputFormat::Mjpg,
+            OutputFormat::Mpeg2Video,
+            OutputFormat::Vc1,
+            OutputFormat::Vvc,
+            OutputFormat::Avs2,
+            OutputFormat::Avs3,
+            OutputFormat::CavsVideo,
+            OutputFormat::Dirac,
+            OutputFormat::Dnxhd,
+            OutputFormat::Evc,
+            OutputFormat::H261,
+            OutputFormat::H263,
+            OutputFormat::Nut,
+            OutputFormat::Rm,
+            OutputFormat::Roq,
+            OutputFormat::Yuv4MpegPipe,
+            OutputFormat::Gxf,
+            OutputFormat::MxfD10,
+            OutputFormat::Amv,
+        ] {
+            assert_eq!(
+                for_output(format),
+                FormatIcon::Video,
+                "{} should draw the video icon",
+                format.extension()
+            );
+        }
+        // The site's extension map names `ts` as TypeScript and `swf` as Flash,
+        // and the extension lookup wins over the MIME fallback there too.
+        assert_eq!(for_output(OutputFormat::Ts), FormatIcon::Typescript);
+        assert_eq!(for_output(OutputFormat::Swf), FormatIcon::Flash);
+        for extension in [
+            "3gp",
+            "3g2",
+            "hevc",
+            "h264",
+            "mxf",
+            "asf",
+            "wtv",
+            "f4v",
+            "dv",
+            "mjpg",
+            "mpeg2video",
+            "vc1",
+            "vvc",
+            "avs2",
+            "avs3",
+            "cavsvideo",
+            "dirac",
+            "dnxhd",
+            "evc",
+            "h261",
+            "h263",
+            "nut",
+            "roq",
+            "yuv4mpegpipe",
+            "gxf",
+            "mxf_d10",
+            "amv",
+            "mj2",
+            "nsv",
+            "rpl",
+            "mpegvideo",
+            "mpegtsraw",
+        ] {
+            assert_eq!(for_extension(extension), None, "{extension}");
+        }
     }
 
     #[test]

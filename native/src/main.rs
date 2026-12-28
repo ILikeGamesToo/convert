@@ -493,7 +493,43 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Webm
         | OutputFormat::Mov
         | OutputFormat::Avi
-        | OutputFormat::Mkv => FormatCategory::Video,
+        | OutputFormat::Mkv
+        | OutputFormat::Wmv
+        | OutputFormat::Flv
+        | OutputFormat::Mpg
+        | OutputFormat::Ts
+        | OutputFormat::Ogv
+        | OutputFormat::ThreeGp
+        | OutputFormat::ThreeG2
+        | OutputFormat::Hevc
+        | OutputFormat::H264
+        | OutputFormat::M4v
+        | OutputFormat::Vob
+        | OutputFormat::Mxf
+        | OutputFormat::Asf
+        | OutputFormat::Wtv
+        | OutputFormat::F4v
+        | OutputFormat::Dv
+        | OutputFormat::Mjpg
+        | OutputFormat::Mpeg2Video
+        | OutputFormat::Vc1
+        | OutputFormat::Vvc
+        | OutputFormat::Avs2
+        | OutputFormat::Avs3
+        | OutputFormat::CavsVideo
+        | OutputFormat::Dirac
+        | OutputFormat::Dnxhd
+        | OutputFormat::Evc
+        | OutputFormat::H261
+        | OutputFormat::H263
+        | OutputFormat::Nut
+        | OutputFormat::Rm
+        | OutputFormat::Roq
+        | OutputFormat::Swf
+        | OutputFormat::Yuv4MpegPipe
+        | OutputFormat::Gxf
+        | OutputFormat::MxfD10
+        | OutputFormat::Amv => FormatCategory::Video,
         OutputFormat::Zip
         | OutputFormat::Tar
         | OutputFormat::TarGz
@@ -603,6 +639,42 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Mov => "MOV",
         OutputFormat::Avi => "AVI",
         OutputFormat::Mkv => "MKV",
+        OutputFormat::Wmv => "WMV",
+        OutputFormat::Flv => "FLV",
+        OutputFormat::Mpg => "MPG",
+        OutputFormat::Ts => "TS",
+        OutputFormat::Ogv => "OGV",
+        OutputFormat::ThreeGp => "3GP",
+        OutputFormat::ThreeG2 => "3G2",
+        OutputFormat::Hevc => "HEVC",
+        OutputFormat::H264 => "H264",
+        OutputFormat::M4v => "M4V",
+        OutputFormat::Vob => "VOB",
+        OutputFormat::Mxf => "MXF",
+        OutputFormat::Asf => "ASF",
+        OutputFormat::Wtv => "WTV",
+        OutputFormat::F4v => "F4V",
+        OutputFormat::Dv => "DV",
+        OutputFormat::Mjpg => "MJPG",
+        OutputFormat::Mpeg2Video => "MPEG2VIDEO",
+        OutputFormat::Vc1 => "VC1",
+        OutputFormat::Vvc => "VVC",
+        OutputFormat::Avs2 => "AVS2",
+        OutputFormat::Avs3 => "AVS3",
+        OutputFormat::CavsVideo => "CAVSVIDEO",
+        OutputFormat::Dirac => "DIRAC",
+        OutputFormat::Dnxhd => "DNXHD",
+        OutputFormat::Evc => "EVC",
+        OutputFormat::H261 => "H261",
+        OutputFormat::H263 => "H263",
+        OutputFormat::Nut => "NUT",
+        OutputFormat::Rm => "RM",
+        OutputFormat::Roq => "ROQ",
+        OutputFormat::Swf => "SWF",
+        OutputFormat::Yuv4MpegPipe => "YUV4MPEGPIPE",
+        OutputFormat::Gxf => "GXF",
+        OutputFormat::MxfD10 => "MXF_D10",
+        OutputFormat::Amv => "AMV",
         OutputFormat::Ttf => "TTF",
         OutputFormat::Otf => "OTF",
         OutputFormat::Woff => "WOFF",
@@ -701,6 +773,42 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Mov => "MOV video (copied when possible)",
         OutputFormat::Avi => "AVI video (MPEG-4 + MP3)",
         OutputFormat::Mkv => "Matroska video (copied when possible)",
+        OutputFormat::Wmv => "WMV video (MS-MPEG4 + WMA2)",
+        OutputFormat::Flv => "FLV video (Sorenson Spark + MP3)",
+        OutputFormat::Mpg => "MPEG-1 video (MPEG-1 + MP2)",
+        OutputFormat::Ts => "MPEG-TS video (MPEG-2 + MP2)",
+        OutputFormat::Ogv => "Ogg video (Theora + Vorbis)",
+        OutputFormat::ThreeGp => "3GP video (H.263 + AAC)",
+        OutputFormat::ThreeG2 => "3G2 video (H.263 + AAC)",
+        OutputFormat::Hevc => "HEVC video (H.265)",
+        OutputFormat::H264 => "H.264 video",
+        OutputFormat::M4v => "M4V video (MPEG-4 Part 2)",
+        OutputFormat::Vob => "VOB video (MPEG-2 + MP2)",
+        OutputFormat::Mxf => "MXF video (MPEG-2 + PCM)",
+        OutputFormat::Asf => "ASF video (MS-MPEG4 + WMA2)",
+        OutputFormat::Wtv => "WTV video (MPEG-2 + AC-3)",
+        OutputFormat::F4v => "F4V video (H.264 + AAC)",
+        OutputFormat::Dv => "DV video (DV + PCM)",
+        OutputFormat::Mjpg => "MJPEG video",
+        OutputFormat::Mpeg2Video => "MPEG-2 video",
+        OutputFormat::Vc1 => "VC-1 video",
+        OutputFormat::Vvc => "VVC video",
+        OutputFormat::Avs2 => "AVS2 video",
+        OutputFormat::Avs3 => "AVS3 video",
+        OutputFormat::CavsVideo => "CAVS video",
+        OutputFormat::Dirac => "Dirac video",
+        OutputFormat::Dnxhd => "DNxHD video",
+        OutputFormat::Evc => "EVC video",
+        OutputFormat::H261 => "H.261 video",
+        OutputFormat::H263 => "H.263 video",
+        OutputFormat::Nut => "NUT video (MPEG-4 + Vorbis)",
+        OutputFormat::Rm => "RealMedia video (RV10 + AC-3)",
+        OutputFormat::Roq => "id RoQ video",
+        OutputFormat::Swf => "SWF video (Sorenson Spark + MP3)",
+        OutputFormat::Yuv4MpegPipe => "YUV4MPEG2 video",
+        OutputFormat::Gxf => "GXF video (MPEG-2 + PCM)",
+        OutputFormat::MxfD10 => "MXF D-10 video (MPEG-2 + PCM)",
+        OutputFormat::Amv => "AMV video",
         OutputFormat::Ttf => "TrueType font",
         OutputFormat::Otf => "OpenType font",
         OutputFormat::Woff => "WOFF font",
@@ -881,7 +989,46 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
             options.archive_compression.is_some()
         }
         OutputFormat::Mp4 => options.audio_container_codec != AudioContainerCodec::Auto,
-        OutputFormat::Webm | OutputFormat::Mov | OutputFormat::Avi | OutputFormat::Mkv => false,
+        OutputFormat::Webm
+        | OutputFormat::Mov
+        | OutputFormat::Avi
+        | OutputFormat::Mkv
+        | OutputFormat::Wmv
+        | OutputFormat::Flv
+        | OutputFormat::Mpg
+        | OutputFormat::Ts
+        | OutputFormat::Ogv
+        | OutputFormat::ThreeGp
+        | OutputFormat::ThreeG2
+        | OutputFormat::Hevc
+        | OutputFormat::H264
+        | OutputFormat::M4v
+        | OutputFormat::Vob
+        | OutputFormat::Mxf
+        | OutputFormat::Asf
+        | OutputFormat::Wtv
+        | OutputFormat::F4v
+        | OutputFormat::Dv
+        | OutputFormat::Mjpg
+        | OutputFormat::Mpeg2Video
+        | OutputFormat::Vc1
+        | OutputFormat::Vvc
+        | OutputFormat::Avs2
+        | OutputFormat::Avs3
+        | OutputFormat::CavsVideo
+        | OutputFormat::Dirac
+        | OutputFormat::Dnxhd
+        | OutputFormat::Evc
+        | OutputFormat::H261
+        | OutputFormat::H263
+        | OutputFormat::Nut
+        | OutputFormat::Rm
+        | OutputFormat::Roq
+        | OutputFormat::Swf
+        | OutputFormat::Yuv4MpegPipe
+        | OutputFormat::Gxf
+        | OutputFormat::MxfD10
+        | OutputFormat::Amv => false,
         OutputFormat::Wav | OutputFormat::Flac => {
             options.audio_sample_rate.is_some()
                 || options.audio_channels.is_some()
@@ -1285,6 +1432,12 @@ fn video_settings(
             )
             .size(11.5)
             .color(MUTED),
+        );
+    } else if target.is_video_target() {
+        ui.label(
+            RichText::new(format_description(target))
+                .size(11.5)
+                .color(MUTED),
         );
     } else {
         number_setting(
@@ -1982,11 +2135,7 @@ impl ConvertApp {
                     );
                 }
             }
-            OutputFormat::Mp4
-            | OutputFormat::Webm
-            | OutputFormat::Mov
-            | OutputFormat::Avi
-            | OutputFormat::Mkv => {
+            target if target.is_video_target() => {
                 let audio_container = self
                     .effective_input_format()
                     .and_then(InputFormat::canonical_extension)
@@ -6184,7 +6333,43 @@ fn main() {
                 OutputFormat::Html,
                 OutputFormat::Apng,
                 OutputFormat::Avif,
-                OutputFormat::Pptx
+                OutputFormat::Pptx,
+                OutputFormat::Wmv,
+                OutputFormat::Flv,
+                OutputFormat::Mpg,
+                OutputFormat::Ts,
+                OutputFormat::Ogv,
+                OutputFormat::ThreeGp,
+                OutputFormat::ThreeG2,
+                OutputFormat::Hevc,
+                OutputFormat::H264,
+                OutputFormat::M4v,
+                OutputFormat::Vob,
+                OutputFormat::Mxf,
+                OutputFormat::Asf,
+                OutputFormat::Wtv,
+                OutputFormat::F4v,
+                OutputFormat::Dv,
+                OutputFormat::Mjpg,
+                OutputFormat::Mpeg2Video,
+                OutputFormat::Vc1,
+                OutputFormat::Vvc,
+                OutputFormat::Avs2,
+                OutputFormat::Avs3,
+                OutputFormat::CavsVideo,
+                OutputFormat::Dirac,
+                OutputFormat::Dnxhd,
+                OutputFormat::Evc,
+                OutputFormat::H261,
+                OutputFormat::H263,
+                OutputFormat::Nut,
+                OutputFormat::Rm,
+                OutputFormat::Roq,
+                OutputFormat::Swf,
+                OutputFormat::Yuv4MpegPipe,
+                OutputFormat::Gxf,
+                OutputFormat::MxfD10,
+                OutputFormat::Amv
             ]
         );
     }

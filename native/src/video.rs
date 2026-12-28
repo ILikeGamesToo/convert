@@ -326,7 +326,36 @@ const PARSED_VIDEO_CONTAINERS: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm"];
 
 /// Containers ffmpeg alone reads. Every conversion from one of these encodes,
 /// because the native parser cannot prove that a stream copy would be legal.
-const ENCODED_VIDEO_CONTAINERS: &[&str] = &["avi", "wmv", "mpeg", "mpg"];
+const ENCODED_VIDEO_CONTAINERS: &[&str] = &[
+    "avi",
+    "wmv",
+    "mpeg",
+    "mpg",
+    "h264",
+    "dv",
+    "mjpg",
+    "mj2",
+    "vc1",
+    "vvc",
+    "avs2",
+    "avs3",
+    "cavsvideo",
+    "dirac",
+    "dnxhd",
+    "evc",
+    "h261",
+    "h263",
+    "nut",
+    "nsv",
+    "rm",
+    "roq",
+    "rpl",
+    "swf",
+    "yuv4mpegpipe",
+    "gxf",
+    "mpegvideo",
+    "mpegtsraw",
+];
 
 /// Raw AV1 bitstreams: Annex B (`.av1`), IVF (`.ivf`) and low-overhead OBU
 /// (`.obu`). ffmpeg alone reads them, so every conversion encodes.
@@ -351,19 +380,17 @@ fn remux_codecs(
 /// audio-only stream is copied because the container takes its codec as it is.
 pub fn native_video_routes() -> Vec<VideoRouteInfo> {
     let mut routes = Vec::new();
+    let video_targets: Vec<OutputFormat> = OutputFormat::ALL
+        .into_iter()
+        .filter(|target| target.is_video_target())
+        .collect();
     for source_extension in PARSED_VIDEO_CONTAINERS
         .iter()
         .chain(ENCODED_VIDEO_CONTAINERS)
         .chain(RAW_AV1_INPUTS)
     {
         let parsed = PARSED_VIDEO_CONTAINERS.contains(source_extension);
-        for target in [
-            OutputFormat::Mp4,
-            OutputFormat::Webm,
-            OutputFormat::Mov,
-            OutputFormat::Avi,
-            OutputFormat::Mkv,
-        ] {
+        for &target in &video_targets {
             let remux = parsed && remux_codecs(target).is_some();
             let (video_codecs, audio_codecs) = match remux_codecs(target) {
                 Some((video, audio)) if remux => (video, audio),
@@ -865,11 +892,7 @@ fn encode_video(
     match target {
         OutputFormat::Gif => encode_gif(&ffmpeg, input_path.path(), output_path.path(), control)?,
         OutputFormat::Apng => encode_apng(&ffmpeg, input_path.path(), output_path.path(), control)?,
-        OutputFormat::Mp4
-        | OutputFormat::Webm
-        | OutputFormat::Mov
-        | OutputFormat::Avi
-        | OutputFormat::Mkv => encode_container(
+        target if target.is_video_target() => encode_container(
             &ffmpeg,
             input_path.path(),
             output_path.path(),
@@ -912,6 +935,40 @@ fn validate_video_output(bytes: &[u8], target: OutputFormat) -> Result<(), Conve
             bytes.starts_with(b"ID3")
                 || (bytes.len() >= 2 && bytes[0] == 0xff && (bytes[1] & 0xe0) == 0xe0)
         }
+        OutputFormat::Wmv | OutputFormat::Asf => {
+            bytes.starts_with(&[0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11])
+        }
+        OutputFormat::Flv => bytes.starts_with(b"FLV"),
+        OutputFormat::Mpg | OutputFormat::Vob => bytes.starts_with(&[0x00, 0x00, 0x01, 0xba]),
+        OutputFormat::Ts => bytes.first() == Some(&0x47),
+        OutputFormat::Ogv => bytes.starts_with(b"OggS"),
+        OutputFormat::ThreeGp | OutputFormat::ThreeG2 | OutputFormat::F4v => {
+            bytes.get(4..8) == Some(b"ftyp")
+        }
+        OutputFormat::Hevc | OutputFormat::H264 => {
+            bytes.starts_with(&[0, 0, 0, 1]) || bytes.starts_with(&[0, 0, 1])
+        }
+        OutputFormat::M4v => {
+            bytes.starts_with(&[0, 0, 1, 0xb0]) || bytes.starts_with(&[0, 0, 1, 0xb6])
+        }
+        OutputFormat::Mxf | OutputFormat::MxfD10 => bytes.starts_with(&[0x06, 0x0e, 0x2b, 0x34]),
+        OutputFormat::Wtv => bytes.starts_with(&[0xb7, 0xd8, 0x00, 0x20, 0x37, 0x49, 0xda, 0x11]),
+        OutputFormat::Dv => bytes.starts_with(&[0x1f, 0x07, 0x00]),
+        OutputFormat::Mjpg => bytes.starts_with(&[0xff, 0xd8]),
+        OutputFormat::Mpeg2Video => bytes.starts_with(&[0x00, 0x00, 0x01, 0xb3]),
+        OutputFormat::Dirac => bytes.starts_with(b"BBCD"),
+        OutputFormat::Dnxhd => bytes.starts_with(&[0x00, 0x00, 0x02, 0x80]),
+        OutputFormat::H261 => bytes.starts_with(&[0x00, 0x01]),
+        OutputFormat::H263 => bytes.starts_with(&[0x00, 0x00, 0x80]),
+        OutputFormat::Nut => bytes.starts_with(b"nut/multimedia container"),
+        OutputFormat::Rm => bytes.starts_with(b".RMF"),
+        OutputFormat::Roq => bytes.starts_with(&[0x84, 0x10, 0xff, 0xff]),
+        OutputFormat::Swf => {
+            bytes.starts_with(b"FWS") || bytes.starts_with(b"CWS") || bytes.starts_with(b"ZWS")
+        }
+        OutputFormat::Yuv4MpegPipe => bytes.starts_with(b"YUV4MPEG2"),
+        OutputFormat::Gxf => bytes.starts_with(&[0x00, 0x00, 0x00, 0x00, 0x01, 0xbc]),
+        OutputFormat::Amv => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"AMV "),
         _ => true,
     };
     if !valid_container {
@@ -950,6 +1007,476 @@ fn run_encode(
     }
 }
 
+/// The even-dimension scale filter every yuv420p encoder here is given: it
+/// rounds an odd width or height down instead of failing.
+const EVEN_SCALE: &str = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+
+/// How one ffmpeg-only video target is encoded. The existing MP4/WebM/MOV/AVI/
+/// MKV targets keep their remux-or-encode path; every other video target is
+/// always encoded with the codecs the website's ffmpeg picks for the same
+/// muxer, plus the fixed size, frame rate or sample rate a codec requires.
+struct VideoEncodeSpec {
+    muxer: &'static str,
+    video: &'static [&'static str],
+    audio: &'static [&'static str],
+    silent: bool,
+}
+
+fn video_encode_spec(target: OutputFormat) -> Option<VideoEncodeSpec> {
+    let spec = match target {
+        OutputFormat::Wmv | OutputFormat::Asf => VideoEncodeSpec {
+            muxer: "asf",
+            video: &[
+                "-c:v",
+                "msmpeg4v3",
+                "-b:v",
+                "15M",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &["-c:a", "wmav2", "-b:a", "192k"],
+            silent: false,
+        },
+        OutputFormat::Flv => VideoEncodeSpec {
+            muxer: "flv",
+            video: &["-c:v", "flv", "-pix_fmt", "yuv420p", "-vf", EVEN_SCALE],
+            audio: &["-c:a", "libmp3lame", "-b:a", "128k"],
+            silent: false,
+        },
+        OutputFormat::Mpg => VideoEncodeSpec {
+            muxer: "mpeg",
+            video: &[
+                "-c:v",
+                "mpeg1video",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &["-c:a", "mp2", "-b:a", "192k"],
+            silent: false,
+        },
+        OutputFormat::Ts => VideoEncodeSpec {
+            muxer: "mpegts",
+            video: &[
+                "-c:v",
+                "mpeg2video",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &["-c:a", "mp2", "-b:a", "192k"],
+            silent: false,
+        },
+        OutputFormat::Ogv => VideoEncodeSpec {
+            muxer: "ogv",
+            video: &[
+                "-c:v",
+                "libtheora",
+                "-q:v",
+                "6",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &["-c:a", "libvorbis", "-b:a", "128k"],
+            silent: false,
+        },
+        OutputFormat::ThreeGp | OutputFormat::ThreeG2 => VideoEncodeSpec {
+            muxer: if target == OutputFormat::ThreeGp {
+                "3gp"
+            } else {
+                "3g2"
+            },
+            video: &[
+                "-c:v",
+                "h263",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                "scale=352:288:force_original_aspect_ratio=decrease,pad=352:288:(ow-iw)/2:(oh-ih)/2",
+            ],
+            audio: &["-c:a", "aac", "-b:a", "128k"],
+            silent: false,
+        },
+        OutputFormat::Hevc => VideoEncodeSpec {
+            muxer: "hevc",
+            video: &[
+                "-c:v",
+                "libx265",
+                "-preset",
+                "medium",
+                "-crf",
+                "28",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::H264 => VideoEncodeSpec {
+            muxer: "h264",
+            video: &[
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::M4v => VideoEncodeSpec {
+            muxer: "m4v",
+            video: &[
+                "-c:v",
+                "mpeg4",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Vob => VideoEncodeSpec {
+            muxer: "vob",
+            video: &[
+                "-c:v",
+                "mpeg2video",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &["-c:a", "mp2", "-b:a", "192k"],
+            silent: false,
+        },
+        OutputFormat::Mxf => VideoEncodeSpec {
+            muxer: "mxf",
+            video: &[
+                "-c:v",
+                "mpeg2video",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &["-c:a", "pcm_s16le", "-ar", "48000"],
+            silent: false,
+        },
+        OutputFormat::Wtv => VideoEncodeSpec {
+            muxer: "wtv",
+            video: &[
+                "-c:v",
+                "mpeg2video",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &["-c:a", "ac3", "-b:a", "192k"],
+            silent: false,
+        },
+        OutputFormat::F4v => VideoEncodeSpec {
+            muxer: "f4v",
+            video: &[
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &["-c:a", "aac", "-b:a", "128k"],
+            silent: false,
+        },
+        OutputFormat::Dv => VideoEncodeSpec {
+            muxer: "dv",
+            video: &[
+                "-c:v",
+                "dvvideo",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2",
+                "-r",
+                "25",
+            ],
+            audio: &["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"],
+            silent: false,
+        },
+        OutputFormat::Mjpg => VideoEncodeSpec {
+            muxer: "mjpeg",
+            video: &[
+                "-c:v",
+                "mjpeg",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuvj420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Mpeg2Video => VideoEncodeSpec {
+            muxer: "mpeg2video",
+            video: &[
+                "-c:v",
+                "mpeg2video",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Vc1 => VideoEncodeSpec {
+            muxer: "vc1",
+            video: &["-c:v", "vc1", "-pix_fmt", "yuv420p", "-vf", EVEN_SCALE],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Vvc => VideoEncodeSpec {
+            muxer: "vvc",
+            video: &[
+                "-c:v",
+                "libvvenc",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Avs2 => VideoEncodeSpec {
+            muxer: "avs2",
+            video: &["-c:v", "avs2", "-pix_fmt", "yuv420p", "-vf", EVEN_SCALE],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Avs3 => VideoEncodeSpec {
+            muxer: "avs3",
+            video: &["-c:v", "avs3", "-pix_fmt", "yuv420p", "-vf", EVEN_SCALE],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::CavsVideo => VideoEncodeSpec {
+            muxer: "cavsvideo",
+            video: &["-c:v", "cavs", "-pix_fmt", "yuv420p", "-vf", EVEN_SCALE],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Dirac => VideoEncodeSpec {
+            muxer: "dirac",
+            video: &["-c:v", "vc2", "-pix_fmt", "yuv420p", "-vf", EVEN_SCALE],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Dnxhd => VideoEncodeSpec {
+            muxer: "dnxhd",
+            video: &[
+                "-c:v",
+                "dnxhd",
+                "-b:v",
+                "90M",
+                "-pix_fmt",
+                "yuv422p",
+                "-vf",
+                "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2",
+                "-r",
+                "25",
+            ],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Evc => VideoEncodeSpec {
+            muxer: "evc",
+            video: &["-c:v", "evc", "-pix_fmt", "yuv420p", "-vf", EVEN_SCALE],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::H261 => VideoEncodeSpec {
+            muxer: "h261",
+            video: &[
+                "-c:v",
+                "h261",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                "scale=352:288:force_original_aspect_ratio=decrease,pad=352:288:(ow-iw)/2:(oh-ih)/2",
+            ],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::H263 => VideoEncodeSpec {
+            muxer: "h263",
+            video: &[
+                "-c:v",
+                "h263",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                "scale=352:288:force_original_aspect_ratio=decrease,pad=352:288:(ow-iw)/2:(oh-ih)/2",
+            ],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Nut => VideoEncodeSpec {
+            muxer: "nut",
+            video: &[
+                "-c:v",
+                "mpeg4",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &["-c:a", "libvorbis", "-b:a", "128k"],
+            silent: false,
+        },
+        OutputFormat::Rm => VideoEncodeSpec {
+            muxer: "rm",
+            video: &["-c:v", "rv10", "-pix_fmt", "yuv420p", "-vf", EVEN_SCALE],
+            audio: &["-c:a", "ac3", "-b:a", "192k"],
+            silent: false,
+        },
+        OutputFormat::Roq => VideoEncodeSpec {
+            muxer: "roq",
+            video: &[
+                "-c:v",
+                "roqvideo",
+                "-pix_fmt",
+                "yuv444p",
+                "-vf",
+                "scale=256:256:force_original_aspect_ratio=decrease,pad=256:256:(ow-iw)/2:(oh-ih)/2",
+            ],
+            audio: &["-c:a", "roq_dpcm", "-ar", "22050"],
+            silent: false,
+        },
+        OutputFormat::Swf => VideoEncodeSpec {
+            muxer: "swf",
+            video: &["-c:v", "flv", "-pix_fmt", "yuv420p", "-vf", EVEN_SCALE],
+            audio: &["-c:a", "libmp3lame", "-b:a", "128k"],
+            silent: false,
+        },
+        OutputFormat::Yuv4MpegPipe => VideoEncodeSpec {
+            muxer: "yuv4mpegpipe",
+            video: &[
+                "-c:v",
+                "wrapped_avframe",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &[],
+            silent: true,
+        },
+        OutputFormat::Gxf => VideoEncodeSpec {
+            muxer: "gxf",
+            video: &[
+                "-c:v",
+                "mpeg2video",
+                "-q:v",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2",
+                "-r",
+                "25",
+            ],
+            audio: &["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "1"],
+            silent: false,
+        },
+        OutputFormat::MxfD10 => VideoEncodeSpec {
+            muxer: "mxf_d10",
+            video: &[
+                "-c:v",
+                "mpeg2video",
+                "-b:v",
+                "50M",
+                "-minrate",
+                "50M",
+                "-maxrate",
+                "50M",
+                "-bufsize",
+                "2M",
+                "-rc_init_occupancy",
+                "2000000",
+                "-pix_fmt",
+                "yuv422p",
+                "-vf",
+                "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2",
+                "-r",
+                "25",
+            ],
+            audio: &["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"],
+            silent: false,
+        },
+        OutputFormat::Amv => VideoEncodeSpec {
+            muxer: "amv",
+            video: &[
+                "-c:v",
+                "amv",
+                "-pix_fmt",
+                "yuvj420p",
+                "-vf",
+                EVEN_SCALE,
+            ],
+            audio: &[
+                "-c:a",
+                "adpcm_ima_amv",
+                "-ar",
+                "22050",
+                "-ac",
+                "1",
+                "-block_size",
+                "882",
+            ],
+            silent: false,
+        },
+        _ => return None,
+    };
+    Some(spec)
+}
+
 fn encode_container(
     ffmpeg: &Path,
     input: &Path,
@@ -958,6 +1485,27 @@ fn encode_container(
     codecs: Option<&VideoCodecs>,
     mut control: Option<&mut VideoControl<'_>>,
 ) -> Result<(), ConvertError> {
+    if let Some(spec) = video_encode_spec(target) {
+        let mut command = ffmpeg_command(ffmpeg);
+        command
+            .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+            .args(progress_args(control.is_some()))
+            .arg("-i")
+            .arg(input)
+            .args(["-map", "0:v?"]);
+        if spec.silent {
+            command.arg("-an");
+        } else {
+            command.args(["-map", "0:a?"]);
+        }
+        command.args(spec.video);
+        if !spec.silent {
+            command.args(spec.audio);
+        }
+        command.args(["-f", spec.muxer]);
+        command.arg(output);
+        return run_encode(&mut command, ffmpeg, control);
+    }
     let (video_allowed, audio_allowed) = remux_codecs(target).unwrap_or((&[][..], &[][..]));
     let copy_video = codecs.is_some_and(|codecs| {
         !codecs.unknown_video
@@ -4030,6 +4578,695 @@ mod tests {
             let probe = String::from_utf8_lossy(&output.stdout);
             assert!(probe.contains("sample_rate=48000"), "{probe}");
             assert!(probe.contains("channels=1"), "{probe}");
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    fn generate_25fps_sample(ffmpeg: &Path, path: &Path) {
+        let output = std::process::Command::new(ffmpeg)
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x240:rate=25:duration=1",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=44100:duration=1",
+                "-c:v",
+                "mpeg4",
+                "-q:v",
+                "5",
+                "-c:a",
+                "aac",
+                "-ar",
+                "44100",
+                "-ac",
+                "2",
+                "-shortest",
+            ])
+            .arg(path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "ffmpeg could not generate the 25 fps sample: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    fn ffmpeg_has(ffmpeg: &Path, kind: &str, name: &str) -> bool {
+        let output = std::process::Command::new(ffmpeg)
+            .args(["-hide_banner", &format!("-{kind}")])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line.split_whitespace().nth(1) == Some(name))
+    }
+
+    fn minimal_video_output(target: OutputFormat) -> Vec<u8> {
+        match target {
+            OutputFormat::Wmv | OutputFormat::Asf => {
+                vec![0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11]
+            }
+            OutputFormat::Flv => b"FLV".to_vec(),
+            OutputFormat::Mpg | OutputFormat::Vob => vec![0, 0, 1, 0xba],
+            OutputFormat::Ts => vec![0x47],
+            OutputFormat::Ogv => b"OggS".to_vec(),
+            OutputFormat::ThreeGp | OutputFormat::ThreeG2 | OutputFormat::F4v => {
+                let mut bytes = vec![0, 0, 0, 0];
+                bytes.extend_from_slice(b"ftyp");
+                bytes
+            }
+            OutputFormat::Hevc | OutputFormat::H264 => vec![0, 0, 0, 1],
+            OutputFormat::M4v => vec![0, 0, 1, 0xb0],
+            OutputFormat::Mxf | OutputFormat::MxfD10 => vec![0x06, 0x0e, 0x2b, 0x34],
+            OutputFormat::Wtv => vec![0xb7, 0xd8, 0x00, 0x20, 0x37, 0x49, 0xda, 0x11],
+            OutputFormat::Dv => vec![0x1f, 0x07, 0x00],
+            OutputFormat::Mjpg => vec![0xff, 0xd8],
+            OutputFormat::Mpeg2Video => vec![0, 0, 1, 0xb3],
+            OutputFormat::Dirac => b"BBCD".to_vec(),
+            OutputFormat::Dnxhd => vec![0, 0, 2, 0x80],
+            OutputFormat::H261 => vec![0, 1],
+            OutputFormat::H263 => vec![0, 0, 0x80],
+            OutputFormat::Nut => b"nut/multimedia container".to_vec(),
+            OutputFormat::Rm => b".RMF".to_vec(),
+            OutputFormat::Roq => vec![0x84, 0x10, 0xff, 0xff],
+            OutputFormat::Swf => b"FWS".to_vec(),
+            OutputFormat::Yuv4MpegPipe => b"YUV4MPEG2".to_vec(),
+            OutputFormat::Gxf => vec![0, 0, 0, 0, 1, 0xbc],
+            OutputFormat::Amv => {
+                let mut bytes = b"RIFF".to_vec();
+                bytes.extend_from_slice(&[0, 0, 0, 0]);
+                bytes.extend_from_slice(b"AMV ");
+                bytes
+            }
+            _ => vec![0, 0, 1],
+        }
+    }
+
+    fn assert_args_in_order(args: &[&str], expected: &[&str]) {
+        let mut position = 0;
+        for token in expected {
+            let Some(found) = args[position..].iter().position(|arg| arg == token) else {
+                panic!("missing {token:?} after position {position} in {args:?}");
+            };
+            position += found + 1;
+        }
+    }
+
+    #[test]
+    fn real_ffmpeg_encodes_new_video_targets() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("new video target test") else {
+            return;
+        };
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-real-new-video-targets-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let ffprobe = ffprobe_for(&ffmpeg);
+        let sample_path = directory.join("sample.mp4");
+        generate_25fps_sample(&ffmpeg, &sample_path);
+        let sample = std::fs::read(&sample_path).unwrap();
+        let cases: [(OutputFormat, &[&str]); 30] = [
+            (OutputFormat::Wmv, &["msmpeg4v3", "wmav2"]),
+            (OutputFormat::Asf, &["msmpeg4v3", "wmav2"]),
+            (OutputFormat::Flv, &["flv1", "mp3"]),
+            (OutputFormat::Mpg, &["mpeg1video", "mp2"]),
+            (OutputFormat::Ts, &["mpeg2video", "mp2"]),
+            (OutputFormat::Ogv, &["theora", "vorbis"]),
+            (OutputFormat::ThreeGp, &["h263", "aac"]),
+            (OutputFormat::ThreeG2, &["h263", "aac"]),
+            (OutputFormat::Hevc, &["hevc"]),
+            (OutputFormat::H264, &["h264"]),
+            (OutputFormat::M4v, &["mpeg4"]),
+            (OutputFormat::Vob, &["mpeg2video", "mp2"]),
+            (OutputFormat::Mxf, &["mpeg2video", "pcm_s16le"]),
+            (OutputFormat::Wtv, &["mpeg2video", "ac3"]),
+            (OutputFormat::F4v, &["h264", "aac"]),
+            (OutputFormat::Dv, &["dvvideo", "pcm_s16le"]),
+            (OutputFormat::Mjpg, &["mjpeg"]),
+            (OutputFormat::Mpeg2Video, &["mpeg2video"]),
+            (OutputFormat::Dirac, &["dirac"]),
+            (OutputFormat::Dnxhd, &["dnxhd"]),
+            (OutputFormat::H261, &["h261"]),
+            (OutputFormat::H263, &["h263"]),
+            (OutputFormat::Nut, &["mpeg4", "vorbis"]),
+            (OutputFormat::Rm, &["rv10", "ac3"]),
+            (OutputFormat::Roq, &["roq", "roq_dpcm"]),
+            (OutputFormat::Swf, &["flv1", "mp3"]),
+            (OutputFormat::Yuv4MpegPipe, &["rawvideo"]),
+            (OutputFormat::Gxf, &["mpeg2video", "pcm_s16le"]),
+            (OutputFormat::MxfD10, &["mpeg2video", "pcm_s16le"]),
+            (OutputFormat::Amv, &["amv", "adpcm_ima_amv"]),
+        ];
+        for (target, codecs) in cases {
+            let converted = convert_bytes_with_video_config(
+                "sample.mp4",
+                &sample,
+                target,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap_or_else(|error| panic!("{target:?} failed: {error}"));
+            assert_eq!(
+                converted[0].name,
+                PathBuf::from(format!("sample.{}", target.extension()))
+            );
+            assert!(!converted[0].bytes.is_empty(), "{target:?}");
+            let output_path = directory.join(format!("out.{}", target.extension()));
+            std::fs::write(&output_path, &converted[0].bytes).unwrap();
+            let decoded = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-i"])
+                .arg(&output_path)
+                .args(["-f", "null", "-"])
+                .output()
+                .unwrap();
+            assert!(
+                decoded.status.success(),
+                "{target:?} does not decode: {}",
+                String::from_utf8_lossy(&decoded.stderr)
+            );
+            if let Some(ffprobe) = ffprobe.as_ref() {
+                let probe = ffprobe_streams(ffprobe, &output_path);
+                for codec in codecs {
+                    assert!(
+                        probe.contains(&format!("codec_name={codec}")),
+                        "{target:?}: expected {codec} in {probe}"
+                    );
+                }
+            }
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_handles_video_targets_without_a_stock_encoder() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("video target encoder availability test") else {
+            return;
+        };
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-real-missing-video-encoders-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let sample_path = directory.join("sample.mp4");
+        generate_25fps_sample(&ffmpeg, &sample_path);
+        let sample = std::fs::read(&sample_path).unwrap();
+        let cases: [(OutputFormat, &str, &str); 6] = [
+            (OutputFormat::Vc1, "vc1", "vc1"),
+            (OutputFormat::Vvc, "libvvenc", "vvc"),
+            (OutputFormat::Avs2, "avs2", "avs2"),
+            (OutputFormat::Avs3, "avs3", "avs3"),
+            (OutputFormat::CavsVideo, "cavs", "cavsvideo"),
+            (OutputFormat::Evc, "evc", "evc"),
+        ];
+        for (target, encoder, muxer) in cases {
+            let available =
+                ffmpeg_has(&ffmpeg, "encoders", encoder) && ffmpeg_has(&ffmpeg, "muxers", muxer);
+            let result = convert_bytes_with_video_config(
+                "sample.mp4",
+                &sample,
+                target,
+                ConversionOptions::default(),
+                &config,
+            );
+            if available {
+                let converted = result.unwrap_or_else(|error| panic!("{target:?} failed: {error}"));
+                assert!(!converted[0].bytes.is_empty(), "{target:?}");
+            } else {
+                match result {
+                    Err(ConvertError::FfmpegFailed { stderr, .. }) => {
+                        assert!(!stderr.is_empty(), "{target:?} failed without a diagnostic");
+                    }
+                    other => {
+                        panic!("{target:?} should report the missing {encoder}/{muxer}: {other:?}")
+                    }
+                }
+            }
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn new_video_inputs_route_through_the_ffmpeg_video_path() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-new-video-inputs-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let log = directory.join("args.log");
+        let prepared = directory.join("prepared.mp4");
+        std::fs::write(&prepared, b"\x00\x00\x00\x18ftypmp42").unwrap();
+        let mut env = EnvVars::new();
+        env.set("STUB_LOG", &log)
+            .set("STUB_OUTPUT", &prepared)
+            .remove("STUB_EXIT")
+            .remove("STUB_EMPTY");
+        let inputs = [
+            "h264",
+            "dv",
+            "mjpg",
+            "mj2",
+            "vc1",
+            "vvc",
+            "avs2",
+            "avs3",
+            "cavsvideo",
+            "dirac",
+            "dnxhd",
+            "evc",
+            "h261",
+            "h263",
+            "nut",
+            "nsv",
+            "rm",
+            "roq",
+            "rpl",
+            "swf",
+            "yuv4mpegpipe",
+            "gxf",
+            "mpegvideo",
+            "mpegtsraw",
+        ];
+        for extension in inputs {
+            let converted = convert_bytes_with_video_config(
+                &format!("clip.{extension}"),
+                b"not-a-real-video",
+                OutputFormat::Mp4,
+                ConversionOptions::default(),
+                &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+            )
+            .unwrap_or_else(|error| panic!("{extension}: {error}"));
+            assert_eq!(converted[0].name, PathBuf::from("clip.mp4"));
+            let log_text = std::fs::read_to_string(&log).unwrap();
+            let args: Vec<&str> = log_text.lines().collect();
+            let input_index = args.iter().position(|arg| *arg == "-i").unwrap();
+            assert!(
+                args[input_index + 1].ends_with(&format!(".{extension}")),
+                "{extension}: {args:?}"
+            );
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_reads_new_video_inputs() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("new video input test") else {
+            return;
+        };
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-real-new-video-inputs-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let sample_path = directory.join("sample.mp4");
+        generate_25fps_sample(&ffmpeg, &sample_path);
+        let fixtures: [(&str, &[&str]); 15] = [
+            ("h264", &["-c:v", "libx264", "-an", "-f", "h264"]),
+            (
+                "dv",
+                &[
+                    "-c:v",
+                    "dvvideo",
+                    "-c:a",
+                    "pcm_s16le",
+                    "-vf",
+                    "scale=720:576",
+                    "-r",
+                    "25",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-ac",
+                    "2",
+                    "-ar",
+                    "48000",
+                    "-f",
+                    "dv",
+                ],
+            ),
+            ("mjpg", &["-c:v", "mjpeg", "-an", "-f", "mjpeg"]),
+            ("dirac", &["-c:v", "vc2", "-an", "-f", "dirac"]),
+            (
+                "dnxhd",
+                &[
+                    "-c:v",
+                    "dnxhd",
+                    "-b:v",
+                    "90M",
+                    "-vf",
+                    "scale=1280:720",
+                    "-r",
+                    "25",
+                    "-an",
+                    "-f",
+                    "dnxhd",
+                ],
+            ),
+            (
+                "h261",
+                &["-c:v", "h261", "-vf", "scale=352:288", "-an", "-f", "h261"],
+            ),
+            (
+                "h263",
+                &["-c:v", "h263", "-vf", "scale=352:288", "-an", "-f", "h263"],
+            ),
+            ("nut", &["-c:v", "mpeg4", "-c:a", "libvorbis", "-f", "nut"]),
+            ("rm", &["-c:v", "rv10", "-c:a", "ac3", "-f", "rm"]),
+            (
+                "roq",
+                &[
+                    "-c:v",
+                    "roqvideo",
+                    "-c:a",
+                    "roq_dpcm",
+                    "-ar",
+                    "22050",
+                    "-vf",
+                    "scale=256:256",
+                    "-f",
+                    "roq",
+                ],
+            ),
+            ("swf", &["-c:v", "flv", "-c:a", "libmp3lame", "-f", "swf"]),
+            (
+                "yuv4mpegpipe",
+                &["-pix_fmt", "yuv420p", "-an", "-f", "yuv4mpegpipe"],
+            ),
+            (
+                "gxf",
+                &[
+                    "-c:v",
+                    "mpeg2video",
+                    "-c:a",
+                    "pcm_s16le",
+                    "-vf",
+                    "scale=720:576",
+                    "-r",
+                    "25",
+                    "-ar",
+                    "48000",
+                    "-ac",
+                    "1",
+                    "-f",
+                    "gxf",
+                ],
+            ),
+            (
+                "mpegvideo",
+                &["-c:v", "mpeg2video", "-an", "-f", "mpeg2video"],
+            ),
+            (
+                "mpegtsraw",
+                &["-c:v", "mpeg2video", "-c:a", "mp2", "-f", "mpegts"],
+            ),
+        ];
+        for (extension, args) in fixtures {
+            let path = directory.join(format!("clip.{extension}"));
+            let output = std::process::Command::new(&ffmpeg)
+                .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+                .arg(&sample_path)
+                .args(args)
+                .arg(&path)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "ffmpeg could not make a {extension} fixture: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let input = std::fs::read(&path).unwrap();
+            let name = format!("clip.{extension}");
+            let converted = convert_bytes_with_video_config(
+                &name,
+                &input,
+                OutputFormat::Mp4,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap_or_else(|error| panic!("{name} -> mp4 failed: {error}"));
+            assert_eq!(converted[0].name, PathBuf::from("clip.mp4"));
+            assert_eq!(converted[0].bytes.get(4..8), Some(b"ftyp".as_slice()));
+            let output_path = directory.join(format!("out-{extension}.mp4"));
+            std::fs::write(&output_path, &converted[0].bytes).unwrap();
+            let decoded = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-i"])
+                .arg(&output_path)
+                .args(["-f", "null", "-"])
+                .output()
+                .unwrap();
+            assert!(
+                decoded.status.success(),
+                "{name} -> mp4 does not decode: {}",
+                String::from_utf8_lossy(&decoded.stderr)
+            );
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn new_video_targets_pass_the_expected_codec_and_muxer_args() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-new-video-target-args-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let log = directory.join("args.log");
+        let prepared = directory.join("prepared.bin");
+        let input = video_testdata("sample-vp9-opus.mp4");
+        let cases: [(OutputFormat, &[&str]); 36] = [
+            (
+                OutputFormat::Wmv,
+                &[
+                    "-c:v",
+                    "msmpeg4v3",
+                    "-b:v",
+                    "15M",
+                    "-c:a",
+                    "wmav2",
+                    "-b:a",
+                    "192k",
+                    "-f",
+                    "asf",
+                ],
+            ),
+            (
+                OutputFormat::Flv,
+                &["-c:v", "flv", "-c:a", "libmp3lame", "-f", "flv"],
+            ),
+            (
+                OutputFormat::Mpg,
+                &["-c:v", "mpeg1video", "-c:a", "mp2", "-f", "mpeg"],
+            ),
+            (
+                OutputFormat::Ts,
+                &["-c:v", "mpeg2video", "-c:a", "mp2", "-f", "mpegts"],
+            ),
+            (
+                OutputFormat::Ogv,
+                &["-c:v", "libtheora", "-c:a", "libvorbis", "-f", "ogv"],
+            ),
+            (
+                OutputFormat::ThreeGp,
+                &["-c:v", "h263", "-c:a", "aac", "-f", "3gp"],
+            ),
+            (
+                OutputFormat::ThreeG2,
+                &["-c:v", "h263", "-c:a", "aac", "-f", "3g2"],
+            ),
+            (
+                OutputFormat::Hevc,
+                &["-an", "-c:v", "libx265", "-f", "hevc"],
+            ),
+            (
+                OutputFormat::H264,
+                &["-an", "-c:v", "libx264", "-f", "h264"],
+            ),
+            (OutputFormat::M4v, &["-an", "-c:v", "mpeg4", "-f", "m4v"]),
+            (
+                OutputFormat::Vob,
+                &["-c:v", "mpeg2video", "-c:a", "mp2", "-f", "vob"],
+            ),
+            (
+                OutputFormat::Mxf,
+                &[
+                    "-c:v",
+                    "mpeg2video",
+                    "-c:a",
+                    "pcm_s16le",
+                    "-ar",
+                    "48000",
+                    "-f",
+                    "mxf",
+                ],
+            ),
+            (
+                OutputFormat::Asf,
+                &[
+                    "-c:v",
+                    "msmpeg4v3",
+                    "-b:v",
+                    "15M",
+                    "-c:a",
+                    "wmav2",
+                    "-b:a",
+                    "192k",
+                    "-f",
+                    "asf",
+                ],
+            ),
+            (
+                OutputFormat::Wtv,
+                &["-c:v", "mpeg2video", "-c:a", "ac3", "-f", "wtv"],
+            ),
+            (
+                OutputFormat::F4v,
+                &["-c:v", "libx264", "-c:a", "aac", "-f", "f4v"],
+            ),
+            (
+                OutputFormat::Dv,
+                &[
+                    "-c:v",
+                    "dvvideo",
+                    "-c:a",
+                    "pcm_s16le",
+                    "-ar",
+                    "48000",
+                    "-ac",
+                    "2",
+                    "-f",
+                    "dv",
+                ],
+            ),
+            (OutputFormat::Mjpg, &["-an", "-c:v", "mjpeg", "-f", "mjpeg"]),
+            (
+                OutputFormat::Mpeg2Video,
+                &["-an", "-c:v", "mpeg2video", "-f", "mpeg2video"],
+            ),
+            (OutputFormat::Vc1, &["-an", "-c:v", "vc1", "-f", "vc1"]),
+            (OutputFormat::Vvc, &["-an", "-c:v", "libvvenc", "-f", "vvc"]),
+            (OutputFormat::Avs2, &["-an", "-c:v", "avs2", "-f", "avs2"]),
+            (OutputFormat::Avs3, &["-an", "-c:v", "avs3", "-f", "avs3"]),
+            (
+                OutputFormat::CavsVideo,
+                &["-an", "-c:v", "cavs", "-f", "cavsvideo"],
+            ),
+            (OutputFormat::Dirac, &["-an", "-c:v", "vc2", "-f", "dirac"]),
+            (
+                OutputFormat::Dnxhd,
+                &["-an", "-c:v", "dnxhd", "-b:v", "90M", "-f", "dnxhd"],
+            ),
+            (OutputFormat::Evc, &["-an", "-c:v", "evc", "-f", "evc"]),
+            (OutputFormat::H261, &["-an", "-c:v", "h261", "-f", "h261"]),
+            (OutputFormat::H263, &["-an", "-c:v", "h263", "-f", "h263"]),
+            (
+                OutputFormat::Nut,
+                &["-c:v", "mpeg4", "-c:a", "libvorbis", "-f", "nut"],
+            ),
+            (
+                OutputFormat::Rm,
+                &["-c:v", "rv10", "-c:a", "ac3", "-f", "rm"],
+            ),
+            (
+                OutputFormat::Roq,
+                &[
+                    "-c:v", "roqvideo", "-c:a", "roq_dpcm", "-ar", "22050", "-f", "roq",
+                ],
+            ),
+            (
+                OutputFormat::Swf,
+                &["-c:v", "flv", "-c:a", "libmp3lame", "-f", "swf"],
+            ),
+            (
+                OutputFormat::Yuv4MpegPipe,
+                &["-an", "-c:v", "wrapped_avframe", "-f", "yuv4mpegpipe"],
+            ),
+            (
+                OutputFormat::Gxf,
+                &[
+                    "-c:v",
+                    "mpeg2video",
+                    "-c:a",
+                    "pcm_s16le",
+                    "-ar",
+                    "48000",
+                    "-ac",
+                    "1",
+                    "-f",
+                    "gxf",
+                ],
+            ),
+            (
+                OutputFormat::MxfD10,
+                &[
+                    "-c:v",
+                    "mpeg2video",
+                    "-b:v",
+                    "50M",
+                    "-c:a",
+                    "pcm_s16le",
+                    "-ar",
+                    "48000",
+                    "-ac",
+                    "2",
+                    "-f",
+                    "mxf_d10",
+                ],
+            ),
+            (
+                OutputFormat::Amv,
+                &[
+                    "-c:v",
+                    "amv",
+                    "-c:a",
+                    "adpcm_ima_amv",
+                    "-ar",
+                    "22050",
+                    "-ac",
+                    "1",
+                    "-block_size",
+                    "882",
+                    "-f",
+                    "amv",
+                ],
+            ),
+        ];
+        for (target, expected) in cases {
+            std::fs::write(&prepared, minimal_video_output(target)).unwrap();
+            let mut env = EnvVars::new();
+            env.set("STUB_LOG", &log)
+                .set("STUB_OUTPUT", &prepared)
+                .remove("STUB_EXIT")
+                .remove("STUB_EMPTY");
+            let converted = convert_bytes_with_video_config(
+                "sample.mp4",
+                &input,
+                target,
+                ConversionOptions::default(),
+                &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+            )
+            .unwrap_or_else(|error| panic!("{target:?}: {error}"));
+            assert_eq!(
+                converted[0].name,
+                PathBuf::from(format!("sample.{}", target.extension()))
+            );
+            let log_text = std::fs::read_to_string(&log).unwrap();
+            let args: Vec<&str> = log_text.lines().collect();
+            assert_args_in_order(&args, expected);
         }
         std::fs::remove_dir_all(&directory).unwrap();
     }

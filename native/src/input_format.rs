@@ -305,7 +305,9 @@ impl InputFormat {
             Self::Aiff => "Audio Interchange File Format",
             Self::Ac3 => "AC-3 or E-AC-3 audio",
             Self::Audio => "AMR, AAX, CAF, APE, WV, TTA, DTS, MP2, MKA or AC-4 audio",
-            Self::Video => "MP4, MOV, MKV, WebM, AVI, WMV, MPEG, or raw AV1 (AV1/IVF/OBU)",
+            Self::Video => {
+                "MP4, MOV, MKV, WebM, AVI, WMV, MPEG, FLV, 3GP, TS, MXF, or raw video bitstreams"
+            }
             Self::Archive => "ZIP, TAR, TAR.GZ, or GZIP; archive creation only",
             Self::Rar => "RAR version 4 or 5; extraction and re-packing only",
             Self::SevenZip => "7z; extraction and re-packing only",
@@ -625,7 +627,10 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         | "mka" | "ac4" => InputFormat::Audio,
         "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "wmv" | "mpeg" | "mpg" | "av1" | "ivf"
         | "obu" | "ts" | "mts" | "m2ts" | "flv" | "f4v" | "3gp" | "3g2" | "hevc" | "vob"
-        | "ogv" | "mxf" | "asf" | "wtv" | "bik" | "mvi" | "m2v" | "mod" => InputFormat::Video,
+        | "ogv" | "mxf" | "asf" | "wtv" | "bik" | "mvi" | "m2v" | "mod" | "h264" | "dv"
+        | "mjpg" | "mj2" | "vc1" | "vvc" | "avs2" | "avs3" | "cavsvideo" | "dirac" | "dnxhd"
+        | "evc" | "h261" | "h263" | "nut" | "nsv" | "rm" | "roq" | "rpl" | "swf"
+        | "yuv4mpegpipe" | "gxf" | "mpegvideo" | "mpegtsraw" => InputFormat::Video,
         "zip" | "tar" | "gz" | "tgz" | "cbz" | "cbt" => InputFormat::Archive,
         "rar" | "cbr" => InputFormat::Rar,
         "7z" | "cb7" => InputFormat::SevenZip,

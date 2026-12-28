@@ -165,10 +165,82 @@ pub enum OutputFormat {
     Rs,
     /// Shell script.
     Sh,
+    /// Windows Media Video (ASF container, MS-MPEG4 v3 + WMA2).
+    Wmv,
+    /// Flash Video (Sorenson Spark + MP3).
+    Flv,
+    /// MPEG-1 program stream (MPEG-1 video + MP2).
+    Mpg,
+    /// MPEG transport stream (MPEG-2 video + MP2).
+    Ts,
+    /// Ogg video (Theora + Vorbis).
+    Ogv,
+    /// 3GPP multimedia container (H.263 + AAC).
+    ThreeGp,
+    /// 3GPP2 multimedia container (H.263 + AAC).
+    ThreeG2,
+    /// Raw HEVC bitstream (H.265).
+    Hevc,
+    /// Raw H.264 bitstream.
+    H264,
+    /// Raw MPEG-4 Part 2 video.
+    M4v,
+    /// MPEG-2 program stream (VOB).
+    Vob,
+    /// MXF container (MPEG-2 video + PCM).
+    Mxf,
+    /// ASF container (MS-MPEG4 v3 + WMA2).
+    Asf,
+    /// Windows Television container (MPEG-2 video + AC-3).
+    Wtv,
+    /// F4V container (H.264 + AAC).
+    F4v,
+    /// DV video (DV video + PCM).
+    Dv,
+    /// Raw Motion JPEG video.
+    Mjpg,
+    /// Raw MPEG-2 video.
+    Mpeg2Video,
+    /// Raw VC-1 video.
+    Vc1,
+    /// Raw VVC video.
+    Vvc,
+    /// Raw AVS2 video.
+    Avs2,
+    /// Raw AVS3 video.
+    Avs3,
+    /// Raw CAVS video.
+    CavsVideo,
+    /// Raw Dirac video.
+    Dirac,
+    /// Raw DNxHD video.
+    Dnxhd,
+    /// Raw EVC video.
+    Evc,
+    /// Raw H.261 video.
+    H261,
+    /// Raw H.263 video.
+    H263,
+    /// NUT container (MPEG-4 Part 2 + Vorbis).
+    Nut,
+    /// RealMedia container (RealVideo 1.0 + AC-3).
+    Rm,
+    /// id RoQ video.
+    Roq,
+    /// SWF video (Sorenson Spark + MP3).
+    Swf,
+    /// Raw YUV4MPEG2 video.
+    Yuv4MpegPipe,
+    /// GXF container (MPEG-2 video + PCM).
+    Gxf,
+    /// MXF D-10 container (MPEG-2 video + PCM).
+    MxfD10,
+    /// AMV video.
+    Amv,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 93] = [
+    pub const ALL: [Self; 129] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -262,6 +334,42 @@ impl OutputFormat {
         Self::Py,
         Self::Rs,
         Self::Sh,
+        Self::Wmv,
+        Self::Flv,
+        Self::Mpg,
+        Self::Ts,
+        Self::Ogv,
+        Self::ThreeGp,
+        Self::ThreeG2,
+        Self::Hevc,
+        Self::H264,
+        Self::M4v,
+        Self::Vob,
+        Self::Mxf,
+        Self::Asf,
+        Self::Wtv,
+        Self::F4v,
+        Self::Dv,
+        Self::Mjpg,
+        Self::Mpeg2Video,
+        Self::Vc1,
+        Self::Vvc,
+        Self::Avs2,
+        Self::Avs3,
+        Self::CavsVideo,
+        Self::Dirac,
+        Self::Dnxhd,
+        Self::Evc,
+        Self::H261,
+        Self::H263,
+        Self::Nut,
+        Self::Rm,
+        Self::Roq,
+        Self::Swf,
+        Self::Yuv4MpegPipe,
+        Self::Gxf,
+        Self::MxfD10,
+        Self::Amv,
     ];
 
     pub fn label(self) -> &'static str {
@@ -359,6 +467,42 @@ impl OutputFormat {
             Self::Py => "Python script",
             Self::Rs => "Rust source file",
             Self::Sh => "Shell script",
+            Self::Wmv => "WMV video",
+            Self::Flv => "FLV video",
+            Self::Mpg => "MPEG video",
+            Self::Ts => "MPEG-TS video",
+            Self::Ogv => "Ogg video",
+            Self::ThreeGp => "3GP video",
+            Self::ThreeG2 => "3G2 video",
+            Self::Hevc => "HEVC video",
+            Self::H264 => "H.264 video",
+            Self::M4v => "M4V video",
+            Self::Vob => "VOB video",
+            Self::Mxf => "MXF video",
+            Self::Asf => "ASF video",
+            Self::Wtv => "WTV video",
+            Self::F4v => "F4V video",
+            Self::Dv => "DV video",
+            Self::Mjpg => "MJPEG video",
+            Self::Mpeg2Video => "MPEG-2 video",
+            Self::Vc1 => "VC-1 video",
+            Self::Vvc => "VVC video",
+            Self::Avs2 => "AVS2 video",
+            Self::Avs3 => "AVS3 video",
+            Self::CavsVideo => "CAVS video",
+            Self::Dirac => "Dirac video",
+            Self::Dnxhd => "DNxHD video",
+            Self::Evc => "EVC video",
+            Self::H261 => "H.261 video",
+            Self::H263 => "H.263 video",
+            Self::Nut => "NUT video",
+            Self::Rm => "RealMedia video",
+            Self::Roq => "id RoQ video",
+            Self::Swf => "SWF video",
+            Self::Yuv4MpegPipe => "YUV4MPEG video",
+            Self::Gxf => "GXF video",
+            Self::MxfD10 => "MXF D-10 video",
+            Self::Amv => "AMV video",
         }
     }
 
@@ -428,7 +572,47 @@ impl OutputFormat {
     pub fn is_video_target(self) -> bool {
         matches!(
             self,
-            Self::Mp4 | Self::Webm | Self::Mov | Self::Avi | Self::Mkv
+            Self::Mp4
+                | Self::Webm
+                | Self::Mov
+                | Self::Avi
+                | Self::Mkv
+                | Self::Wmv
+                | Self::Flv
+                | Self::Mpg
+                | Self::Ts
+                | Self::Ogv
+                | Self::ThreeGp
+                | Self::ThreeG2
+                | Self::Hevc
+                | Self::H264
+                | Self::M4v
+                | Self::Vob
+                | Self::Mxf
+                | Self::Asf
+                | Self::Wtv
+                | Self::F4v
+                | Self::Dv
+                | Self::Mjpg
+                | Self::Mpeg2Video
+                | Self::Vc1
+                | Self::Vvc
+                | Self::Avs2
+                | Self::Avs3
+                | Self::CavsVideo
+                | Self::Dirac
+                | Self::Dnxhd
+                | Self::Evc
+                | Self::H261
+                | Self::H263
+                | Self::Nut
+                | Self::Rm
+                | Self::Roq
+                | Self::Swf
+                | Self::Yuv4MpegPipe
+                | Self::Gxf
+                | Self::MxfD10
+                | Self::Amv
         )
     }
 
@@ -544,6 +728,42 @@ impl OutputFormat {
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
+            Self::Wmv => "wmv",
+            Self::Flv => "flv",
+            Self::Mpg => "mpg",
+            Self::Ts => "ts",
+            Self::Ogv => "ogv",
+            Self::ThreeGp => "3gp",
+            Self::ThreeG2 => "3g2",
+            Self::Hevc => "hevc",
+            Self::H264 => "h264",
+            Self::M4v => "m4v",
+            Self::Vob => "vob",
+            Self::Mxf => "mxf",
+            Self::Asf => "asf",
+            Self::Wtv => "wtv",
+            Self::F4v => "f4v",
+            Self::Dv => "dv",
+            Self::Mjpg => "mjpg",
+            Self::Mpeg2Video => "mpeg2video",
+            Self::Vc1 => "vc1",
+            Self::Vvc => "vvc",
+            Self::Avs2 => "avs2",
+            Self::Avs3 => "avs3",
+            Self::CavsVideo => "cavsvideo",
+            Self::Dirac => "dirac",
+            Self::Dnxhd => "dnxhd",
+            Self::Evc => "evc",
+            Self::H261 => "h261",
+            Self::H263 => "h263",
+            Self::Nut => "nut",
+            Self::Rm => "rm",
+            Self::Roq => "roq",
+            Self::Swf => "swf",
+            Self::Yuv4MpegPipe => "yuv4mpegpipe",
+            Self::Gxf => "gxf",
+            Self::MxfD10 => "mxf_d10",
+            Self::Amv => "amv",
         }
     }
 
@@ -561,6 +781,10 @@ impl OutputFormat {
             "aiff" | "aif" => "aif",
             "adts" => "aac",
             "matroska" => "mkv",
+            "mpeg" | "mpeg1video" => "mpg",
+            "mpegts" => "ts",
+            "mjpeg" => "mjpg",
+            "mxf_opatom" => "mxf",
             "latex" | "ltx" => "tex",
             "yml" => "yaml",
             "tgz" => "tar.gz",
@@ -781,6 +1005,42 @@ impl OutputFormat {
                     || video_container_source(self, &extension).is_some()
                     || crate::shared::is_document_video_source(&extension)
             }
+            Self::Wmv
+            | Self::Flv
+            | Self::Mpg
+            | Self::Ts
+            | Self::Ogv
+            | Self::ThreeGp
+            | Self::ThreeG2
+            | Self::Hevc
+            | Self::H264
+            | Self::M4v
+            | Self::Vob
+            | Self::Mxf
+            | Self::Asf
+            | Self::Wtv
+            | Self::F4v
+            | Self::Dv
+            | Self::Mjpg
+            | Self::Mpeg2Video
+            | Self::Vc1
+            | Self::Vvc
+            | Self::Avs2
+            | Self::Avs3
+            | Self::CavsVideo
+            | Self::Dirac
+            | Self::Dnxhd
+            | Self::Evc
+            | Self::H261
+            | Self::H263
+            | Self::Nut
+            | Self::Rm
+            | Self::Roq
+            | Self::Swf
+            | Self::Yuv4MpegPipe
+            | Self::Gxf
+            | Self::MxfD10
+            | Self::Amv => is_video_input_extension(&extension),
             Self::Zip | Self::Tar | Self::TarGz | Self::Gzip => true,
             Self::Cbz => {
                 is_archive_name(file_name)
@@ -1733,5 +1993,132 @@ mod tests {
             assert!(text.outputs.contains(&target));
         }
         assert!(!text.outputs.contains(&OutputFormat::Sqlite));
+    }
+
+    #[test]
+    fn ffmpeg_video_formats_are_registered_with_site_extensions() {
+        let outputs: [(OutputFormat, &str); 36] = [
+            (OutputFormat::Wmv, "wmv"),
+            (OutputFormat::Flv, "flv"),
+            (OutputFormat::Mpg, "mpg"),
+            (OutputFormat::Ts, "ts"),
+            (OutputFormat::Ogv, "ogv"),
+            (OutputFormat::ThreeGp, "3gp"),
+            (OutputFormat::ThreeG2, "3g2"),
+            (OutputFormat::Hevc, "hevc"),
+            (OutputFormat::H264, "h264"),
+            (OutputFormat::M4v, "m4v"),
+            (OutputFormat::Vob, "vob"),
+            (OutputFormat::Mxf, "mxf"),
+            (OutputFormat::Asf, "asf"),
+            (OutputFormat::Wtv, "wtv"),
+            (OutputFormat::F4v, "f4v"),
+            (OutputFormat::Dv, "dv"),
+            (OutputFormat::Mjpg, "mjpg"),
+            (OutputFormat::Mpeg2Video, "mpeg2video"),
+            (OutputFormat::Vc1, "vc1"),
+            (OutputFormat::Vvc, "vvc"),
+            (OutputFormat::Avs2, "avs2"),
+            (OutputFormat::Avs3, "avs3"),
+            (OutputFormat::CavsVideo, "cavsvideo"),
+            (OutputFormat::Dirac, "dirac"),
+            (OutputFormat::Dnxhd, "dnxhd"),
+            (OutputFormat::Evc, "evc"),
+            (OutputFormat::H261, "h261"),
+            (OutputFormat::H263, "h263"),
+            (OutputFormat::Nut, "nut"),
+            (OutputFormat::Rm, "rm"),
+            (OutputFormat::Roq, "roq"),
+            (OutputFormat::Swf, "swf"),
+            (OutputFormat::Yuv4MpegPipe, "yuv4mpegpipe"),
+            (OutputFormat::Gxf, "gxf"),
+            (OutputFormat::MxfD10, "mxf_d10"),
+            (OutputFormat::Amv, "amv"),
+        ];
+        assert_eq!(OutputFormat::ALL.len(), 129);
+        for (format, extension) in outputs {
+            assert_eq!(format.extension(), extension, "{format:?}");
+            assert_eq!(OutputFormat::from_extension(extension), Some(format));
+            assert!(format.is_video_target(), "{format:?}");
+            assert!(format.supports_input("movie.mp4"), "{format:?}");
+            assert!(format.supports_input("movie.mkv"), "{format:?}");
+            assert!(!format.supports_input("song.mp3"), "{format:?}");
+            assert!(!format.supports_input("photo.png"), "{format:?}");
+            assert!(!format.supports_input("notes.txt"), "{format:?}");
+        }
+        for (alias, expected) in [
+            ("mpeg", OutputFormat::Mpg),
+            ("mpeg1video", OutputFormat::Mpg),
+            ("mpegts", OutputFormat::Ts),
+            ("mjpeg", OutputFormat::Mjpg),
+            ("mxf_opatom", OutputFormat::Mxf),
+        ] {
+            assert_eq!(
+                OutputFormat::from_extension(alias),
+                Some(expected),
+                "{alias}"
+            );
+        }
+
+        let inputs = [
+            "h264",
+            "dv",
+            "mjpg",
+            "mj2",
+            "vc1",
+            "vvc",
+            "avs2",
+            "avs3",
+            "cavsvideo",
+            "dirac",
+            "dnxhd",
+            "evc",
+            "h261",
+            "h263",
+            "nut",
+            "nsv",
+            "rm",
+            "roq",
+            "rpl",
+            "swf",
+            "yuv4mpegpipe",
+            "gxf",
+            "mpegvideo",
+            "mpegtsraw",
+        ];
+        let picker = supported_input_extensions();
+        for extension in inputs {
+            assert!(
+                picker.contains(&extension),
+                "{extension} is missing from the file picker"
+            );
+            assert!(
+                OutputFormat::Mp4.supports_input(&format!("clip.{extension}")),
+                "{extension} is not a video input"
+            );
+            assert!(
+                OutputFormat::Wmv.supports_input(&format!("clip.{extension}")),
+                "{extension} is not accepted by a new video target"
+            );
+        }
+
+        let registry = native_format_registry();
+        let video = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Video)
+            .unwrap();
+        for (format, _) in outputs {
+            assert!(
+                video.outputs.contains(&format),
+                "{format:?} is missing from the Video row"
+            );
+            assert!(
+                video
+                    .video_routes
+                    .iter()
+                    .any(|route| { route.source_extension == "mp4" && route.target == format }),
+                "{format:?} has no MP4 route"
+            );
+        }
     }
 }

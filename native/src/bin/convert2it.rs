@@ -169,10 +169,19 @@ fn print_format_registry() {
          aac encode the first audio track to AAC at 192 kbps through ffmpeg, and ac3 encodes it \
          to AC-3 at 192 kbps. avi/wmv/mpeg, the \
          ffmpeg-only containers (ts/mts/m2ts, flv/f4v, 3gp/3g2, hevc, vob, ogv, mxf, asf, wtv, bik, \
-         mvi, m2v, mod) and raw AV1 (av1/ivf/obu) are always re-encoded; all require ffmpeg (PATH, \
-         CONVERT2IT_FFMPEG/FFMPEG, or --ffmpeg). Audio targets also accept the ffmpeg-only audio \
-         containers (amr, aax, caf, ape, wv, tta, dts, mp2, mka, ac4, flv, ts, 3gp, gif) and encode \
-         them through ffmpeg."
+         mvi, m2v, mod, h264, dv, mjpg, mj2, vc1, vvc, avs2, avs3, cavsvideo, dirac, dnxhd, evc, \
+         h261, h263, nut, nsv, rm, roq, rpl, swf, yuv4mpegpipe, gxf, mpegvideo, mpegtsraw) and raw \
+         AV1 (av1/ivf/obu) are always re-encoded; all require ffmpeg (PATH, CONVERT2IT_FFMPEG/FFMPEG, \
+         or --ffmpeg). The additional video targets follow the website's ffmpeg defaults: wmv/asf \
+         (MS-MPEG4 + WMA2), flv/swf (Sorenson Spark + MP3), mpg (MPEG-1 + MP2), ts/vob (MPEG-2 + \
+         MP2), ogv (Theora + Vorbis), 3gp/3g2 (H.263 + AAC), hevc (H.265), h264 (H.264), m4v \
+         (MPEG-4 Part 2), mxf (MPEG-2 + PCM), wtv (MPEG-2 + AC-3), f4v (H.264 + AAC), dv (DV + \
+         PCM), mjpg (MJPEG), mpeg2video (MPEG-2), dirac (VC-2), dnxhd (DNxHD), h261 (H.261), h263 \
+         (H.263), nut (MPEG-4 + Vorbis), rm (RV10 + AC-3), roq (RoQ), yuv4mpegpipe (raw YUV), gxf \
+         (MPEG-2 + PCM), mxf_d10 (MPEG-2 + PCM), amv (AMV), and the raw vc1/vvc/avs2/avs3/\
+         cavsvideo/evc bitstreams, which need an ffmpeg build with that encoder. Audio targets also \
+         accept the ffmpeg-only audio containers (amr, aax, caf, ape, wv, tta, dts, mp2, mka, ac4, \
+         flv, ts, 3gp, gif) and encode them through ffmpeg."
     );
     println!();
     println!(
@@ -250,7 +259,8 @@ fn print_video_routes() {
         "Routing is automatic: a source whose codecs fit the target is stream-copied; any other \
          pair is re-encoded. The video and audio columns list the codecs the target copies \
          without re-encoding. A GIF is encoded because an MP4 holds no frame of an image, and \
-         AVI is always encoded to MPEG-4 Part 2 video and MP3 audio. The mp3 row is the \
+         AVI is always encoded to MPEG-4 Part 2 video and MP3 audio. The additional video targets \
+         are always encoded with the website's ffmpeg defaults (see --help). The mp3 row is the \
          --audio-container auto route: auto encodes audio the container does not play everywhere, \
          copy (--audio-container copy) keeps it as it is, and an m4a is copied under every value."
     );
@@ -1086,6 +1096,53 @@ fn main() {
             ("ogg", OutputFormat::Ogg),
             ("mov", OutputFormat::Mov),
             ("avi", OutputFormat::Avi),
+        ] {
+            let cli = parse(&["--format", name, "input.bin"]).unwrap().unwrap();
+            assert_eq!(cli.target, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn parses_the_new_ffmpeg_video_targets() {
+        for (name, expected) in [
+            ("wmv", OutputFormat::Wmv),
+            ("flv", OutputFormat::Flv),
+            ("mpg", OutputFormat::Mpg),
+            ("mpeg", OutputFormat::Mpg),
+            ("ts", OutputFormat::Ts),
+            ("mpegts", OutputFormat::Ts),
+            ("ogv", OutputFormat::Ogv),
+            ("3gp", OutputFormat::ThreeGp),
+            ("3g2", OutputFormat::ThreeG2),
+            ("hevc", OutputFormat::Hevc),
+            ("h264", OutputFormat::H264),
+            ("m4v", OutputFormat::M4v),
+            ("vob", OutputFormat::Vob),
+            ("mxf", OutputFormat::Mxf),
+            ("asf", OutputFormat::Asf),
+            ("wtv", OutputFormat::Wtv),
+            ("f4v", OutputFormat::F4v),
+            ("dv", OutputFormat::Dv),
+            ("mjpg", OutputFormat::Mjpg),
+            ("mpeg2video", OutputFormat::Mpeg2Video),
+            ("vc1", OutputFormat::Vc1),
+            ("vvc", OutputFormat::Vvc),
+            ("avs2", OutputFormat::Avs2),
+            ("avs3", OutputFormat::Avs3),
+            ("cavsvideo", OutputFormat::CavsVideo),
+            ("dirac", OutputFormat::Dirac),
+            ("dnxhd", OutputFormat::Dnxhd),
+            ("evc", OutputFormat::Evc),
+            ("h261", OutputFormat::H261),
+            ("h263", OutputFormat::H263),
+            ("nut", OutputFormat::Nut),
+            ("rm", OutputFormat::Rm),
+            ("roq", OutputFormat::Roq),
+            ("swf", OutputFormat::Swf),
+            ("yuv4mpegpipe", OutputFormat::Yuv4MpegPipe),
+            ("gxf", OutputFormat::Gxf),
+            ("mxf_d10", OutputFormat::MxfD10),
+            ("amv", OutputFormat::Amv),
         ] {
             let cli = parse(&["--format", name, "input.bin"]).unwrap().unwrap();
             assert_eq!(cli.target, expected, "{name}");

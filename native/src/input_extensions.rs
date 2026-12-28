@@ -27,16 +27,68 @@ pub const DATABASE_INPUT_EXTENSIONS: &[&str] = &["db", "itdb"];
 pub const PDF_INPUT_EXTENSIONS: &[&str] = &["pdf"];
 
 /// Video container extensions. The first five are parsed in process for their
-/// codecs, so a target that already takes them is stream-copied; AVI, WMV and
-/// MPEG are read by ffmpeg alone and are therefore always re-encoded. The raw
-/// AV1 bitstream extensions (`av1` Annex B, `ivf`, `obu`) are also ffmpeg-only
-/// and always re-encoded. They are listed for the video targets only: the
-/// audio targets decode through Symphonia, which has no AVI, ASF, MPEG
-/// program-stream or raw AV1 demuxer.
+/// codecs, so a target that already takes them is stream-copied; the rest are
+/// read by ffmpeg alone and are therefore always re-encoded. The raw video
+/// bitstream extensions (`av1` Annex B, `ivf`, `obu`, `h264`, `hevc`, `mjpg`,
+/// `mpeg2video`, `vc1`, `vvc`, `avs2`, `avs3`, `cavsvideo`, `dirac`, `dnxhd`,
+/// `evc`, `h261`, `h263`, `yuv4mpegpipe`) are also ffmpeg-only and always
+/// re-encoded. They are listed for the video targets only: the audio targets
+/// decode through Symphonia, which has no AVI, ASF, MPEG program-stream or raw
+/// video demuxer.
 pub const VIDEO_INPUT_EXTENSIONS: &[&str] = &[
-    "mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "mpeg", "mpg", "av1", "ivf", "obu", "ts",
-    "mts", "m2ts", "flv", "f4v", "3gp", "3g2", "hevc", "vob", "ogv", "mxf", "asf", "wtv", "bik",
-    "mvi", "m2v", "mod",
+    "mp4",
+    "m4v",
+    "mov",
+    "mkv",
+    "webm",
+    "avi",
+    "wmv",
+    "mpeg",
+    "mpg",
+    "av1",
+    "ivf",
+    "obu",
+    "ts",
+    "mts",
+    "m2ts",
+    "flv",
+    "f4v",
+    "3gp",
+    "3g2",
+    "hevc",
+    "vob",
+    "ogv",
+    "mxf",
+    "asf",
+    "wtv",
+    "bik",
+    "mvi",
+    "m2v",
+    "mod",
+    "h264",
+    "dv",
+    "mjpg",
+    "mj2",
+    "vc1",
+    "vvc",
+    "avs2",
+    "avs3",
+    "cavsvideo",
+    "dirac",
+    "dnxhd",
+    "evc",
+    "h261",
+    "h263",
+    "nut",
+    "nsv",
+    "rm",
+    "roq",
+    "rpl",
+    "swf",
+    "yuv4mpegpipe",
+    "gxf",
+    "mpegvideo",
+    "mpegtsraw",
 ];
 
 /// Audio extensions accepted by the conversion engine, including video
