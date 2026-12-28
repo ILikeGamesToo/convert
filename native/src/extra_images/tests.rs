@@ -632,3 +632,80 @@ fn converts_pdf_to_mpc_pair() {
     assert_eq!(files[0].name, std::path::PathBuf::from("note_0.mpc"));
     assert_eq!(files[1].name, std::path::PathBuf::from("note_0.cache"));
 }
+
+#[test]
+fn converts_pkm_round_trip() {
+    let image = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        3,
+        2,
+        image::Rgb([200, 100, 50]),
+    ));
+    let mut png = Cursor::new(Vec::new());
+    image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let pkm = convert_bytes("photo.png", &png.into_inner(), OutputFormat::Pkm).unwrap();
+    assert_eq!(pkm[0].name, std::path::PathBuf::from("photo.pkm"));
+    let header = String::from_utf8_lossy(&pkm[0].bytes[..pkm[0].bytes.len().min(128)]).into_owned();
+    assert!(
+        header.starts_with("P7\nWIDTH 3\nHEIGHT 2\nDEPTH 4\nMAXVAL 255\nTUPLTYPE CMYK\nENDHDR\n"),
+        "{header}"
+    );
+    let back = convert_bytes("photo.pkm", &pkm[0].bytes, OutputFormat::Png).unwrap();
+    let decoded = image::load_from_memory(&back[0].bytes).unwrap().to_rgb8();
+    assert_eq!(decoded.dimensions(), (3, 2));
+    let pixel = decoded.get_pixel(0, 0).0;
+    assert!((i32::from(pixel[0]) - 200).abs() <= 2, "{pixel:?}");
+    assert!((i32::from(pixel[1]) - 100).abs() <= 2, "{pixel:?}");
+    assert!((i32::from(pixel[2]) - 50).abs() <= 2, "{pixel:?}");
+}
+
+fn jbig2_fixture(width: u32, height: u32, mmr: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&[0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A]);
+    out.push(0x01);
+    out.extend_from_slice(&1u32.to_be_bytes());
+    out.extend_from_slice(&1u32.to_be_bytes());
+    out.push(48);
+    out.push(0);
+    out.push(1);
+    out.extend_from_slice(&19u32.to_be_bytes());
+    out.extend_from_slice(&width.to_be_bytes());
+    out.extend_from_slice(&height.to_be_bytes());
+    out.extend_from_slice(&0u32.to_be_bytes());
+    out.extend_from_slice(&0u32.to_be_bytes());
+    out.push(0x01);
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(&2u32.to_be_bytes());
+    out.push(38);
+    out.push(0);
+    out.push(1);
+    let data_length = 17 + 1 + mmr.len();
+    out.extend_from_slice(&(data_length as u32).to_be_bytes());
+    out.extend_from_slice(&width.to_be_bytes());
+    out.extend_from_slice(&height.to_be_bytes());
+    out.extend_from_slice(&0u32.to_be_bytes());
+    out.extend_from_slice(&0u32.to_be_bytes());
+    out.push(0);
+    out.push(0x01);
+    out.extend_from_slice(mmr);
+    out.extend_from_slice(&3u32.to_be_bytes());
+    out.push(49);
+    out.push(0);
+    out.push(0);
+    out.extend_from_slice(&0u32.to_be_bytes());
+    out
+}
+
+#[test]
+fn decodes_jbig2_input() {
+    for (mmr, expected) in [
+        ([0x80, 0x08, 0x01, 0x00], 255u8),
+        ([0x50, 0x01, 0x00, 0x10], 0u8),
+    ] {
+        let bytes = jbig2_fixture(1, 1, &mmr);
+        let png = convert_bytes("scan.jb2", &bytes, OutputFormat::Png).unwrap();
+        assert_eq!(png[0].name, std::path::PathBuf::from("scan.png"));
+        let image = image::load_from_memory(&png[0].bytes).unwrap().to_luma8();
+        assert_eq!(image.dimensions(), (1, 1));
+        assert_eq!(image.get_pixel(0, 0).0[0], expected);
+    }
+}

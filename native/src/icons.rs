@@ -124,9 +124,20 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         | "spx" | "tco" | "tta" | "u16be" | "u16le" | "u24be" | "u24le" | "u32be" | "u32le"
         | "u8" | "vidc" => FormatIcon::Audio,
         // application/vnd.comicbook+zip
-        "cbz" => FormatIcon::Zip,
+        "cbz" | "cbt" | "cb7" => FormatIcon::Zip,
+        // image/x-brarchive: the site's MIME fallback maps image/* to the image icon
+        "brarchive" => FormatIcon::Image,
         // text/bbcode: the site's MIME fallback maps text/* to the document icon
         "bbcode" => FormatIcon::Document,
+        // application/x-mobipocket-ebook and application/vnd.amazon.mobi8-ebook
+        // are not MIME families the site maps, so FileIcon falls through to the
+        // category default for Category.DOCUMENT
+        "mobi" | "azw3" => FormatIcon::Document,
+        // application/PCLm is not a MIME family the site maps, so FileIcon
+        // falls through to the category default for Category.DOCUMENT
+        "pclm" => FormatIcon::Document,
+        // image/x-jbig2: the site's MIME fallback maps image/* to the image icon
+        "jb2" => FormatIcon::Image,
         // application/x-rpgmvp is not a MIME family the site maps, so its
         // FileIcon falls through to the category default for Category.IMAGE
         "rpgmvp" => FormatIcon::Image,
@@ -134,7 +145,9 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "svgz" => FormatIcon::Image,
         // image/vnd.radiance, image/qoi, image/x-portable-arbitrarymap,
         // image/x-farbfeld, image/png (APNG)
-        "apng" | "ff" | "gif87" | "hdr" | "pam" | "qoi" | "fits" => FormatIcon::Image,
+        "apng" | "ff" | "gif87" | "hdr" | "pam" | "pkm" | "piskel" | "qoi" | "fits" => {
+            FormatIcon::Image
+        }
         // application/bson and application/protobuf are not in the theme's
         // extension table and fall through to the site's category default for
         // Category.DATA, which is the JSON icon.

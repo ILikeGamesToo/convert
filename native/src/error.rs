@@ -192,10 +192,6 @@ pub enum ConvertError {
     EbookCorrupt { message: String },
     #[error("the ebook contains no readable text")]
     EbookEmpty,
-    #[error(
-        "{format} input is recognised but not converted by this build; it reads and writes EPUB only"
-    )]
-    EbookFormatDeferred { format: &'static str },
     #[error("could not write the EPUB: {0}")]
     EbookWrite(String),
     #[error("the MPC format writes a .mpc header and a .cache pixel file together")]

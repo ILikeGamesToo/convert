@@ -62,6 +62,47 @@ pub(crate) fn create_tar(
     }
 }
 
+/// Writes a 7z archive with LZMA2 compression, the codec the site's 7z handler
+/// uses by default. The archive is built in memory like the ZIP and TAR
+/// writers, so a CB7 comic takes the same path as a CBZ.
+pub(crate) fn create_seven_zip(
+    entries: &[(PathBuf, Vec<u8>)],
+    compression: Option<u8>,
+) -> Result<Vec<u8>, ConvertError> {
+    let mut writer =
+        sevenz_rust2::ArchiveWriter::new(Cursor::new(Vec::new())).map_err(|error| {
+            ConvertError::ArchiveDecoder {
+                format: "7z",
+                message: error.to_string(),
+            }
+        })?;
+    if let Some(level) = compression {
+        let level = u32::from(level.clamp(1, 9));
+        writer.set_content_methods(vec![
+            sevenz_rust2::encoder_options::Lzma2Options::from_level(level).into(),
+        ]);
+    }
+    for (name, bytes) in entries {
+        let name = name.to_string_lossy().replace('\\', "/");
+        writer
+            .push_archive_entry(
+                sevenz_rust2::ArchiveEntry::new_file(&name),
+                Some(bytes.as_slice()),
+            )
+            .map_err(|error| ConvertError::ArchiveDecoder {
+                format: "7z",
+                message: error.to_string(),
+            })?;
+    }
+    let cursor = writer
+        .finish()
+        .map_err(|error| ConvertError::ArchiveDecoder {
+            format: "7z",
+            message: error.to_string(),
+        })?;
+    Ok(cursor.into_inner())
+}
+
 pub(crate) fn gzip_bytes(input: &[u8], compression: Option<u8>) -> Result<Vec<u8>, ConvertError> {
     let level = compression
         .unwrap_or(ConversionOptions::DEFAULT_COMPRESSION_LEVEL)
@@ -102,6 +143,7 @@ fn starts_with_zip_magic(bytes: &[u8]) -> bool {
 /// files instead of wrapping the archive in a second container.
 pub(crate) fn is_archive_bytes(bytes: &[u8]) -> bool {
     archive_readers::is_archive(bytes)
+        || crate::brarchive::is_brarchive(bytes)
         || bytes.starts_with(b"PK\x03\x04")
         || bytes.starts_with(b"PK\x05\x06")
         || bytes.starts_with(b"PK\x07\x08")
@@ -121,6 +163,9 @@ pub fn extract_archive(input_name: &str, input: &[u8]) -> Result<Vec<ConvertedFi
     }
     if archive_readers::is_seven_zip(input) {
         return archive_readers::extract_seven_zip(input);
+    }
+    if crate::brarchive::is_brarchive(input) {
+        return crate::brarchive::extract(input);
     }
 
     let lower_name = input_name.to_ascii_lowercase();

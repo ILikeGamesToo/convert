@@ -7,8 +7,8 @@ use crate::input_format;
 use crate::shared::{
     file_extension, is_archive_name, is_audio_extension, is_data_extension, is_database_extension,
     is_ebook_extension, is_epub_extension, is_font_extension, is_html_extension,
-    is_image_input_extension, is_latex_extension, is_markdown_extension, is_office_extension,
-    is_pdf_extension, is_rtf_extension, is_video_input_extension,
+    is_image_input_extension, is_latex_extension, is_markdown_extension, is_mobi_extension,
+    is_office_extension, is_pdf_extension, is_rtf_extension, is_video_input_extension,
 };
 use crate::video::{native_video_routes, video_container_source, VideoRouteInfo};
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,8 @@ pub enum OutputFormat {
     Hdr,
     Farbfeld,
     Pdf,
+    /// PCLm printer raster document, a PDF 1.4 subset of image strips.
+    Pclm,
     Text,
     TextUtf8NoBom,
     TextUtf8Bom,
@@ -279,10 +281,18 @@ pub enum OutputFormat {
     Fits,
     Ani,
     Pnm,
+    /// Portable arbitrary map in CMYK (MuPDF's PKM).
+    Pkm,
+    /// Minecraft Bedrock archive.
+    Brarchive,
+    /// Comic book archive in a TAR container.
+    Cbt,
+    /// Comic book archive in a 7z container.
+    Cb7,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 249] = [
+    pub const ALL: [Self; 254] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -299,6 +309,7 @@ impl OutputFormat {
         Self::Hdr,
         Self::Farbfeld,
         Self::Pdf,
+        Self::Pclm,
         Self::Text,
         Self::TextUtf8NoBom,
         Self::TextUtf8Bom,
@@ -532,6 +543,10 @@ impl OutputFormat {
         Self::Fits,
         Self::Ani,
         Self::Pnm,
+        Self::Pkm,
+        Self::Brarchive,
+        Self::Cbt,
+        Self::Cb7,
     ];
 
     pub fn label(self) -> &'static str {
@@ -552,6 +567,7 @@ impl OutputFormat {
             Self::Hdr => "Radiance HDR image",
             Self::Farbfeld => "Farbfeld image",
             Self::Pdf => "PDF document",
+            Self::Pclm => "PCLm raster",
             Self::Text => "Plain text",
             Self::TextUtf8NoBom => "UTF-8 without BOM",
             Self::TextUtf8Bom => "UTF-8 with BOM",
@@ -700,6 +716,10 @@ impl OutputFormat {
             Self::Fits => "FITS image",
             Self::Ani => "Windows animated cursor",
             Self::Pnm => "Portable anymap image",
+            Self::Pkm => "Portable arbitrary map (CMYK)",
+            Self::Brarchive => "Minecraft Bedrock archive",
+            Self::Cbt => "Comic book archive (CBT)",
+            Self::Cb7 => "Comic book archive (CB7)",
         }
     }
 
@@ -753,6 +773,7 @@ impl OutputFormat {
                     | Self::Fits
                     | Self::Ani
                     | Self::Pnm
+                    | Self::Pkm
             )
             || matches!(self, Self::Ffmpeg(format) if format.spec().kind == FfmpegKind::Image)
     }
@@ -879,6 +900,7 @@ impl OutputFormat {
                 | Self::Pct
                 | Self::Pcx
                 | Self::Jps
+                | Self::Pkm
         )
     }
 
@@ -900,6 +922,7 @@ impl OutputFormat {
             Self::Hdr => "hdr",
             Self::Farbfeld => "ff",
             Self::Pdf => "pdf",
+            Self::Pclm => "pclm",
             Self::Text => "txt",
             Self::TextUtf8NoBom
             | Self::TextUtf8Bom
@@ -932,6 +955,9 @@ impl OutputFormat {
             Self::TarGz => "tar.gz",
             Self::Gzip => "gz",
             Self::Cbz => "cbz",
+            Self::Cbt => "cbt",
+            Self::Cb7 => "cb7",
+            Self::Brarchive => "brarchive",
             Self::Ttf => "ttf",
             Self::Otf => "otf",
             Self::Woff => "woff",
@@ -1008,6 +1034,7 @@ impl OutputFormat {
             Self::Fits => "fits",
             Self::Ani => "ani",
             Self::Pnm => "pnm",
+            Self::Pkm => "pkm",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -1208,6 +1235,7 @@ impl OutputFormat {
             | Self::Fits
             | Self::Ani
             | Self::Pnm
+            | Self::Pkm
             | Self::Ps
             | Self::Epi
             | Self::Pcl
@@ -1225,6 +1253,20 @@ impl OutputFormat {
                     || is_image_input_extension(&extension)
                     || is_video_input_extension(&extension)
                     || is_epub_extension(&extension)
+                    || is_mobi_extension(&extension)
+                    || is_rtf_extension(&extension)
+                    || is_latex_extension(&extension)
+                    || crate::office_pdf::supports_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+            }
+            Self::Pclm => {
+                is_pdf_extension(&extension)
+                    || is_data_extension(&extension)
+                    || is_image_input_extension(&extension)
+                    || is_video_input_extension(&extension)
+                    || is_epub_extension(&extension)
+                    || is_mobi_extension(&extension)
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
                     || crate::office_pdf::supports_extension(&extension)
@@ -1359,11 +1401,12 @@ impl OutputFormat {
             | Self::Gxf
             | Self::MxfD10
             | Self::Amv => is_video_input_extension(&extension),
-            Self::Zip | Self::Tar | Self::TarGz | Self::Gzip => true,
-            Self::Cbz => {
+            Self::Zip | Self::Tar | Self::TarGz | Self::Gzip | Self::Brarchive => true,
+            Self::Cbz | Self::Cbt | Self::Cb7 => {
                 is_archive_name(file_name)
                     || is_pdf_extension(&extension)
                     || is_epub_extension(&extension)
+                    || is_mobi_extension(&extension)
                     || is_office_extension(&extension)
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
@@ -1393,6 +1436,7 @@ impl OutputFormat {
                     || is_markdown_extension(&extension)
                     || is_office_extension(&extension)
                     || is_epub_extension(&extension)
+                    || is_mobi_extension(&extension)
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
             }
@@ -1405,6 +1449,7 @@ impl OutputFormat {
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
                     || is_epub_extension(&extension)
+                    || is_mobi_extension(&extension)
                     || is_image_input_extension(&extension)
                     || is_video_input_extension(&extension)
             }
@@ -1436,6 +1481,7 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
                     || is_epub_extension(&extension)
+                    || is_mobi_extension(&extension)
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
             }
@@ -1445,6 +1491,7 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
                     || is_epub_extension(&extension)
+                    || is_mobi_extension(&extension)
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
                     || extension == "txt"
@@ -1455,12 +1502,14 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
                     || is_epub_extension(&extension)
+                    || is_mobi_extension(&extension)
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
                     || extension == "txt"
             }
             Self::Epub => {
                 extension == "txt"
+                    || is_mobi_extension(&extension)
                     || is_markdown_extension(&extension)
                     || is_html_extension(&extension)
                     || is_pdf_extension(&extension)
@@ -1471,6 +1520,7 @@ impl OutputFormat {
             }
             Self::Html => {
                 is_epub_extension(&extension)
+                    || is_mobi_extension(&extension)
                     || is_markdown_extension(&extension)
                     || is_office_extension(&extension)
                     || is_data_extension(&extension)
@@ -1483,6 +1533,7 @@ impl OutputFormat {
             }
             Self::Markdown => {
                 is_epub_extension(&extension)
+                    || is_mobi_extension(&extension)
                     || is_html_extension(&extension)
                     || is_office_extension(&extension)
                     || is_data_extension(&extension)
@@ -2431,7 +2482,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 249);
+        assert_eq!(OutputFormat::ALL.len(), 254);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

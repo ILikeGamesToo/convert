@@ -41,6 +41,9 @@ pub(super) fn decode(
     if extension == Some("rgb") {
         return decode_rgb(input).map(Some);
     }
+    if is_pkm(input) {
+        return decode_pkm(input).map(Some);
+    }
     Ok(None)
 }
 
@@ -58,6 +61,7 @@ pub(super) fn encode(
         OutputFormat::Pdb => encode_pdb(image).map(Some),
         OutputFormat::Dpx => encode_dpx(image).map(Some),
         OutputFormat::Fits => encode_fits(image).map(Some),
+        OutputFormat::Pkm => encode_pkm(image).map(Some),
         _ => Ok(None),
     }
 }
@@ -1112,4 +1116,101 @@ fn encode_fits(image: &DynamicImage) -> Result<Vec<u8>, ConvertError> {
         output.push(0);
     }
     Ok(output)
+}
+
+/// Whether `bytes` are a MuPDF PKM image: a PAM header whose tuple type is
+/// CMYK. A plain PAM starts with the same `P7` magic, so the tuple type is
+/// what tells them apart.
+pub(super) fn is_pkm(bytes: &[u8]) -> bool {
+    if !bytes.starts_with(b"P7") {
+        return false;
+    }
+    let head = &bytes[..bytes.len().min(512)];
+    head.windows(10).any(|window| window == b"TUPLTYPE C")
+        && head.windows(4).any(|window| window == b"CMYK")
+}
+
+fn pkm_header(input: &[u8]) -> Result<(u32, u32, usize), ConvertError> {
+    let end = input
+        .windows(7)
+        .position(|window| window == b"ENDHDR\n")
+        .map(|position| position + 7)
+        .ok_or_else(|| decode_error("pkm", "the PKM header has no ENDHDR line"))?;
+    let header = std::str::from_utf8(&input[..end])
+        .map_err(|_| decode_error("pkm", "the PKM header is not ASCII"))?;
+    let mut width = None;
+    let mut height = None;
+    let mut depth = None;
+    let mut maxval = None;
+    let mut tuple = None;
+    for line in header.lines() {
+        let mut parts = line.split_whitespace();
+        match parts.next() {
+            Some("WIDTH") => width = parts.next().and_then(|value| value.parse().ok()),
+            Some("HEIGHT") => height = parts.next().and_then(|value| value.parse().ok()),
+            Some("DEPTH") => depth = parts.next().and_then(|value| value.parse().ok()),
+            Some("MAXVAL") => maxval = parts.next().and_then(|value| value.parse().ok()),
+            Some("TUPLTYPE") => tuple = parts.next().map(str::to_owned),
+            _ => {}
+        }
+    }
+    let width: u32 = width.ok_or_else(|| decode_error("pkm", "the PKM header has no WIDTH"))?;
+    let height: u32 = height.ok_or_else(|| decode_error("pkm", "the PKM header has no HEIGHT"))?;
+    let depth: u32 = depth.ok_or_else(|| decode_error("pkm", "the PKM header has no DEPTH"))?;
+    let maxval: u32 = maxval.ok_or_else(|| decode_error("pkm", "the PKM header has no MAXVAL"))?;
+    if depth != 4 || maxval != 255 || tuple.as_deref() != Some("CMYK") {
+        return Err(decode_error(
+            "pkm",
+            "the PKM header is not 8-bit CMYK (DEPTH 4, MAXVAL 255, TUPLTYPE CMYK)",
+        ));
+    }
+    Ok((width, height, end))
+}
+
+fn decode_pkm(input: &[u8]) -> Result<DynamicImage, ConvertError> {
+    let (width, height, offset) = pkm_header(input)?;
+    check_dimensions("pkm", width, height)?;
+    let pixels = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|count| count.checked_mul(4))
+        .ok_or_else(|| decode_error("pkm", "the PKM dimensions overflow"))?;
+    let data = input
+        .get(offset..offset + pixels)
+        .ok_or_else(|| decode_error("pkm", "the PKM pixel data is truncated"))?;
+    let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
+    for pixel in data.as_chunks::<4>().0 {
+        let c = u32::from(pixel[0]);
+        let m = u32::from(pixel[1]);
+        let y = u32::from(pixel[2]);
+        let k = u32::from(pixel[3]);
+        rgb.push(((255 - c) * (255 - k) / 255) as u8);
+        rgb.push(((255 - m) * (255 - k) / 255) as u8);
+        rgb.push(((255 - y) * (255 - k) / 255) as u8);
+    }
+    rgb_image("pkm", width, height, rgb)
+}
+
+fn encode_pkm(image: &DynamicImage) -> Result<Vec<u8>, ConvertError> {
+    let rgb = image.to_rgb8();
+    let (width, height) = rgb.dimensions();
+    let mut out =
+        format!("P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE CMYK\nENDHDR\n")
+            .into_bytes();
+    out.reserve((width as usize) * (height as usize) * 4);
+    for pixel in rgb.pixels() {
+        let r = u32::from(pixel[0]);
+        let g = u32::from(pixel[1]);
+        let b = u32::from(pixel[2]);
+        let k = 255 - r.max(g).max(b);
+        if k == 255 {
+            out.extend_from_slice(&[0, 0, 0, 255]);
+        } else {
+            let scale = 255 - k;
+            let c = (255 - r - k) * 255 / scale;
+            let m = (255 - g - k) * 255 / scale;
+            let y = (255 - b - k) * 255 / scale;
+            out.extend_from_slice(&[c as u8, m as u8, y as u8, k as u8]);
+        }
+    }
+    Ok(out)
 }

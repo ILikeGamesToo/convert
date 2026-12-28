@@ -35,6 +35,7 @@ pub(crate) fn is_archive_name(name: &str) -> bool {
         || name.ends_with(".cbz")
         || name.ends_with(".cbt")
         || name.ends_with(".cb7")
+        || name.ends_with(".brarchive")
 }
 
 fn output_stem(input_name: &str) -> &std::ffi::OsStr {
@@ -114,6 +115,10 @@ pub(crate) fn is_epub_extension(extension: &str) -> bool {
     input_extensions::EPUB_INPUT_EXTENSIONS.contains(&extension)
 }
 
+pub(crate) fn is_mobi_extension(extension: &str) -> bool {
+    input_extensions::MOBI_INPUT_EXTENSIONS.contains(&extension)
+}
+
 pub(crate) fn is_rtf_extension(extension: &str) -> bool {
     input_extensions::RTF_INPUT_EXTENSIONS.contains(&extension)
 }
@@ -125,6 +130,7 @@ pub(crate) fn is_document_video_source(extension: &str) -> bool {
         || is_html_extension(extension)
         || is_markdown_extension(extension)
         || is_epub_extension(extension)
+        || is_mobi_extension(extension)
         || is_data_extension(extension)
         || extension == "txt"
 }
@@ -164,10 +170,13 @@ pub(crate) fn is_markdown_extension(extension: &str) -> bool {
     input_extensions::MARKDOWN_INPUT_EXTENSIONS.contains(&extension)
 }
 
-/// HTML, XHTML, Markdown and EPUB: the documents whose text is read directly
-/// rather than decoded from a media container.
+/// HTML, XHTML, Markdown, EPUB, MOBI and AZW3: the documents whose text is read
+/// directly rather than decoded from a media container.
 pub(crate) fn is_ebook_extension(extension: &str) -> bool {
-    is_epub_extension(extension) || is_html_extension(extension) || is_markdown_extension(extension)
+    is_epub_extension(extension)
+        || is_mobi_extension(extension)
+        || is_html_extension(extension)
+        || is_markdown_extension(extension)
 }
 
 /// Whether `bytes` are a PNG carrying an `acTL` chunk, i.e. an APNG. The
