@@ -91,6 +91,36 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         assert!(video_outputs.contains(&target), "{video}");
     }
     assert!(stdout.contains("raw AV1 (av1/ivf/obu)"), "{stdout}");
+    for target in [
+        "a64",
+        "filmstrip",
+        "film_cpk",
+        "fits",
+        "ivf",
+        "obu",
+        "psp",
+        "smjpeg",
+        "vc1test",
+        "alp",
+        "daud",
+        "gsm",
+        "s16le",
+        "spx",
+        "latm",
+        "lrc",
+        "mcc",
+        "scc",
+        "rcwt",
+    ] {
+        assert!(
+            video_outputs.contains(&target),
+            "{target} missing from {video}"
+        );
+    }
+    assert!(
+        stdout.contains("The remaining FFmpeg formats the website lists are also targets"),
+        "{stdout}"
+    );
     // The GIF row reaches every video container; the audio rows reach MP4
     // (and MKV) but not the video-only containers.
     let gif_line = stdout
@@ -112,6 +142,26 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         assert!(!outputs.contains(&"mov"), "{line}");
         assert!(!outputs.contains(&"avi"), "{line}");
     }
+    let audio = stdout
+        .lines()
+        .find(|line| line.starts_with("Audio file\tamr\t"))
+        .unwrap_or_else(|| panic!("the audio row is missing from\n{stdout}"));
+    let audio_outputs: Vec<&str> = audio.split('\t').nth(2).unwrap().split(',').collect();
+    for target in [
+        "alp", "daud", "gsm", "s16le", "spx", "latm", "qta", "oga", "tco", "adx", "aea", "bit",
+        "caf", "w64", "sox", "ircam", "voc", "wv", "tta", "mp2", "eac3", "aptx", "sbc",
+    ] {
+        assert!(
+            audio_outputs.contains(&target),
+            "{target} missing from {audio}"
+        );
+    }
+    let png = stdout
+        .lines()
+        .find(|line| line.starts_with("PNG image\tpng\t"))
+        .unwrap_or_else(|| panic!("the PNG row is missing from\n{stdout}"));
+    let png_outputs: Vec<&str> = png.split('\t').nth(2).unwrap().split(',').collect();
+    assert!(png_outputs.contains(&"fits"), "{png}");
     let mp3 = stdout
         .lines()
         .find(|line| line.starts_with("MP3 audio\tmp3\t"))

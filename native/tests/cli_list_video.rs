@@ -63,6 +63,25 @@ fn list_video_reports_copy_lists_and_encode_routes() {
         );
     }
     assert!(stdout.contains("mp4\tgif\ttranscode\t\t\tnone"), "{stdout}");
+    for target in [
+        "a64",
+        "filmstrip",
+        "film_cpk",
+        "ivf",
+        "obu",
+        "psp",
+        "smjpeg",
+        "vc1test",
+        "lrc",
+        "mcc",
+        "scc",
+        "rcwt",
+    ] {
+        assert!(
+            stdout.contains(&format!("mp4\t{target}\ttranscode\t\t\tnone")),
+            "{target} MP4 route is missing from\n{stdout}"
+        );
+    }
     // Non-video sources: a GIF is encoded, an audio-only stream is copied.
     assert!(stdout.contains("gif\tmp4\ttranscode\t\t\tnone"), "{stdout}");
     // The MP3 row is the default `--audio-container auto` route: the pair is

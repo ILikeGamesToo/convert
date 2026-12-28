@@ -117,7 +117,12 @@ pub fn for_input(format: InputFormat) -> FormatIcon {
 fn mime_fallback(extension: &str) -> Option<FormatIcon> {
     Some(match extension {
         // audio/basic
-        "au" => FormatIcon::Audio,
+        "au" | "ac4" | "ace" | "alaw" | "alp" | "apm" | "aptx" | "aptx_hd" | "binka" | "bit"
+        | "brstm" | "codec2" | "codec2raw" | "dfpwm" | "dts" | "dtshd" | "eac3" | "f32be"
+        | "f32le" | "f64be" | "f64le" | "g722" | "latm" | "lbc" | "mulaw" | "oga" | "oma"
+        | "qoa" | "s16be" | "s16le" | "s24be" | "s24le" | "s32be" | "s32le" | "s8" | "sbc"
+        | "spx" | "tco" | "tta" | "u16be" | "u16le" | "u24be" | "u24le" | "u32be" | "u32le"
+        | "u8" | "vidc" => FormatIcon::Audio,
         // application/vnd.comicbook+zip
         "cbz" => FormatIcon::Zip,
         // text/bbcode: the site's MIME fallback maps text/* to the document icon
@@ -129,7 +134,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "svgz" => FormatIcon::Image,
         // image/vnd.radiance, image/qoi, image/x-portable-arbitrarymap,
         // image/x-farbfeld, image/png (APNG)
-        "apng" | "ff" | "gif87" | "hdr" | "pam" | "qoi" => FormatIcon::Image,
+        "apng" | "ff" | "gif87" | "hdr" | "pam" | "qoi" | "fits" => FormatIcon::Image,
         // application/bson and application/protobuf are not in the theme's
         // extension table and fall through to the site's category default for
         // Category.DATA, which is the JSON icon.
@@ -143,7 +148,27 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "3g2" | "3gp" | "amv" | "asf" | "avs2" | "avs3" | "cavsvideo" | "dirac" | "dnxhd"
         | "dv" | "evc" | "f4v" | "gxf" | "h261" | "h263" | "h264" | "hevc" | "mj2" | "mjpg"
         | "mpeg2video" | "mpegtsraw" | "mpegvideo" | "mxf" | "mxf_d10" | "nsv" | "nut" | "roq"
-        | "rpl" | "vc1" | "vvc" | "wtv" | "yuv4mpegpipe" => FormatIcon::Video,
+        | "rpl" | "vc1" | "vvc" | "wtv" | "yuv4mpegpipe" | "3dostr" | "4xm" | "a64" | "acm"
+        | "adf" | "adx" | "afc" | "aix" | "alias_pix" | "anm" | "apac" | "apc" | "apv"
+        | "argo_asf" | "argo_brp" | "argo_cvg" | "asf_o" | "avm2" | "avr" | "avs"
+        | "bethsoftvid" | "bfi" | "bfstm" | "bitpacked" | "bmv" | "boa" | "bonk"
+        | "brender_pix" | "c93" | "cdg" | "cdxl" | "cine" | "daud" | "dcstr" | "derf" | "dfa"
+        | "dhav" | "dsf" | "dsicin" | "dvbsub" | "dvbtxt" | "dxa" | "ea" | "ea_cdata" | "epaf"
+        | "film_cpk" | "filmstrip" | "flic" | "fsb" | "fwse" | "g726" | "g726le" | "g728"
+        | "g729" | "gdv" | "genh" | "hca" | "hcom" | "hnm" | "hxvs" | "iamf" | "idcin" | "idf"
+        | "iff" | "ifv" | "ingenient" | "ipmovie" | "ipu" | "ircam" | "ismv" | "iss" | "iv8"
+        | "ivf" | "ivr" | "jpegxl_anim" | "jv" | "kux" | "kvag" | "laf" | "lc3" | "live_flv"
+        | "lmlm4" | "loas" | "luodat" | "lvf" | "lxf" | "mcc" | "mgsts" | "mjpeg_2000" | "mlp"
+        | "mlv" | "mods" | "moflex" | "mpc8" | "msf" | "msnwctcp" | "msp" | "mtaf" | "mtv"
+        | "mv" | "mxg" | "nc" | "nistsphere" | "nsp" | "nuv" | "obu" | "osq" | "paf" | "pdv"
+        | "pmp" | "pp_bnk" | "psp" | "psxstr" | "pva" | "pvf" | "qta" | "rawvideo" | "rcwt"
+        | "redspark" | "rka" | "rl2" | "rsd" | "rso" | "s337m" | "sbg" | "scc" | "scd" | "sdns"
+        | "sdr2" | "sds" | "sdx" | "ser" | "sga" | "shn" | "siff" | "simbiosis_imx" | "smjpeg"
+        | "smush" | "sox" | "spdif" | "svag" | "svs" | "tak" | "tedcaptions" | "thp"
+        | "tiertexseq" | "tmv" | "truehd" | "txd" | "ty" | "usm" | "v210" | "v210x" | "vag"
+        | "vc1test" | "vividas" | "vivo" | "vmd" | "vpk" | "w64" | "wady" | "wavarc"
+        | "wc3movie" | "wsaud" | "wsvqa" | "wve" | "xa" | "xbin" | "xmd" | "xmv" | "xvag"
+        | "xwma" | "yop" => FormatIcon::Video,
         _ => return None,
     })
 }

@@ -13,6 +13,7 @@ use crate::error::ConvertError;
 use crate::ffmpeg::{
     ffmpeg_command, find_on_path, resolve_ffmpeg, run_ffmpeg, run_ffmpeg_tracked, TempVideoPath,
 };
+use crate::ffmpeg_formats::{FfmpegFormat, FfmpegKind};
 use crate::format::OutputFormat;
 use crate::images::encode_image;
 use crate::options::ConversionOptions;
@@ -143,14 +144,15 @@ pub fn video_container_source(
     target: OutputFormat,
     extension: &str,
 ) -> Option<VideoContainerSource> {
-    if matches!(
+    if (matches!(
         target,
         OutputFormat::Mp4
             | OutputFormat::Webm
             | OutputFormat::Mov
             | OutputFormat::Avi
             | OutputFormat::Mkv
-    ) && is_video_image_source(extension)
+    ) || matches!(target, OutputFormat::Ffmpeg(format) if format.spec().kind == FfmpegKind::Video))
+        && is_video_image_source(extension)
     {
         return Some(VideoContainerSource::Image);
     }
@@ -706,6 +708,7 @@ pub(crate) fn convert_audio_target(
     command
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
         .args(progress_args(control.is_some()))
+        .args(input_format_args(&extension))
         .arg("-i")
         .arg(input_path.path())
         .args([
@@ -811,6 +814,18 @@ pub(crate) fn convert_audio_target(
                 "ac3".into(),
             ]);
         }
+        OutputFormat::Ffmpeg(format) => {
+            let spec = format.spec();
+            if spec.strict {
+                codec_args.extend(["-strict".into(), "-2".into()]);
+            }
+            codec_args.extend(
+                spec.audio_args
+                    .iter()
+                    .map(|argument| (*argument).to_owned()),
+            );
+            codec_args.extend(["-f".into(), spec.muxer.into()]);
+        }
         _ => unreachable!("only audio targets reach convert_audio_target"),
     }
     if let Some(rate) = sample_rate {
@@ -823,6 +838,54 @@ pub(crate) fn convert_audio_target(
     command.arg(output_path.path());
     run_encode(&mut command, &ffmpeg, control)?;
 
+    let bytes = std::fs::read(output_path.path()).map_err(|_| ConvertError::FfmpegEmptyOutput)?;
+    validate_video_output(&bytes, target)?;
+    Ok(vec![ConvertedFile {
+        name: output_name(input_name, target.extension()),
+        bytes,
+    }])
+}
+
+/// Encodes an image target through ffmpeg. The only FFmpeg image target is
+/// FITS, which the native image encoder does not write; ffmpeg reads the input
+/// as a one-frame video stream and writes the first frame.
+pub(crate) fn convert_ffmpeg_image(
+    input_name: &str,
+    input: &[u8],
+    target: OutputFormat,
+    video: &VideoToolConfig,
+    control: Option<&mut VideoControl<'_>>,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let ffmpeg = resolve_ffmpeg(video)?;
+    let extension = file_extension(input_name);
+    let input_path = TempVideoPath::new(if extension.is_empty() {
+        "bin"
+    } else {
+        &extension
+    });
+    std::fs::write(input_path.path(), input)?;
+    let output_path = TempVideoPath::new(target.extension());
+    let format = target
+        .ffmpeg_format()
+        .ok_or_else(|| ConvertError::Unsupported {
+            input_extension: extension.clone(),
+            target: target.label(),
+        })?;
+    let spec = format.spec();
+    let mut command = ffmpeg_command(&ffmpeg);
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+        .args(progress_args(control.is_some()))
+        .args(input_format_args(&extension))
+        .arg("-i")
+        .arg(input_path.path())
+        .args(["-map", "0:v:0", "-frames:v", "1"]);
+    if spec.strict {
+        command.args(["-strict", "-2"]);
+    }
+    command.args(spec.video_args);
+    command.args(["-f", spec.muxer]).arg(output_path.path());
+    run_encode(&mut command, &ffmpeg, control)?;
     let bytes = std::fs::read(output_path.path()).map_err(|_| ConvertError::FfmpegEmptyOutput)?;
     validate_video_output(&bytes, target)?;
     Ok(vec![ConvertedFile {
@@ -986,6 +1049,16 @@ fn progress_args(tracked: bool) -> &'static [&'static str] {
         &["-progress", "pipe:1", "-nostats"]
     } else {
         &[]
+    }
+}
+
+/// The `-f <demuxer>` arguments for an input extension that ffmpeg cannot
+/// probe from the bytes or the extension alone (raw PCM, ADPCM, headerless
+/// video). Existing containers return an empty list and keep probing.
+fn input_format_args(extension: &str) -> Vec<&'static str> {
+    match crate::ffmpeg_formats::input_demuxer(extension) {
+        Some(demuxer) => vec!["-f", demuxer],
+        None => Vec::new(),
     }
 }
 
@@ -1477,6 +1550,71 @@ fn video_encode_spec(target: OutputFormat) -> Option<VideoEncodeSpec> {
     Some(spec)
 }
 
+/// Encodes one of the dynamic FFmpeg output formats. The spec table names the
+/// muxer and any codec arguments the format needs; an empty argument list lets
+/// ffmpeg choose its own default codec for the muxer, which is what the site's
+/// FFmpeg handler does.
+fn encode_ffmpeg_format(
+    ffmpeg: &Path,
+    input: &Path,
+    output: &Path,
+    format: FfmpegFormat,
+    control: Option<&mut VideoControl<'_>>,
+) -> Result<(), ConvertError> {
+    let spec = format.spec();
+    let extension = input
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
+    let mut command = ffmpeg_command(ffmpeg);
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+        .args(progress_args(control.is_some()))
+        .args(input_format_args(extension))
+        .arg("-i")
+        .arg(input);
+    match spec.kind {
+        FfmpegKind::Audio => {
+            command.args(["-vn", "-map", "0:a:0"]);
+            if spec.strict {
+                command.args(["-strict", "-2"]);
+            }
+            command.args(spec.audio_args);
+        }
+        FfmpegKind::Video => {
+            command.args(["-map", "0:v?"]);
+            if spec.silent {
+                command.arg("-an");
+            } else {
+                command.args(["-map", "0:a?"]);
+            }
+            if spec.strict {
+                command.args(["-strict", "-2"]);
+            }
+            command.args(spec.video_args);
+            if !spec.silent {
+                command.args(spec.audio_args);
+            }
+        }
+        FfmpegKind::Image => {
+            command.args(["-map", "0:v:0", "-frames:v", "1"]);
+            if spec.strict {
+                command.args(["-strict", "-2"]);
+            }
+            command.args(spec.video_args);
+        }
+        FfmpegKind::Subtitle => {
+            command.args(["-map", "0:s?"]);
+            if spec.strict {
+                command.args(["-strict", "-2"]);
+            }
+            command.args(spec.subtitle_args);
+        }
+    }
+    command.args(["-f", spec.muxer]).arg(output);
+    run_encode(&mut command, ffmpeg, control)
+}
+
 fn encode_container(
     ffmpeg: &Path,
     input: &Path,
@@ -1485,6 +1623,9 @@ fn encode_container(
     codecs: Option<&VideoCodecs>,
     mut control: Option<&mut VideoControl<'_>>,
 ) -> Result<(), ConvertError> {
+    if let OutputFormat::Ffmpeg(format) = target {
+        return encode_ffmpeg_format(ffmpeg, input, output, format, control);
+    }
     if let Some(spec) = video_encode_spec(target) {
         let mut command = ffmpeg_command(ffmpeg);
         command
@@ -1525,10 +1666,15 @@ fn encode_container(
 
     // `scale` rounds an odd width or height down instead of failing: the
     // yuv420p pixel format every encoder here is given cannot hold an odd size.
+    let extension = input
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
     let mut command = ffmpeg_command(ffmpeg);
     command
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
         .args(progress_args(control.is_some()))
+        .args(input_format_args(extension))
         .arg("-i")
         .arg(input)
         .args(["-map", "0:v?", "-map", "0:a?"]);
@@ -1632,6 +1778,7 @@ fn encode_container(
     retry
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
         .args(progress_args(control.is_some()))
+        .args(input_format_args(extension))
         .arg("-i")
         .arg(input)
         .args(["-map", "0:v?", "-map", "0:a?"]);
@@ -1682,10 +1829,15 @@ fn encode_gif(
 ) -> Result<(), ConvertError> {
     let palette = TempVideoPath::new("png");
     let filter = gif_filter();
+    let extension = input
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
     let mut analysis = ffmpeg_command(ffmpeg);
     analysis
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
         .args(progress_args(control.is_some()))
+        .args(input_format_args(extension))
         .arg("-i")
         .arg(input)
         .args(["-vf", &format!("{filter},palettegen=stats_mode=diff")])
@@ -1697,6 +1849,7 @@ fn encode_gif(
     render
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
         .args(progress_args(control.is_some()))
+        .args(input_format_args(extension))
         .arg("-i")
         .arg(input)
         .arg("-i")
@@ -1719,10 +1872,15 @@ fn encode_apng(
     control: Option<&mut VideoControl<'_>>,
 ) -> Result<(), ConvertError> {
     let filter = gif_filter();
+    let extension = input
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
     let mut command = ffmpeg_command(ffmpeg);
     command
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
         .args(progress_args(control.is_some()))
+        .args(input_format_args(extension))
         .arg("-i")
         .arg(input)
         .args(["-vf", &filter])
@@ -1916,9 +2074,14 @@ pub(crate) fn extract_video_frame(
         .video_frame_time_ms
         .min(ConversionOptions::MAX_VIDEO_FRAME_TIME_MS);
     let mut command = ffmpeg_command(&ffmpeg);
+    command.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
+    if frame_time_ms > 0 {
+        command
+            .arg("-ss")
+            .arg(format!("{:.3}", frame_time_ms as f64 / 1_000.0));
+    }
     command
-        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-ss"])
-        .arg(format!("{:.3}", frame_time_ms as f64 / 1_000.0))
+        .args(input_format_args(&extension))
         .arg("-i")
         .arg(input_path.path())
         .args(["-map", "0:v:0", "-frames:v", "1", "-an"]);
@@ -5267,6 +5430,488 @@ mod tests {
             let log_text = std::fs::read_to_string(&log).unwrap();
             let args: Vec<&str> = log_text.lines().collect();
             assert_args_in_order(&args, expected);
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+    #[test]
+    fn new_ffmpeg_output_targets_pass_the_expected_muxer_and_codec_args() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-new-ffmpeg-output-args-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let log = directory.join("args.log");
+        let prepared = directory.join("prepared.bin");
+        let cases: [(&str, &[u8], OutputFormat, &[&str]); 16] = [
+            (
+                "sample.wav",
+                b"audio",
+                OutputFormat::Ffmpeg(FfmpegFormat::Alp),
+                &[
+                    "-map", "0:a:0", "-vn", "-ar", "22050", "-ac", "1", "-f", "alp",
+                ],
+            ),
+            (
+                "sample.wav",
+                b"audio",
+                OutputFormat::Ffmpeg(FfmpegFormat::Daud),
+                &[
+                    "-map", "0:a:0", "-vn", "-ar", "96000", "-ac", "6", "-f", "daud",
+                ],
+            ),
+            (
+                "sample.wav",
+                b"audio",
+                OutputFormat::Ffmpeg(FfmpegFormat::Gsm),
+                &[
+                    "-map", "0:a:0", "-vn", "-c:a", "libgsm", "-ar", "8000", "-ac", "1", "-f",
+                    "gsm",
+                ],
+            ),
+            (
+                "sample.wav",
+                b"audio",
+                OutputFormat::Ffmpeg(FfmpegFormat::Tco),
+                &[
+                    "-map", "0:a:0", "-vn", "-c:a", "g723_1", "-ar", "8000", "-ac", "1", "-f",
+                    "g723_1",
+                ],
+            ),
+            (
+                "sample.wav",
+                b"audio",
+                OutputFormat::Ffmpeg(FfmpegFormat::Dts),
+                &["-map", "0:a:0", "-vn", "-strict", "-2", "-f", "dts"],
+            ),
+            (
+                "sample.wav",
+                b"audio",
+                OutputFormat::Ffmpeg(FfmpegFormat::Qta),
+                &["-map", "0:a:0", "-vn", "-f", "mov"],
+            ),
+            (
+                "sample.wav",
+                b"audio",
+                OutputFormat::Ffmpeg(FfmpegFormat::S16le),
+                &["-map", "0:a:0", "-vn", "-f", "s16le"],
+            ),
+            (
+                "sample.wav",
+                b"audio",
+                OutputFormat::Ffmpeg(FfmpegFormat::Oga),
+                &["-map", "0:a:0", "-vn", "-f", "oga"],
+            ),
+            (
+                "sample.wav",
+                b"audio",
+                OutputFormat::Ffmpeg(FfmpegFormat::Spx),
+                &["-map", "0:a:0", "-vn", "-f", "spx"],
+            ),
+            (
+                "sample.wav",
+                b"audio",
+                OutputFormat::Ffmpeg(FfmpegFormat::Latm),
+                &["-map", "0:a:0", "-vn", "-f", "latm"],
+            ),
+            (
+                "sample.mp4",
+                b"video",
+                OutputFormat::Ffmpeg(FfmpegFormat::A64),
+                &["-map", "0:v?", "-an", "-f", "a64"],
+            ),
+            (
+                "sample.mp4",
+                b"video",
+                OutputFormat::Ffmpeg(FfmpegFormat::Filmstrip),
+                &["-map", "0:v?", "-an", "-pix_fmt", "rgba", "-f", "filmstrip"],
+            ),
+            (
+                "sample.mp4",
+                b"video",
+                OutputFormat::Ffmpeg(FfmpegFormat::Avm2),
+                &[
+                    "-map", "0:v?", "-map", "0:a?", "-pix_fmt", "yuv420p", "-f", "avm2",
+                ],
+            ),
+            (
+                "sample.mp4",
+                b"video",
+                OutputFormat::Ffmpeg(FfmpegFormat::Smjpeg),
+                &[
+                    "-map", "0:v?", "-map", "0:a?", "-pix_fmt", "yuvj420p", "-f", "smjpeg",
+                ],
+            ),
+            (
+                "sample.png",
+                b"image",
+                OutputFormat::Ffmpeg(FfmpegFormat::Fits),
+                &["-map", "0:v:0", "-frames:v", "1", "-f", "fits"],
+            ),
+            (
+                "sample.mkv",
+                b"video",
+                OutputFormat::Ffmpeg(FfmpegFormat::Lrc),
+                &["-map", "0:s?", "-f", "lrc"],
+            ),
+        ];
+        for (name, input, target, expected) in cases {
+            std::fs::write(&prepared, minimal_video_output(target)).unwrap();
+            let mut env = EnvVars::new();
+            env.set("STUB_LOG", &log)
+                .set("STUB_OUTPUT", &prepared)
+                .remove("STUB_EXIT")
+                .remove("STUB_EMPTY");
+            let converted = convert_bytes_with_video_config(
+                name,
+                input,
+                target,
+                ConversionOptions::default(),
+                &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+            )
+            .unwrap_or_else(|error| panic!("{target:?}: {error}"));
+            assert_eq!(
+                converted[0].name,
+                PathBuf::from(format!("sample.{}", target.extension()))
+            );
+            let log_text = std::fs::read_to_string(&log).unwrap();
+            let args: Vec<&str> = log_text.lines().collect();
+            assert_args_in_order(&args, expected);
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_encodes_new_ffmpeg_output_targets() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("new FFmpeg output target test") else {
+            return;
+        };
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-real-new-ffmpeg-outputs-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let sample_path = directory.join("sample.mp4");
+        generate_25fps_sample(&ffmpeg, &sample_path);
+        let sample = std::fs::read(&sample_path).unwrap();
+        let audio = video_testdata("metadata-tone.flac");
+        let image = video_testdata("metadata-photo.png");
+        let srt = directory.join("sample.srt");
+        std::fs::write(&srt, "1\n00:00:00,000 --> 00:00:01,000\nHello\n").unwrap();
+        let subtitle_path = directory.join("sample-sub.mkv");
+        let status = std::process::Command::new(&ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+            .arg(&sample_path)
+            .arg("-i")
+            .arg(&srt)
+            .args(["-map", "0", "-map", "1", "-c", "copy", "-c:s", "srt"])
+            .arg(&subtitle_path)
+            .status()
+            .unwrap();
+        assert!(status.success(), "could not build the subtitle fixture");
+        let subtitle = std::fs::read(&subtitle_path).unwrap();
+        let must_succeed: &[FfmpegFormat] = &[
+            FfmpegFormat::A64,
+            FfmpegFormat::Adx,
+            FfmpegFormat::Alaw,
+            FfmpegFormat::Alp,
+            FfmpegFormat::Apm,
+            FfmpegFormat::Aptx,
+            FfmpegFormat::AptxHd,
+            FfmpegFormat::ArgoAsf,
+            FfmpegFormat::Ast,
+            FfmpegFormat::Avm2,
+            FfmpegFormat::Caf,
+            FfmpegFormat::Codec2,
+            FfmpegFormat::Codec2Raw,
+            FfmpegFormat::Dfpwm,
+            FfmpegFormat::Dts,
+            FfmpegFormat::Eac3,
+            FfmpegFormat::F32be,
+            FfmpegFormat::F32le,
+            FfmpegFormat::F64be,
+            FfmpegFormat::F64le,
+            FfmpegFormat::FilmCpk,
+            FfmpegFormat::Filmstrip,
+            FfmpegFormat::Fits,
+            FfmpegFormat::G722,
+            FfmpegFormat::G726,
+            FfmpegFormat::G726le,
+            FfmpegFormat::Gsm,
+            FfmpegFormat::Ircam,
+            FfmpegFormat::Ismv,
+            FfmpegFormat::Ivf,
+            FfmpegFormat::Kvag,
+            FfmpegFormat::Latm,
+            FfmpegFormat::Lrc,
+            FfmpegFormat::Mlp,
+            FfmpegFormat::Mmf,
+            FfmpegFormat::Mp2,
+            FfmpegFormat::Mulaw,
+            FfmpegFormat::Obu,
+            FfmpegFormat::Oga,
+            FfmpegFormat::Psp,
+            FfmpegFormat::Qta,
+            FfmpegFormat::Rawvideo,
+            FfmpegFormat::Rso,
+            FfmpegFormat::S16be,
+            FfmpegFormat::S16le,
+            FfmpegFormat::S24be,
+            FfmpegFormat::S24le,
+            FfmpegFormat::S32be,
+            FfmpegFormat::S32le,
+            FfmpegFormat::S8,
+            FfmpegFormat::Sbc,
+            FfmpegFormat::Smjpeg,
+            FfmpegFormat::Sox,
+            FfmpegFormat::Spdif,
+            FfmpegFormat::Spx,
+            FfmpegFormat::Tco,
+            FfmpegFormat::Truehd,
+            FfmpegFormat::Tta,
+            FfmpegFormat::U16be,
+            FfmpegFormat::U16le,
+            FfmpegFormat::U24be,
+            FfmpegFormat::U24le,
+            FfmpegFormat::U32be,
+            FfmpegFormat::U32le,
+            FfmpegFormat::U8,
+            FfmpegFormat::Vidc,
+            FfmpegFormat::Voc,
+            FfmpegFormat::W64,
+            FfmpegFormat::Wsaud,
+            FfmpegFormat::Wv,
+        ];
+        for format in FfmpegFormat::ALL.iter().copied() {
+            let target = OutputFormat::Ffmpeg(format);
+            let (name, bytes) = match format.spec().kind {
+                FfmpegKind::Audio => ("sample.flac", audio.as_slice()),
+                FfmpegKind::Image => ("sample.png", image.as_slice()),
+                FfmpegKind::Subtitle => ("sample-sub.mkv", subtitle.as_slice()),
+                FfmpegKind::Video => ("sample.mp4", sample.as_slice()),
+            };
+            let result = convert_bytes_with_video_config(
+                name,
+                bytes,
+                target,
+                ConversionOptions::default(),
+                &config,
+            );
+            if must_succeed.contains(&format) {
+                let converted = result.unwrap_or_else(|error| panic!("{target:?} failed: {error}"));
+                let stem = Path::new(name).file_stem().unwrap().to_string_lossy();
+                assert_eq!(
+                    converted[0].name,
+                    PathBuf::from(format!("{stem}.{}", target.extension()))
+                );
+                assert!(!converted[0].bytes.is_empty(), "{target:?}");
+            } else if let Err(error) = result {
+                let message = error.to_string();
+                assert!(
+                    message.contains("ffmpeg")
+                        || message.contains("encoder")
+                        || message.contains("Invalid argument")
+                        || message.contains("Output file")
+                        || message.contains("not a suitable")
+                        || message.contains("Packet size"),
+                    "{target:?} failed without an ffmpeg diagnostic: {message}"
+                );
+            }
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_reads_new_ffmpeg_inputs() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("new FFmpeg input test") else {
+            return;
+        };
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-real-new-ffmpeg-inputs-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let audio_source = directory.join("source.wav");
+        let status = std::process::Command::new(&ffmpeg)
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=44100:duration=1",
+                "-c:a",
+                "pcm_s16le",
+            ])
+            .arg(&audio_source)
+            .status()
+            .unwrap();
+        assert!(status.success(), "could not build the audio source");
+        let video_source = directory.join("source.mp4");
+        generate_25fps_sample(&ffmpeg, &video_source);
+        let audio_cases: [(&str, &[&str]); 24] = [
+            ("s16le", &["-c:a", "pcm_s16le", "-f", "s16le"]),
+            ("s16be", &["-c:a", "pcm_s16be", "-f", "s16be"]),
+            ("s24le", &["-c:a", "pcm_s24le", "-f", "s24le"]),
+            ("f32le", &["-c:a", "pcm_f32le", "-f", "f32le"]),
+            ("alaw", &["-c:a", "pcm_alaw", "-f", "alaw"]),
+            ("mulaw", &["-c:a", "pcm_mulaw", "-f", "mulaw"]),
+            ("adx", &["-f", "adx"]),
+            ("au", &["-f", "au"]),
+            ("w64", &["-f", "w64"]),
+            ("caf", &["-f", "caf"]),
+            ("g722", &["-f", "g722"]),
+            ("g726", &["-ar", "8000", "-ac", "1", "-f", "g726"]),
+            (
+                "gsm",
+                &["-c:a", "libgsm", "-ar", "8000", "-ac", "1", "-f", "gsm"],
+            ),
+            (
+                "tco",
+                &["-c:a", "g723_1", "-ar", "8000", "-ac", "1", "-f", "g723_1"],
+            ),
+            ("alp", &["-ar", "22050", "-ac", "1", "-f", "alp"]),
+            ("apm", &["-f", "apm"]),
+            ("aptx", &["-f", "aptx"]),
+            ("codec2", &["-f", "codec2"]),
+            ("dfpwm", &["-f", "dfpwm"]),
+            ("sbc", &["-f", "sbc"]),
+            ("vidc", &["-f", "vidc"]),
+            ("rso", &["-f", "rso"]),
+            ("kvag", &["-f", "kvag"]),
+            ("mmf", &["-f", "mmf"]),
+        ];
+        for (extension, args) in audio_cases {
+            let path = directory.join(format!("sample.{extension}"));
+            let status = std::process::Command::new(&ffmpeg)
+                .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+                .arg(&audio_source)
+                .args(["-vn", "-map", "0:a:0"])
+                .args(args)
+                .arg(&path)
+                .status()
+                .unwrap();
+            assert!(status.success(), "could not build {extension} fixture");
+            let bytes = std::fs::read(&path).unwrap();
+            let converted = convert_bytes_with_video_config(
+                &format!("sample.{extension}"),
+                &bytes,
+                OutputFormat::Wav,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap_or_else(|error| panic!("{extension} -> wav failed: {error}"));
+            assert_eq!(converted[0].name, PathBuf::from("sample.wav"));
+            assert!(!converted[0].bytes.is_empty(), "{extension}");
+        }
+        let video_cases: [(&str, &[&str]); 6] = [
+            ("ivf", &["-c:v", "libvpx", "-an", "-f", "ivf"]),
+            (
+                "obu",
+                &["-c:v", "libaom-av1", "-cpu-used", "8", "-an", "-f", "obu"],
+            ),
+            ("film_cpk", &["-c:v", "cinepak", "-f", "film_cpk"]),
+            (
+                "filmstrip",
+                &[
+                    "-c:v",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgba",
+                    "-an",
+                    "-f",
+                    "filmstrip",
+                ],
+            ),
+            (
+                "smjpeg",
+                &["-c:v", "mjpeg", "-c:a", "pcm_s16le", "-f", "smjpeg"],
+            ),
+            ("fits", &["-map", "0:v:0", "-frames:v", "1", "-f", "fits"]),
+        ];
+        for (extension, args) in video_cases {
+            let path = directory.join(format!("sample.{extension}"));
+            let status = std::process::Command::new(&ffmpeg)
+                .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+                .arg(&video_source)
+                .args(args)
+                .arg(&path)
+                .status()
+                .unwrap();
+            assert!(status.success(), "could not build {extension} fixture");
+            let bytes = std::fs::read(&path).unwrap();
+            let target = if extension == "fits" {
+                OutputFormat::Png
+            } else {
+                OutputFormat::Mp4
+            };
+            let converted = convert_bytes_with_video_config(
+                &format!("sample.{extension}"),
+                &bytes,
+                target,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap_or_else(|error| panic!("{extension} -> {target:?} failed: {error}"));
+            assert!(!converted[0].bytes.is_empty(), "{extension}");
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn new_ffmpeg_inputs_route_through_the_ffmpeg_path() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-new-ffmpeg-inputs-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let log = directory.join("args.log");
+        let prepared = directory.join("prepared.bin");
+        let png = directory.join("thumb.png");
+        std::fs::write(&png, png_fixture()).unwrap();
+        let cases: [(&str, OutputFormat, &[&str]); 4] = [
+            ("clip.s16le", OutputFormat::Wav, &["-f", "s16le"]),
+            ("clip.adx", OutputFormat::Wav, &["-f", "adx"]),
+            ("clip.film_cpk", OutputFormat::Mp4, &["-f", "film_cpk"]),
+            ("clip.fits", OutputFormat::Png, &["-f", "fits"]),
+        ];
+        for (name, target, expected) in cases {
+            let output = match target {
+                OutputFormat::Wav => b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x44\xac\x00\x00\x88\x58\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00".to_vec(),
+                OutputFormat::Mp4 => b"\0\0\0\x18ftypstub".to_vec(),
+                _ => minimal_video_output(target),
+            };
+            std::fs::write(&prepared, output).unwrap();
+            let mut env = EnvVars::new();
+            env.set("STUB_LOG", &log)
+                .set("STUB_OUTPUT", &prepared)
+                .set("STUB_PNG", &png)
+                .remove("STUB_EXIT")
+                .remove("STUB_EMPTY");
+            let converted = convert_bytes_with_video_config(
+                name,
+                b"not-a-real-media-file",
+                target,
+                ConversionOptions::default(),
+                &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+            )
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert!(!converted[0].bytes.is_empty());
+            let log_text = std::fs::read_to_string(&log).unwrap();
+            let args: Vec<&str> = log_text.lines().collect();
+            assert_args_in_order(&args, expected);
+            let input_index = args.iter().position(|arg| *arg == "-i").unwrap();
+            assert!(
+                args[input_index + 1].ends_with(&format!(".{}", name.rsplit('.').next().unwrap())),
+                "{name}: {args:?}"
+            );
         }
         std::fs::remove_dir_all(&directory).unwrap();
     }

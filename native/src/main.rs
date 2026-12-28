@@ -25,8 +25,8 @@ use convert_to_it_native::{
     input_format::InputFormat,
     planned_output_count, supported_input_extensions, AudioBitDepth, AudioChannels,
     AudioContainerCodec, AudioContainerPath, AudioTrackInfo, ConversionOptions, ConvertError,
-    Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation, PdfPageSize, TracePreset, VideoControl,
-    VideoProgress, VideoToolConfig,
+    FfmpegKind, Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation, PdfPageSize, TracePreset,
+    VideoControl, VideoProgress, VideoToolConfig,
 };
 use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, Stroke, Vec2};
 use input_format::{common_format, detect};
@@ -554,6 +554,11 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Py
         | OutputFormat::Rs
         | OutputFormat::Sh => FormatCategory::Text,
+        OutputFormat::Ffmpeg(format) => match format.spec().kind {
+            FfmpegKind::Image => FormatCategory::Image,
+            FfmpegKind::Audio => FormatCategory::Audio,
+            FfmpegKind::Video | FfmpegKind::Subtitle => FormatCategory::Video,
+        },
     }
 }
 
@@ -688,6 +693,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Docx => "DOCX",
         OutputFormat::Pptx => "PPTX",
         OutputFormat::Xlsx => "XLSX",
+        OutputFormat::Ffmpeg(format) => format.spec().extension_upper,
     }
 }
 
@@ -822,6 +828,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Docx => "Word document",
         OutputFormat::Pptx => "PowerPoint presentation (page images)",
         OutputFormat::Xlsx => "Excel workbook",
+        OutputFormat::Ffmpeg(format) => format.spec().label,
     }
 }
 
@@ -5458,6 +5465,33 @@ fn main() {
         }
     }
 
+    fn ffmpeg_targets() -> Vec<OutputFormat> {
+        OutputFormat::ALL
+            .iter()
+            .copied()
+            .filter(|format| format.is_ffmpeg_target())
+            .collect()
+    }
+
+    fn ffmpeg_audio_targets() -> Vec<OutputFormat> {
+        ffmpeg_targets()
+            .into_iter()
+            .filter(|format| format.is_audio_target())
+            .collect()
+    }
+
+    fn ffmpeg_image_targets() -> Vec<OutputFormat> {
+        ffmpeg_targets()
+            .into_iter()
+            .filter(|format| {
+                matches!(
+                    format.ffmpeg_format().map(|format| format.spec().kind),
+                    Some(FfmpegKind::Video | FfmpegKind::Image)
+                )
+            })
+            .collect()
+    }
+
     #[test]
     fn dashed_border_outline_follows_all_rounded_corners() {
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(100.0, 50.0));
@@ -5470,54 +5504,53 @@ fn main() {
 
     #[test]
     fn image_files_only_offer_supported_image_and_archive_outputs() {
-        assert_eq!(
-            available_targets(Some(InputFormat::Webp)),
-            [
-                OutputFormat::Png,
-                OutputFormat::Jpeg,
-                OutputFormat::Webp,
-                OutputFormat::Gif,
-                OutputFormat::Bmp,
-                OutputFormat::Tiff,
-                OutputFormat::Ico,
-                OutputFormat::Ppm,
-                OutputFormat::Pbm,
-                OutputFormat::Pgm,
-                OutputFormat::Pam,
-                OutputFormat::Tga,
-                OutputFormat::Qoi,
-                OutputFormat::Hdr,
-                OutputFormat::Farbfeld,
-                OutputFormat::Pdf,
-                OutputFormat::Text,
-                OutputFormat::Mp4,
-                OutputFormat::Webm,
-                OutputFormat::Mov,
-                OutputFormat::Avi,
-                OutputFormat::Mkv,
-                OutputFormat::Zip,
-                OutputFormat::Tar,
-                OutputFormat::TarGz,
-                OutputFormat::Gzip,
-                OutputFormat::Svg,
-                OutputFormat::Svgz,
-                OutputFormat::Epub,
-                OutputFormat::Html,
-                OutputFormat::Apng,
-                OutputFormat::Jxl,
-                OutputFormat::Avif,
-                OutputFormat::Gif87,
-                OutputFormat::Jng,
-                OutputFormat::Dds,
-                OutputFormat::Psd,
-                OutputFormat::Icns,
-                OutputFormat::Cur,
-                OutputFormat::Docx,
-                OutputFormat::Pptx,
-                OutputFormat::Ai,
-                OutputFormat::Eps
-            ]
-        );
+        let mut expected = vec![
+            OutputFormat::Png,
+            OutputFormat::Jpeg,
+            OutputFormat::Webp,
+            OutputFormat::Gif,
+            OutputFormat::Bmp,
+            OutputFormat::Tiff,
+            OutputFormat::Ico,
+            OutputFormat::Ppm,
+            OutputFormat::Pbm,
+            OutputFormat::Pgm,
+            OutputFormat::Pam,
+            OutputFormat::Tga,
+            OutputFormat::Qoi,
+            OutputFormat::Hdr,
+            OutputFormat::Farbfeld,
+            OutputFormat::Pdf,
+            OutputFormat::Text,
+            OutputFormat::Mp4,
+            OutputFormat::Webm,
+            OutputFormat::Mov,
+            OutputFormat::Avi,
+            OutputFormat::Mkv,
+            OutputFormat::Zip,
+            OutputFormat::Tar,
+            OutputFormat::TarGz,
+            OutputFormat::Gzip,
+            OutputFormat::Svg,
+            OutputFormat::Svgz,
+            OutputFormat::Epub,
+            OutputFormat::Html,
+            OutputFormat::Apng,
+            OutputFormat::Jxl,
+            OutputFormat::Avif,
+            OutputFormat::Gif87,
+            OutputFormat::Jng,
+            OutputFormat::Dds,
+            OutputFormat::Psd,
+            OutputFormat::Icns,
+            OutputFormat::Cur,
+            OutputFormat::Docx,
+            OutputFormat::Pptx,
+            OutputFormat::Ai,
+            OutputFormat::Eps,
+        ];
+        expected.extend(ffmpeg_image_targets());
+        assert_eq!(available_targets(Some(InputFormat::Webp)), expected);
     }
 
     #[test]
@@ -5732,7 +5765,7 @@ fn main() {
 
     #[test]
     fn bmp_and_tiff_files_offer_supported_image_outputs() {
-        let expected = [
+        let mut expected = vec![
             OutputFormat::Png,
             OutputFormat::Jpeg,
             OutputFormat::Webp,
@@ -5777,6 +5810,7 @@ fn main() {
             OutputFormat::Ai,
             OutputFormat::Eps,
         ];
+        expected.extend(ffmpeg_image_targets());
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);
         }
@@ -6281,6 +6315,7 @@ fn main() {
                 OutputFormat::Gzip,
                 OutputFormat::Html,
             ]);
+            expected.extend(ffmpeg_audio_targets());
             assert_eq!(available_targets(Some(input)), expected, "{input:?}");
         }
         for input in [
@@ -6297,81 +6332,81 @@ fn main() {
                 OutputFormat::Gzip,
                 OutputFormat::Html,
             ]);
+            expected.extend(ffmpeg_audio_targets());
             assert_eq!(available_targets(Some(input)), expected, "{input:?}");
         }
     }
 
     #[test]
     fn video_files_offer_thumbnails_animation_containers_and_audio_outputs() {
-        assert_eq!(
-            available_targets(Some(InputFormat::Video)),
-            [
-                OutputFormat::Png,
-                OutputFormat::Jpeg,
-                OutputFormat::Webp,
-                OutputFormat::Gif,
-                OutputFormat::Pdf,
-                OutputFormat::Wav,
-                OutputFormat::Flac,
-                OutputFormat::Aiff,
-                OutputFormat::Au,
-                OutputFormat::Opus,
-                OutputFormat::Mp3,
-                OutputFormat::Ogg,
-                OutputFormat::M4a,
-                OutputFormat::Aac,
-                OutputFormat::Ac3,
-                OutputFormat::Mp4,
-                OutputFormat::Webm,
-                OutputFormat::Mov,
-                OutputFormat::Avi,
-                OutputFormat::Mkv,
-                OutputFormat::Zip,
-                OutputFormat::Tar,
-                OutputFormat::TarGz,
-                OutputFormat::Gzip,
-                OutputFormat::Html,
-                OutputFormat::Apng,
-                OutputFormat::Avif,
-                OutputFormat::Pptx,
-                OutputFormat::Wmv,
-                OutputFormat::Flv,
-                OutputFormat::Mpg,
-                OutputFormat::Ts,
-                OutputFormat::Ogv,
-                OutputFormat::ThreeGp,
-                OutputFormat::ThreeG2,
-                OutputFormat::Hevc,
-                OutputFormat::H264,
-                OutputFormat::M4v,
-                OutputFormat::Vob,
-                OutputFormat::Mxf,
-                OutputFormat::Asf,
-                OutputFormat::Wtv,
-                OutputFormat::F4v,
-                OutputFormat::Dv,
-                OutputFormat::Mjpg,
-                OutputFormat::Mpeg2Video,
-                OutputFormat::Vc1,
-                OutputFormat::Vvc,
-                OutputFormat::Avs2,
-                OutputFormat::Avs3,
-                OutputFormat::CavsVideo,
-                OutputFormat::Dirac,
-                OutputFormat::Dnxhd,
-                OutputFormat::Evc,
-                OutputFormat::H261,
-                OutputFormat::H263,
-                OutputFormat::Nut,
-                OutputFormat::Rm,
-                OutputFormat::Roq,
-                OutputFormat::Swf,
-                OutputFormat::Yuv4MpegPipe,
-                OutputFormat::Gxf,
-                OutputFormat::MxfD10,
-                OutputFormat::Amv
-            ]
-        );
+        let mut expected = vec![
+            OutputFormat::Png,
+            OutputFormat::Jpeg,
+            OutputFormat::Webp,
+            OutputFormat::Gif,
+            OutputFormat::Pdf,
+            OutputFormat::Wav,
+            OutputFormat::Flac,
+            OutputFormat::Aiff,
+            OutputFormat::Au,
+            OutputFormat::Opus,
+            OutputFormat::Mp3,
+            OutputFormat::Ogg,
+            OutputFormat::M4a,
+            OutputFormat::Aac,
+            OutputFormat::Ac3,
+            OutputFormat::Mp4,
+            OutputFormat::Webm,
+            OutputFormat::Mov,
+            OutputFormat::Avi,
+            OutputFormat::Mkv,
+            OutputFormat::Zip,
+            OutputFormat::Tar,
+            OutputFormat::TarGz,
+            OutputFormat::Gzip,
+            OutputFormat::Html,
+            OutputFormat::Apng,
+            OutputFormat::Avif,
+            OutputFormat::Pptx,
+            OutputFormat::Wmv,
+            OutputFormat::Flv,
+            OutputFormat::Mpg,
+            OutputFormat::Ts,
+            OutputFormat::Ogv,
+            OutputFormat::ThreeGp,
+            OutputFormat::ThreeG2,
+            OutputFormat::Hevc,
+            OutputFormat::H264,
+            OutputFormat::M4v,
+            OutputFormat::Vob,
+            OutputFormat::Mxf,
+            OutputFormat::Asf,
+            OutputFormat::Wtv,
+            OutputFormat::F4v,
+            OutputFormat::Dv,
+            OutputFormat::Mjpg,
+            OutputFormat::Mpeg2Video,
+            OutputFormat::Vc1,
+            OutputFormat::Vvc,
+            OutputFormat::Avs2,
+            OutputFormat::Avs3,
+            OutputFormat::CavsVideo,
+            OutputFormat::Dirac,
+            OutputFormat::Dnxhd,
+            OutputFormat::Evc,
+            OutputFormat::H261,
+            OutputFormat::H263,
+            OutputFormat::Nut,
+            OutputFormat::Rm,
+            OutputFormat::Roq,
+            OutputFormat::Swf,
+            OutputFormat::Yuv4MpegPipe,
+            OutputFormat::Gxf,
+            OutputFormat::MxfD10,
+            OutputFormat::Amv,
+        ];
+        expected.extend(ffmpeg_targets());
+        assert_eq!(available_targets(Some(InputFormat::Video)), expected);
     }
 
     #[test]
@@ -6661,28 +6696,27 @@ fn main() {
 
         app.input_format_override = Some(InputFormat::Mp3);
         assert_eq!(app.effective_input_format(), Some(InputFormat::Mp3));
-        assert_eq!(
-            available_targets(app.effective_input_format()),
-            [
-                OutputFormat::Wav,
-                OutputFormat::Flac,
-                OutputFormat::Aiff,
-                OutputFormat::Au,
-                OutputFormat::Opus,
-                OutputFormat::Mp3,
-                OutputFormat::Ogg,
-                OutputFormat::M4a,
-                OutputFormat::Aac,
-                OutputFormat::Ac3,
-                OutputFormat::Mp4,
-                OutputFormat::Mkv,
-                OutputFormat::Zip,
-                OutputFormat::Tar,
-                OutputFormat::TarGz,
-                OutputFormat::Gzip,
-                OutputFormat::Html
-            ]
-        );
+        let mut expected = vec![
+            OutputFormat::Wav,
+            OutputFormat::Flac,
+            OutputFormat::Aiff,
+            OutputFormat::Au,
+            OutputFormat::Opus,
+            OutputFormat::Mp3,
+            OutputFormat::Ogg,
+            OutputFormat::M4a,
+            OutputFormat::Aac,
+            OutputFormat::Ac3,
+            OutputFormat::Mp4,
+            OutputFormat::Mkv,
+            OutputFormat::Zip,
+            OutputFormat::Tar,
+            OutputFormat::TarGz,
+            OutputFormat::Gzip,
+            OutputFormat::Html,
+        ];
+        expected.extend(ffmpeg_audio_targets());
+        assert_eq!(available_targets(app.effective_input_format()), expected);
     }
 
     #[test]

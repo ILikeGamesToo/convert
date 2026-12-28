@@ -2,6 +2,7 @@
 
 //! Output formats and the native format registry.
 
+use crate::ffmpeg_formats::{FfmpegFormat, FfmpegKind};
 use crate::input_format;
 use crate::shared::{
     file_extension, is_archive_name, is_audio_extension, is_data_extension, is_database_extension,
@@ -237,10 +238,13 @@ pub enum OutputFormat {
     MxfD10,
     /// AMV video.
     Amv,
+    /// One of the remaining real FFmpeg output formats from the site's
+    /// FFmpeg handler; the spec table names the muxer and codec arguments.
+    Ffmpeg(FfmpegFormat),
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 129] = [
+    pub const ALL: [Self; 215] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -370,6 +374,92 @@ impl OutputFormat {
         Self::Gxf,
         Self::MxfD10,
         Self::Amv,
+        Self::Ffmpeg(FfmpegFormat::A64),
+        Self::Ffmpeg(FfmpegFormat::Ac4),
+        Self::Ffmpeg(FfmpegFormat::Adx),
+        Self::Ffmpeg(FfmpegFormat::Aea),
+        Self::Ffmpeg(FfmpegFormat::Alaw),
+        Self::Ffmpeg(FfmpegFormat::Alp),
+        Self::Ffmpeg(FfmpegFormat::Amr),
+        Self::Ffmpeg(FfmpegFormat::Apm),
+        Self::Ffmpeg(FfmpegFormat::Aptx),
+        Self::Ffmpeg(FfmpegFormat::AptxHd),
+        Self::Ffmpeg(FfmpegFormat::Apv),
+        Self::Ffmpeg(FfmpegFormat::ArgoAsf),
+        Self::Ffmpeg(FfmpegFormat::ArgoCvg),
+        Self::Ffmpeg(FfmpegFormat::Ast),
+        Self::Ffmpeg(FfmpegFormat::Avm2),
+        Self::Ffmpeg(FfmpegFormat::Bit),
+        Self::Ffmpeg(FfmpegFormat::Caf),
+        Self::Ffmpeg(FfmpegFormat::Codec2),
+        Self::Ffmpeg(FfmpegFormat::Codec2Raw),
+        Self::Ffmpeg(FfmpegFormat::Daud),
+        Self::Ffmpeg(FfmpegFormat::Dfpwm),
+        Self::Ffmpeg(FfmpegFormat::Dts),
+        Self::Ffmpeg(FfmpegFormat::Eac3),
+        Self::Ffmpeg(FfmpegFormat::F32be),
+        Self::Ffmpeg(FfmpegFormat::F32le),
+        Self::Ffmpeg(FfmpegFormat::F64be),
+        Self::Ffmpeg(FfmpegFormat::F64le),
+        Self::Ffmpeg(FfmpegFormat::FilmCpk),
+        Self::Ffmpeg(FfmpegFormat::Filmstrip),
+        Self::Ffmpeg(FfmpegFormat::Fits),
+        Self::Ffmpeg(FfmpegFormat::G722),
+        Self::Ffmpeg(FfmpegFormat::G726),
+        Self::Ffmpeg(FfmpegFormat::G726le),
+        Self::Ffmpeg(FfmpegFormat::Gsm),
+        Self::Ffmpeg(FfmpegFormat::Iamf),
+        Self::Ffmpeg(FfmpegFormat::Ircam),
+        Self::Ffmpeg(FfmpegFormat::Ismv),
+        Self::Ffmpeg(FfmpegFormat::Ivf),
+        Self::Ffmpeg(FfmpegFormat::Kvag),
+        Self::Ffmpeg(FfmpegFormat::Latm),
+        Self::Ffmpeg(FfmpegFormat::Lbc),
+        Self::Ffmpeg(FfmpegFormat::Lc3),
+        Self::Ffmpeg(FfmpegFormat::Lrc),
+        Self::Ffmpeg(FfmpegFormat::Mcc),
+        Self::Ffmpeg(FfmpegFormat::Mlp),
+        Self::Ffmpeg(FfmpegFormat::Mmf),
+        Self::Ffmpeg(FfmpegFormat::Mp2),
+        Self::Ffmpeg(FfmpegFormat::Mulaw),
+        Self::Ffmpeg(FfmpegFormat::Obu),
+        Self::Ffmpeg(FfmpegFormat::Oga),
+        Self::Ffmpeg(FfmpegFormat::Oma),
+        Self::Ffmpeg(FfmpegFormat::Pdv),
+        Self::Ffmpeg(FfmpegFormat::Psp),
+        Self::Ffmpeg(FfmpegFormat::Qta),
+        Self::Ffmpeg(FfmpegFormat::Rawvideo),
+        Self::Ffmpeg(FfmpegFormat::Rcwt),
+        Self::Ffmpeg(FfmpegFormat::Rso),
+        Self::Ffmpeg(FfmpegFormat::S16be),
+        Self::Ffmpeg(FfmpegFormat::S16le),
+        Self::Ffmpeg(FfmpegFormat::S24be),
+        Self::Ffmpeg(FfmpegFormat::S24le),
+        Self::Ffmpeg(FfmpegFormat::S32be),
+        Self::Ffmpeg(FfmpegFormat::S32le),
+        Self::Ffmpeg(FfmpegFormat::S8),
+        Self::Ffmpeg(FfmpegFormat::Sbc),
+        Self::Ffmpeg(FfmpegFormat::Scc),
+        Self::Ffmpeg(FfmpegFormat::Smjpeg),
+        Self::Ffmpeg(FfmpegFormat::Sox),
+        Self::Ffmpeg(FfmpegFormat::Spdif),
+        Self::Ffmpeg(FfmpegFormat::Spx),
+        Self::Ffmpeg(FfmpegFormat::Tco),
+        Self::Ffmpeg(FfmpegFormat::Truehd),
+        Self::Ffmpeg(FfmpegFormat::Tta),
+        Self::Ffmpeg(FfmpegFormat::U16be),
+        Self::Ffmpeg(FfmpegFormat::U16le),
+        Self::Ffmpeg(FfmpegFormat::U24be),
+        Self::Ffmpeg(FfmpegFormat::U24le),
+        Self::Ffmpeg(FfmpegFormat::U32be),
+        Self::Ffmpeg(FfmpegFormat::U32le),
+        Self::Ffmpeg(FfmpegFormat::U8),
+        Self::Ffmpeg(FfmpegFormat::Vc1test),
+        Self::Ffmpeg(FfmpegFormat::Vidc),
+        Self::Ffmpeg(FfmpegFormat::Voc),
+        Self::Ffmpeg(FfmpegFormat::W64),
+        Self::Ffmpeg(FfmpegFormat::Wsaud),
+        Self::Ffmpeg(FfmpegFormat::Wv),
     ];
 
     pub fn label(self) -> &'static str {
@@ -503,6 +593,7 @@ impl OutputFormat {
             Self::Gxf => "GXF video",
             Self::MxfD10 => "MXF D-10 video",
             Self::Amv => "AMV video",
+            Self::Ffmpeg(format) => format.spec().label,
         }
     }
 
@@ -523,6 +614,7 @@ impl OutputFormat {
                     | Self::Cur
                     | Self::Eps
             )
+            || matches!(self, Self::Ffmpeg(format) if format.spec().kind == FfmpegKind::Image)
     }
 
     pub(crate) fn image_format(self) -> Option<image::ImageFormat> {
@@ -564,7 +656,7 @@ impl OutputFormat {
                 | Self::M4a
                 | Self::Aac
                 | Self::Ac3
-        )
+        ) || matches!(self, Self::Ffmpeg(format) if format.spec().kind == FfmpegKind::Audio)
     }
 
     /// Whether this target is a video container handled by the external
@@ -613,7 +705,7 @@ impl OutputFormat {
                 | Self::Gxf
                 | Self::MxfD10
                 | Self::Amv
-        )
+        ) || matches!(self, Self::Ffmpeg(format) if matches!(format.spec().kind, FfmpegKind::Video | FfmpegKind::Subtitle))
     }
 
     /// Whether this target needs transparency composited onto
@@ -764,6 +856,7 @@ impl OutputFormat {
             Self::Gxf => "gxf",
             Self::MxfD10 => "mxf_d10",
             Self::Amv => "amv",
+            Self::Ffmpeg(format) => format.spec().extension,
         }
     }
 
@@ -1172,6 +1265,30 @@ impl OutputFormat {
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
             }
+            Self::Ffmpeg(format) => match format.spec().kind {
+                FfmpegKind::Audio => is_audio_extension(&extension),
+                FfmpegKind::Video => {
+                    is_video_input_extension(&extension)
+                        || video_container_source(self, &extension).is_some()
+                }
+                FfmpegKind::Subtitle => is_video_input_extension(&extension),
+                FfmpegKind::Image => {
+                    is_image_input_extension(&extension) || is_video_input_extension(&extension)
+                }
+            },
+        }
+    }
+
+    /// Whether this target is one of the FFmpeg formats in the dynamic table.
+    pub fn is_ffmpeg_target(self) -> bool {
+        matches!(self, Self::Ffmpeg(_))
+    }
+
+    /// The FFmpeg format behind this target, if it is one.
+    pub fn ffmpeg_format(self) -> Option<FfmpegFormat> {
+        match self {
+            Self::Ffmpeg(format) => Some(format),
+            _ => None,
         }
     }
 }
@@ -2035,7 +2152,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 129);
+        assert_eq!(OutputFormat::ALL.len(), 215);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));
@@ -2118,6 +2235,172 @@ mod tests {
                     .iter()
                     .any(|route| { route.source_extension == "mp4" && route.target == format }),
                 "{format:?} has no MP4 route"
+            );
+        }
+    }
+    #[test]
+    fn ffmpeg_output_formats_are_registered_with_site_extensions() {
+        let extensions: [&str; 86] = [
+            "a64",
+            "ac4",
+            "adx",
+            "aea",
+            "alaw",
+            "alp",
+            "amr",
+            "apm",
+            "aptx",
+            "aptx_hd",
+            "apv",
+            "argo_asf",
+            "argo_cvg",
+            "ast",
+            "avm2",
+            "bit",
+            "caf",
+            "codec2",
+            "codec2raw",
+            "daud",
+            "dfpwm",
+            "dts",
+            "eac3",
+            "f32be",
+            "f32le",
+            "f64be",
+            "f64le",
+            "film_cpk",
+            "filmstrip",
+            "fits",
+            "g722",
+            "g726",
+            "g726le",
+            "gsm",
+            "iamf",
+            "ircam",
+            "ismv",
+            "ivf",
+            "kvag",
+            "latm",
+            "lbc",
+            "lc3",
+            "lrc",
+            "mcc",
+            "mlp",
+            "mmf",
+            "mp2",
+            "mulaw",
+            "obu",
+            "oga",
+            "oma",
+            "pdv",
+            "psp",
+            "qta",
+            "rawvideo",
+            "rcwt",
+            "rso",
+            "s16be",
+            "s16le",
+            "s24be",
+            "s24le",
+            "s32be",
+            "s32le",
+            "s8",
+            "sbc",
+            "scc",
+            "smjpeg",
+            "sox",
+            "spdif",
+            "spx",
+            "tco",
+            "truehd",
+            "tta",
+            "u16be",
+            "u16le",
+            "u24be",
+            "u24le",
+            "u32be",
+            "u32le",
+            "u8",
+            "vc1test",
+            "vidc",
+            "voc",
+            "w64",
+            "wsaud",
+            "wv",
+        ];
+        assert_eq!(FfmpegFormat::ALL.len(), extensions.len());
+        for (format, extension) in FfmpegFormat::ALL.iter().copied().zip(extensions) {
+            let target = OutputFormat::Ffmpeg(format);
+            assert_eq!(target.extension(), extension);
+            assert_eq!(OutputFormat::from_extension(extension), Some(target));
+            assert!(OutputFormat::ALL.contains(&target));
+            assert!(!target.label().is_empty());
+            let spec = format.spec();
+            assert_eq!(spec.extension, extension);
+            match spec.kind {
+                FfmpegKind::Audio => {
+                    assert!(target.is_audio_target(), "{target:?}");
+                    assert!(!target.is_video_target(), "{target:?}");
+                    assert!(target.supports_input("song.wav"), "{target:?}");
+                    assert!(!target.supports_input("photo.png"), "{target:?}");
+                }
+                FfmpegKind::Video => {
+                    assert!(target.is_video_target(), "{target:?}");
+                    assert!(!target.is_audio_target(), "{target:?}");
+                    assert!(target.supports_input("movie.mp4"), "{target:?}");
+                    assert!(target.supports_input("photo.png"), "{target:?}");
+                    assert!(!target.supports_input("song.wav"), "{target:?}");
+                }
+                FfmpegKind::Image => {
+                    assert!(target.is_image_target(), "{target:?}");
+                    assert!(target.supports_input("photo.png"), "{target:?}");
+                    assert!(target.supports_input("movie.mp4"), "{target:?}");
+                    assert!(!target.supports_input("song.wav"), "{target:?}");
+                }
+                FfmpegKind::Subtitle => {
+                    assert!(target.is_video_target(), "{target:?}");
+                    assert!(target.supports_input("movie.mkv"), "{target:?}");
+                    assert!(!target.supports_input("photo.png"), "{target:?}");
+                }
+            }
+        }
+        let picker = supported_input_extensions();
+        for extension in [
+            "s16le",
+            "adx",
+            "w64",
+            "caf",
+            "g722",
+            "voc",
+            "ivf",
+            "film_cpk",
+            "smjpeg",
+            "obu",
+            "fits",
+            "alias_pix",
+            "3dostr",
+            "lrc",
+            "mcc",
+            "scc",
+            "rcwt",
+            "qta",
+            "au",
+        ] {
+            assert!(
+                picker.contains(&extension),
+                "{extension} is missing from the file picker"
+            );
+        }
+        let registry = native_format_registry();
+        let video = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Video)
+            .unwrap();
+        for format in FfmpegFormat::ALL.iter().copied() {
+            let target = OutputFormat::Ffmpeg(format);
+            assert!(
+                video.outputs.contains(&target),
+                "{target:?} is missing from the Video row"
             );
         }
     }

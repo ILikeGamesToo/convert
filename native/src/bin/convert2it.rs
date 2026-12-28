@@ -181,7 +181,12 @@ fn print_format_registry() {
          (MPEG-2 + PCM), mxf_d10 (MPEG-2 + PCM), amv (AMV), and the raw vc1/vvc/avs2/avs3/\
          cavsvideo/evc bitstreams, which need an ffmpeg build with that encoder. Audio targets also \
          accept the ffmpeg-only audio containers (amr, aax, caf, ape, wv, tta, dts, mp2, mka, ac4, \
-         flv, ts, 3gp, gif) and encode them through ffmpeg."
+         flv, ts, 3gp, gif) and encode them through ffmpeg. The remaining FFmpeg formats the \
+         website lists are also targets: video containers (a64, filmstrip, film_cpk, ivf, obu, \
+         psp, smjpeg, ...), audio formats (alp, daud, gsm, s16le, spx, latm, ...), caption formats \
+         (lrc, mcc, scc, rcwt, dvbsub, dvbtxt, tedcaptions) and the FITS image; each uses ffmpeg's \
+         default muxer and codec, and the same extensions are accepted as inputs through ffmpeg's \
+         demuxer."
     );
     println!();
     println!(
@@ -1150,6 +1155,38 @@ fn main() {
     }
 
     #[test]
+    fn parses_the_remaining_ffmpeg_targets() {
+        use convert_to_it_native::FfmpegFormat;
+        for (name, expected) in [
+            ("a64", FfmpegFormat::A64),
+            ("filmstrip", FfmpegFormat::Filmstrip),
+            ("film_cpk", FfmpegFormat::FilmCpk),
+            ("fits", FfmpegFormat::Fits),
+            ("ivf", FfmpegFormat::Ivf),
+            ("obu", FfmpegFormat::Obu),
+            ("psp", FfmpegFormat::Psp),
+            ("smjpeg", FfmpegFormat::Smjpeg),
+            ("vc1test", FfmpegFormat::Vc1test),
+            ("alp", FfmpegFormat::Alp),
+            ("daud", FfmpegFormat::Daud),
+            ("gsm", FfmpegFormat::Gsm),
+            ("s16le", FfmpegFormat::S16le),
+            ("spx", FfmpegFormat::Spx),
+            ("latm", FfmpegFormat::Latm),
+            ("qta", FfmpegFormat::Qta),
+            ("oga", FfmpegFormat::Oga),
+            ("tco", FfmpegFormat::Tco),
+            ("lrc", FfmpegFormat::Lrc),
+            ("mcc", FfmpegFormat::Mcc),
+            ("scc", FfmpegFormat::Scc),
+            ("rcwt", FfmpegFormat::Rcwt),
+        ] {
+            let cli = parse(&["--format", name, "input.bin"]).unwrap().unwrap();
+            assert_eq!(cli.target, OutputFormat::Ffmpeg(expected), "{name}");
+        }
+    }
+
+    #[test]
     fn cli_converts_mp3_to_ogg_without_ffmpeg() {
         let directory =
             std::env::temp_dir().join(format!("convert2it-cli-ogg-{}", std::process::id()));
@@ -1398,6 +1435,95 @@ fn main() {
         assert!(error.contains("ffmpeg produced no output"), "{error}");
         assert!(std::fs::read_dir(&empty_output).unwrap().next().is_none());
 
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_cli_converts_new_ffmpeg_targets_and_inputs_when_available() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_for_real_test("CLI new FFmpeg format test") else {
+            return;
+        };
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-cli-new-ffmpeg-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let input = directory.join("synthetic.mp4");
+        generate_real_video(&ffmpeg, &input);
+        let output = directory.join("out");
+        std::fs::create_dir_all(&output).unwrap();
+        let ffmpeg_text = ffmpeg.to_string_lossy().into_owned();
+        let output_text = output.to_string_lossy().into_owned();
+        let input_text = input.to_string_lossy().into_owned();
+        for (name, magic) in [
+            ("a64", b"\x00\x00\x00\x00".as_slice()),
+            ("filmstrip", b"\x00\x00\x00\x00".as_slice()),
+            ("ivf", b"DKIF".as_slice()),
+            ("psp", b"\x00\x00\x00\x00".as_slice()),
+            ("smjpeg", b"\x00\x00\x00\x00".as_slice()),
+        ] {
+            let cli = parse(&[
+                "--format",
+                name,
+                "--ffmpeg",
+                ffmpeg_text.as_str(),
+                "--output",
+                output_text.as_str(),
+                input_text.as_str(),
+            ])
+            .unwrap()
+            .unwrap();
+            run(cli).unwrap();
+            let bytes = std::fs::read(output.join(format!("synthetic.{name}"))).unwrap();
+            assert!(!bytes.is_empty(), "{name}");
+            if name == "ivf" {
+                assert_eq!(bytes.get(..4), Some(magic), "{name}");
+            }
+        }
+        let audio = directory.join("tone.wav");
+        let status = std::process::Command::new(&ffmpeg)
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=44100:duration=1",
+                "-c:a",
+                "pcm_s16le",
+            ])
+            .arg(&audio)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let raw = directory.join("tone.s16le");
+        let status = std::process::Command::new(&ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+            .arg(&audio)
+            .args(["-c:a", "pcm_s16le", "-f", "s16le"])
+            .arg(&raw)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let raw_output = directory.join("raw-out");
+        std::fs::create_dir_all(&raw_output).unwrap();
+        let raw_text = raw.to_string_lossy().into_owned();
+        let raw_output_text = raw_output.to_string_lossy().into_owned();
+        let cli = parse(&[
+            "--format",
+            "wav",
+            "--ffmpeg",
+            ffmpeg_text.as_str(),
+            "--output",
+            raw_output_text.as_str(),
+            raw_text.as_str(),
+        ])
+        .unwrap()
+        .unwrap();
+        run(cli).unwrap();
+        let wav = std::fs::read(raw_output.join("tone.wav")).unwrap();
+        assert!(wav.starts_with(b"RIFF") && wav.get(8..12) == Some(b"WAVE".as_slice()));
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

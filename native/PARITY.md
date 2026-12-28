@@ -21,9 +21,9 @@ The same data is available from the library as `native_format_registry()`.
 | Text and data | TXT, CSV, TSV, JSON, JSON5, JSONC, JSONL, XML, YAML, TOML, INI, BSON, TOON, PBF, LANG, HAR, CSS/LESS/SCSS, SQLite DB/ITDB | PDF, text encodings, CSV, JSON, JSON5, JSONC, JSONL, XML, YAML, TOML, INI, BSON, TOON, PBF, LANG, CSS, XLSX, HTML, Markdown, DOCX, PPTX (page images), LaTeX, RTF, BBCode, images, SVG/SVGZ and EPS (TXT), video containers, SQLite DB, Python/JavaScript/C/C++/C#/Go/Rust/shell/Windows batch source (from TXT) | CSV/TSV/JSON/JSON5/JSONC/JSONL/XML/YAML/TOML/INI/BSON/TOON/PBF/LANG conversions use the same tabular rules as the web handlers. HAR is read as JSON data; the site's HAR handler extracts responses to its `ANY` pseudo-format, which the native model does not expose. CSS passes through and LESS/SCSS compile to CSS through `undercoat`; only CSS is an output, matching the site's `css` handler. SQLite `db`/`itdb` inputs become one CSV per table through the pure-Rust `sootmark-sqlite` reader (rowid tables; `WITHOUT ROWID` and virtual tables are refused), and CSV/TSV becomes a one-table `db` database through the pure-Rust writer in `src/sqlite.rs`; `db`/`itdb` to `db` copies the database. Plain text becomes Python, JavaScript, C, C++, C#, Go, Rust, shell or Windows batch source with the website's `textToSource` converters (TXT input only). XML is read into the website's `parseXML` shape (`_tag`, attributes, `_children`) and written with the `fromJson` rules; XML to CSV flattens repeated elements into rows. CSV, TSV, JSON, XML, text, HTML/Markdown tables and DOCX/ODT/PPTX tables can be written as an XLSX workbook with inline strings and one worksheet per source table or sheet. Text becomes DOCX paragraphs; tabular data becomes a DOCX table. Tabular data also renders through its HTML table to every image target, SVG/SVGZ and video containers. |
 | Office documents | DOCX, XLSX/XLS, PPTX, ODT, ODS, RTF, LaTeX (TEX/LTX) | PDF (DOCX, PPTX, XLSX, RTF, LaTeX), PPTX (page images, DOCX/PPTX/XLSX/RTF/LaTeX), XLSX, DOCX, HTML, Markdown, EPUB, LaTeX, RTF, BBCode, images, SVG and EPS (DOCX, PPTX, XLSX, RTF, LaTeX), text and the text encodings, CSV, JSON, XML | DOCX, PPTX and XLSX render to PDF through an office → HTML → PDF layout path; the text and data targets still extract content without layout. ODT, ODS and legacy XLS stay text/data only. A document becomes Markdown-shaped text with its headings, lists and tables in reading order, a presentation becomes its slides' text in presentation order, and a workbook becomes one CSV per sheet or one JSON document. The container's own parts decide which format a file is, before its extension does. DOCX, PPTX and XLSX also become one self-contained HTML file with images inlined as data URLs, Markdown, or EPUB, and render to every image target and SVG/SVGZ through the PDF layout engine and rasteriser, one file per page; ODT/ODS/XLS fall back to text-shaped HTML. A workbook becomes XML as its sheet/row JSON shape, and a document becomes XML with its text in a `text` element. DOCX, PPTX, XLSX, ODT and ODS also become a DOCX (headings, paragraphs, list items and tables; workbooks one heading and table per sheet). RTF is read in pure Rust into paragraphs, headings, bold/italic/underline runs and simple tables, then rendered through the same HTML, PDF, DOCX, XLSX, EPUB, Markdown, text, CSV, JSON, XML, image, SVG/SVGZ and page-image PPTX paths; font tables, stylesheets, pictures, fields and headers are skipped. LaTeX is read as a structural subset: the document body, `\section`/`\subsection`/`\subsubsection` headings, `\textbf`/`\textit`/`\emph`/`\underline` runs, `\item` list items, `tabular` tables, `verbatim` blocks and common text commands; it is not a TeX engine, so macros, math typesetting and package commands are not evaluated. LaTeX also renders to every image target, SVG/SVGZ and EPS through its HTML/PDF path. See [Office documents as data](#office-documents-as-data) and [Office documents to PDF](#office-documents-to-pdf). |
 | PDF | PDF | PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PNM, TGA, QOI, HDR, Farbfeld, SVG, SVGZ, EPS, page-image DOCX and PPTX, EPUB, LaTeX, text encodings, CSV, HTML, Markdown, JSON, XML, AI (PDF-compatible) | Text extraction uses `pdf-extract`. Pages rasterise in-process through `hayro`, vectorise through `hayro-svg`, or become a page-image DOCX or PPTX, one file per page for the image targets; a PDF also becomes a reflowed EPUB with its text and raster images. See [PDF rasterisation](#pdf-rasterisation), [PDF page SVGs](#pdf-page-svgs), [PDF to Office page images](#pdf-to-office-page-images) and [PDF to EPUB](#pdf-to-epub) for the scale, the naming and the limits. |
-| Audio | WAV, FLAC, MP3, OGG/Opus, M4A/AAC, AIFF, AC-3/E-AC-3, AMR/AMR-NB/AMR-WB, AAX, CAF, APE, WV, TTA, DTS, MP2, MKA, AC-4, video containers (including FLV, MPEG-TS, 3GP and GIF) | WAV, FLAC, AIFF, AU, Opus, MP3, Ogg (Ogg Opus), M4A, AAC, AC-3, MP4 (audio copied or encoded per the setting), HTML (data URL) | Multichannel layouts are downmixed explicitly; video inputs are used for their audio track only. Tags are carried between MP3, FLAC and Opus; see [Audio tags](#audio-tags). Ogg output is Ogg Opus, matching the website's mediabunny handler for `mp3 → ogg`; MP3 is not legal in Ogg, so the pair always re-encodes, in-process and without ffmpeg. AIFF output uses the `.aif` extension the website's FFmpeg target uses, while `.aiff` and `.aif` are both accepted as input. M4A, raw ADTS AAC and raw AC-3 are encoded with ffmpeg (AAC and AC-3 at 192 kbps; sample rate, channels and track selection follow the shared audio options), so those targets need ffmpeg on PATH like the video targets. The ffmpeg-only audio containers (AMR, AAX, CAF, APE, WV, TTA, DTS, MP2, MKA, AC-4, FLV, MPEG-TS, 3GP and GIF) also encode through ffmpeg for every audio target; the pure-Rust path handles the rest. MP3 and M4A also fill an MP4 or MKV container; a cover picture travels as the MP4's attached picture. Any audio input can also become the website's `htmlEmbed` wrapper with an `<audio controls>` element and a base64 data URL. An M4A's AAC is copied bit for bit under every value of the audio-container setting, while an MP3 follows it: Auto (the default) encodes to AAC, Copy keeps the MP3 stream exactly, AAC always encodes. |
+| Audio | WAV, FLAC, MP3, OGG/Opus, M4A/AAC, AIFF, AC-3/E-AC-3, AMR/AMR-NB/AMR-WB, AAX, CAF, APE, WV, TTA, DTS, MP2, MKA, AC-4, video containers (including FLV, MPEG-TS, 3GP and GIF) | WAV, FLAC, AIFF, AU, Opus, MP3, Ogg (Ogg Opus), M4A, AAC, AC-3, MP4 (audio copied or encoded per the setting), HTML (data URL) | Multichannel layouts are downmixed explicitly; video inputs are used for their audio track only. Tags are carried between MP3, FLAC and Opus; see [Audio tags](#audio-tags). Ogg output is Ogg Opus, matching the website's mediabunny handler for `mp3 → ogg`; MP3 is not legal in Ogg, so the pair always re-encodes, in-process and without ffmpeg. AIFF output uses the `.aif` extension the website's FFmpeg target uses, while `.aiff` and `.aif` are both accepted as input. M4A, raw ADTS AAC and raw AC-3 are encoded with ffmpeg (AAC and AC-3 at 192 kbps; sample rate, channels and track selection follow the shared audio options), so those targets need ffmpeg on PATH like the video targets. The ffmpeg-only audio containers (AMR, AAX, CAF, APE, WV, TTA, DTS, MP2, MKA, AC-4, FLV, MPEG-TS, 3GP and GIF) also encode through ffmpeg for every audio target; the pure-Rust path handles the rest. MP3 and M4A also fill an MP4 or MKV container; a cover picture travels as the MP4's attached picture. Any audio input can also become the website's `htmlEmbed` wrapper with an `<audio controls>` element and a base64 data URL. An M4A's AAC is copied bit for bit under every value of the audio-container setting, while an MP3 follows it: Auto (the default) encodes to AAC, Copy keeps the MP3 stream exactly, AAC always encodes. The remaining FFmpeg audio formats (68 targets and 111 audio-only inputs; see [FFmpeg formats](#ffmpeg-formats)) are also registered and encoded through ffmpeg. |
 | Archives | ZIP, TAR, TAR.GZ/TGZ, GZIP, RAR 4/5, 7z | ZIP, CBZ, TAR, TAR.GZ, GZIP | Extraction rejects absolute paths, `..`, drive prefixes, duplicates, oversized entries and excessive entry counts. RAR and 7z are read-only and decoded in-process by pure-Rust crates, so nothing external is installed. An archive input re-packs into the target container instead of being nested, which is what turns a CBR or CB7 into a readable CBZ. A PDF, EPUB, office document, HTML/Markdown, LaTeX or plain text input also becomes a CBZ by rendering its pages to PNG and zipping them as `page_001.png`, `page_002.png`, and so on. Archive extraction is not an output format: the website's extraction path is a special ANY target, not a file type, and the native app keeps extraction internal to re-packing. Encrypted archives are refused with a typed error, and a decode is bounded by a 120 s deadline and a 512 MiB dictionary cap. |
-| Video | MP4, MOV, M4V, WebM, MKV, AVI, WMV, MPEG, MPEG-TS/MTS/M2TS, FLV/F4V, 3GP/3G2, raw HEVC, VOB, OGV, MXF, ASF, WTV, BIK, MVI, M2V, MOD, raw AV1 (AV1/IVF/OBU), raster images (PNG, JPEG, WebP, GIF, BMP, TIFF, TGA, APNG, SVG/SVGZ), documents (PDF, DOCX, PPTX, XLSX, HTML, Markdown, EPUB, TXT), tabular data (JSON, XML, CSV, YAML, TOML) | MP4, WebM, MOV, AVI, MKV, animated GIF, animated APNG, PNG/JPEG/WebP thumbnails, PDF (first frame), PPTX (first frame), AVIF (first frame), audio outputs, HTML (data URL) | A pair whose codecs the target container already takes is stream-copied with `ffmpeg -c copy`; anything else is re-encoded (H.264/AAC for MP4, MOV and MKV, VP9/Opus for WebM, MPEG-4 Part 2 + MP3 for AVI, a palette GIF at 12 fps). MOV copies H.264/HEVC video with AAC/MP3/AC-3/E-AC-3/Vorbis audio; ffmpeg's mov muxer refuses VP9/AV1/Opus/FLAC, so those sources encode to H.264/AAC even though the website's mediabunny handler can write them into MOV. AVI always encodes to MPEG-4 Part 2 + MP3, matching the website's FFmpeg handler. AVI/WMV/MPEG, the ffmpeg-only containers (MPEG-TS, FLV, 3GP, raw HEVC, VOB, OGV, MXF, ASF, WTV, BIK, MVI, M2V, MOD) and raw AV1 (AV1/IVF/OBU) always encode because only ffmpeg reads their codecs; raw AV1 carries no timestamps, so ffmpeg's 25 fps default applies. The copy decision is per stream, so an AV1+PCM MP4 copies its video and encodes only the audio. Frame/thumbnail extraction uses `ffmpeg` and then the normal image encoder; the GIF and APNG targets produce the whole clip, not one frame, at 12 fps with the same 480 px width bound (APNG keeps full colour and alpha). A video becomes a one-page PDF holding its first frame as an image, a one-slide PPTX with that frame, or an AVIF still of that frame. A GIF source becomes an MP4 or MKV and an MP3 or M4A source becomes an audio-only MP4 or MKV through the same route table, which is why those pairs need no second input kind. A document input (PDF, DOCX, PPTX, XLSX, HTML, Markdown, EPUB or plain text) becomes a video by rendering its pages to PNG and encoding them at one second per page, with no audio track. Any video input can also become the website's `htmlEmbed` wrapper with a `<video controls>` element and a base64 data URL. Requires `ffmpeg` on PATH, `CONVERT2IT_FFMPEG`/`FFMPEG`, or the CLI `--ffmpeg` override. Frame-accurate editing, quality selection and hardware encoders are not implemented. |
+| Video | MP4, MOV, M4V, WebM, MKV, AVI, WMV, MPEG, MPEG-TS/MTS/M2TS, FLV/F4V, 3GP/3G2, raw HEVC, VOB, OGV, MXF, ASF, WTV, BIK, MVI, M2V, MOD, raw AV1 (AV1/IVF/OBU), raster images (PNG, JPEG, WebP, GIF, BMP, TIFF, TGA, APNG, SVG/SVGZ), documents (PDF, DOCX, PPTX, XLSX, HTML, Markdown, EPUB, TXT), tabular data (JSON, XML, CSV, YAML, TOML) | MP4, WebM, MOV, AVI, MKV, animated GIF, animated APNG, PNG/JPEG/WebP thumbnails, PDF (first frame), PPTX (first frame), AVIF (first frame), audio outputs, HTML (data URL) | A pair whose codecs the target container already takes is stream-copied with `ffmpeg -c copy`; anything else is re-encoded (H.264/AAC for MP4, MOV and MKV, VP9/Opus for WebM, MPEG-4 Part 2 + MP3 for AVI, a palette GIF at 12 fps). MOV copies H.264/HEVC video with AAC/MP3/AC-3/E-AC-3/Vorbis audio; ffmpeg's mov muxer refuses VP9/AV1/Opus/FLAC, so those sources encode to H.264/AAC even though the website's mediabunny handler can write them into MOV. AVI always encodes to MPEG-4 Part 2 + MP3, matching the website's FFmpeg handler. AVI/WMV/MPEG, the ffmpeg-only containers (MPEG-TS, FLV, 3GP, raw HEVC, VOB, OGV, MXF, ASF, WTV, BIK, MVI, M2V, MOD) and raw AV1 (AV1/IVF/OBU) always encode because only ffmpeg reads their codecs; raw AV1 carries no timestamps, so ffmpeg's 25 fps default applies. The copy decision is per stream, so an AV1+PCM MP4 copies its video and encodes only the audio. Frame/thumbnail extraction uses `ffmpeg` and then the normal image encoder; the GIF and APNG targets produce the whole clip, not one frame, at 12 fps with the same 480 px width bound (APNG keeps full colour and alpha). A video becomes a one-page PDF holding its first frame as an image, a one-slide PPTX with that frame, or an AVIF still of that frame. A GIF source becomes an MP4 or MKV and an MP3 or M4A source becomes an audio-only MP4 or MKV through the same route table, which is why those pairs need no second input kind. A document input (PDF, DOCX, PPTX, XLSX, HTML, Markdown, EPUB or plain text) becomes a video by rendering its pages to PNG and encoding them at one second per page, with no audio track. Any video input can also become the website's `htmlEmbed` wrapper with a `<video controls>` element and a base64 data URL. Requires `ffmpeg` on PATH, `CONVERT2IT_FFMPEG`/`FFMPEG`, or the CLI `--ffmpeg` override. Frame-accurate editing, quality selection and hardware encoders are not implemented. The remaining FFmpeg video, caption and FITS targets (86 outputs and 231 inputs; see [FFmpeg formats](#ffmpeg-formats)) are also registered and routed through ffmpeg. |
 | Ebooks | EPUB 2, EPUB 3, images (PNG, JPEG, WebP, GIF, SVG and other raster inputs) | EPUB, HTML, Markdown, PDF, DOCX, PPTX (page images), LaTeX, RTF, BBCode, text encodings | The container identifies the format, not the extension: a ZIP whose first entry is an uncompressed `mimetype` holding `application/epub+zip` is an EPUB. The spine gives the reading order and the navigation document or NCX gives the chapter titles. EPUB 2 and 3 become text, Markdown, HTML, PDF or DOCX; PDF becomes an EPUB with reflowed text and embedded images, and any image input becomes a one-page EPUB with the image embedded as a PNG resource. DRM is refused with a typed error and never attempted. MOBI and AZW3 are recognised by their PalmDOC header and refused by name, because no maintained crate reads them; see [Ebooks](#ebooks). |
 | HTML and Markdown | HTML/XHTML, Markdown | PDF, EPUB, HTML, Markdown, DOCX, PPTX (page images), LaTeX, RTF, BBCode, images, SVG, EPS, text encodings, JSON, CSV, XML, XLSX | HTML and Markdown render to PDF through the same `printpdf`/`azul-layout` engine and vendored fonts as office documents; Markdown is parsed as CommonMark with tables, footnotes, strikethrough and task lists, and HTML is normalised to XHTML with `html5ever`. Inline styles and `<style>` blocks are kept; scripts, external stylesheets, remote/relative images and inline SVG are dropped, and data-URL images are embedded. HTML and Markdown also become a DOCX with headings, paragraphs, list items and tables, and their first table becomes JSON (objects keyed by a unique first row, otherwise row arrays), CSV or XML; a document with no table falls back to one text column. See [HTML and Markdown to PDF](#html-and-markdown-to-pdf). |
 | Fonts | TTF, OTF, WOFF, WOFF2, TTC/OTC | TTF, OTF, WOFF, WOFF2, SVG, SVGZ | Every font table is copied verbatim and only the container is rewritten, so outlines, advance widths, units-per-em, the cmap and the name table survive a conversion. TTF and OTF output relabel the container and keep the source outline format, so they differ only in file name; there is no `glyf`↔`CFF ` outline conversion (see Known gaps). A `.ttc`/`.otc` collection is converted from its first face. WOFF2 input reverses the `glyf`/`loca` transform; WOFF2 output uses the null transform the format allows. SVG output for a font is the web handler's font specimen (one `<glyph>` per mapped codepoint), not a rasterisable text document; SVGZ is the same specimen gzip-compressed. The one `svg` target also serves raster tracing and PDF pages by input kind. |
@@ -718,6 +718,132 @@ WAV, AIFF and AU have no tag container this app writes, so a conversion to
 them drops tags by design. Tags are not carried between different audio tracks
 of one container: the file's tags are a file-level property and apply to
 whichever track is decoded.
+
+## FFmpeg formats
+
+The website's FFmpeg handler lists 358 formats. After removing the CONV-38
+pseudo formats (`null`, `tee`, `hls`, `dash`, `segment`, `image2`, `lavfi`,
+`concat`, `data`, `fifo`, `ffmetadata`, `rtp`, `sdp`, ...) and non-file
+entries, 303 are real inputs and 143 are real outputs. The native app now
+covers 302 of the 303 inputs and 142 of the 143 outputs. The two exclusions are
+deliberate: `webp_anim` is not a file extension (the site's animated WebP is
+the existing `webp` target) and `hds` is an HDS manifest muxer, not a file
+type. `webm_chunk` (`chk`) is likewise a manifest muxer and stays excluded.
+
+### Model
+
+- **Inputs** stay in the existing `Video` and `Audio` rows. Every new extension
+  is registered in `VIDEO_INPUT_EXTENSIONS`, `AUDIO_INPUT_EXTENSIONS` and
+  `FFMPEG_AUDIO_INPUT_EXTENSIONS` as appropriate, so
+  `InputFormat::from_extension` routes it through the ffmpeg path.
+  `FFMPEG_INPUT_DEMUXERS` names the demuxer for the headerless formats that
+  ffmpeg cannot probe (`s16le`, `adx`, `alp`, `fits`, `filmstrip`, ...);
+  `input_format_args` adds `-f <demuxer>` before `-i` only when the extension
+  is in that table. Formats with a probeable container (`ivf`, `obu`,
+  `film_cpk`, ...) are left to ffmpeg's probe; `mpegtsraw` is also left to the
+  probe because ffmpeg's raw demuxer rejects a normal TS with PAT/PMT.
+- **Outputs** are one `OutputFormat::Ffmpeg(FfmpegFormat)` variant backed by a
+  static `FFMPEG_FORMATS` table of 86 specs (`format`, `extension`,
+  `extension_upper`, `label`, `kind`, `muxer`, `video_args`, `audio_args`,
+  `subtitle_args`, `silent`, `strict`). `OutputFormat::ALL` lists all 86
+  individually (196 targets total), so `--list-formats`, `supports_input`,
+  icons and the GUI see them as ordinary formats without 86 hand-written enum
+  variants and match arms. `FfmpegKind` is `Video`, `Audio`, `Image` or
+  `Subtitle`.
+- **Codec choice:** each spec uses ffmpeg's default muxer/codec for the format
+  unless the muxer needs explicit arguments. `dts`, `mlp` and `truehd` pass
+  `-strict -2` because ffmpeg marks those encoders experimental. `gsm` uses
+  `libgsm`; `tco` uses `g723_1`; `alp`, `g726`, `g726le`, `gsm`, `tco` and
+  `daud` pin `-ar`/`-ac` to the rates the format requires. `qta` uses the
+  `mov` muxer audio-only. `fits` is an image target (`-map 0:v:0 -frames:v 1`)
+  and accepts raster and video inputs. `psp` needs both a video and an audio
+  stream, so an image-only source fails with ffmpeg's diagnostic. `rawvideo`
+  is headerless and needs a pixel format and size; `codec2raw` needs `-mode`.
+  `latm` and `spx` are output-only. `daud` can fail with "Packet size too large
+  for s302m" from a short audio source; it works from a longer one.
+- **Missing encoders:** stock ffmpeg 5.1.9 on the verification machine has no
+  encoder for `ac4`, `aea`, `amr`, `apv`, `argo_cvg`, `bit`, `iamf`, `lbc`,
+  `lc3`, `mcc`, `oma`, `pdv`, `rcwt`, `scc` or `vc1test`; those targets are
+  registered and pass the expected muxer/codec arguments, but the real-ffmpeg
+  test accepts either a successful encode or ffmpeg's own diagnostic for that
+  list. CI's Ubuntu ffmpeg 8.0.1 may have more of them. The other 70 targets
+  encode successfully in the real-ffmpeg test.
+- **Icons:** the site's extension map is used first, then the MIME/category
+  fallback extended with the new extensions. 76 new output extensions and 230
+  new input extensions are not in the site's 1420-extension map and rely on
+  that fallback; every output format resolves to a non-generic icon. `ts`
+  (MPEG-TS) still draws the TypeScript icon because the site's extension map
+  maps `ts` to TypeScript; `swf` draws the Flash icon, as the site does.
+- **`--list-video`:** the route table now includes the 86 new video/subtitle
+  targets for every source in `PARSED_VIDEO_CONTAINERS`,
+  `ENCODED_VIDEO_CONTAINERS` and `RAW_AV1_INPUTS` (2194 lines). The 231 new
+  input extensions are not added to `ENCODED_VIDEO_CONTAINERS`, so
+  `--list-video` does not enumerate a route row for each of them; they are
+  still accepted by `--list-formats` and the conversion path.
+
+### Formats added
+
+**Outputs (86):**
+
+- Video (13): `a64`, `apv`, `avm2`, `film_cpk`, `filmstrip`, `ismv`, `ivf`,
+  `obu`, `pdv`, `psp`, `rawvideo`, `smjpeg`, `vc1test`
+- Audio (68): `ac4`, `adx`, `aea`, `alaw`, `alp`, `amr`, `apm`, `aptx`,
+  `aptx_hd`, `argo_asf`, `argo_cvg`, `ast`, `bit`, `caf`, `codec2`,
+  `codec2raw`, `daud`, `dfpwm`, `dts`, `eac3`, `f32be`, `f32le`, `f64be`,
+  `f64le`, `g722`, `g726`, `g726le`, `gsm`, `iamf`, `ircam`, `kvag`, `latm`,
+  `lbc`, `lc3`, `mlp`, `mmf`, `mp2`, `mulaw`, `oga`, `oma`, `qta`, `rso`,
+  `s16be`, `s16le`, `s24be`, `s24le`, `s32be`, `s32le`, `s8`, `sbc`, `sox`,
+  `spdif`, `spx`, `tco`, `truehd`, `tta`, `u16be`, `u16le`, `u24be`, `u24le`,
+  `u32be`, `u32le`, `u8`, `vidc`, `voc`, `w64`, `wsaud`, `wv`
+- Image (1): `fits`
+- Subtitle/caption (4): `lrc`, `mcc`, `rcwt`, `scc`
+
+**Inputs (231):**
+
+- Audio-only (111): `aa`, `ace`, `acm`, `act`, `adp`, `adx`, `aea`, `afc`,
+  `aix`, `alaw`, `alp`, `apm`, `aptx`, `aptx_hd`, `argo_asf`, `argo_cvg`,
+  `ast`, `au`, `avr`, `bfstm`, `binka`, `bit`, `boa`, `bonk`, `brstm`, `c93`,
+  `codec2`, `codec2raw`, `daud`, `dfpwm`, `dsf`, `dss`, `dtshd`, `epaf`,
+  `f32be`, `f32le`, `f64be`, `f64le`, `fsb`, `fwse`, `g722`, `g726`, `g726le`,
+  `g728`, `g729`, `gsm`, `hca`, `hcom`, `iamf`, `ircam`, `kvag`, `laf`, `lbc`,
+  `lc3`, `loas`, `mca`, `mlp`, `mmf`, `mpc`, `mpc8`, `mulaw`, `nistsphere`,
+  `nsp`, `oma`, `pp_bnk`, `pvf`, `qcp`, `qoa`, `qta`, `rka`, `rso`, `s16be`,
+  `s16le`, `s24be`, `s24le`, `s32be`, `s32le`, `s337m`, `s8`, `sbc`, `sbg`,
+  `sds`, `sdx`, `shn`, `sln`, `sox`, `spdif`, `svag`, `tak`, `tco`, `truehd`,
+  `u16be`, `u16le`, `u24be`, `u24le`, `u32be`, `u32le`, `u8`, `vag`, `vidc`,
+  `voc`, `vqf`, `w64`, `wady`, `wavarc`, `wsaud`, `wve`, `xa`, `xmd`, `xvag`,
+  `xwma`
+- Video-only (29): 7 caption (`dvbsub`, `dvbtxt`, `lrc`, `mcc`, `rcwt`, `scc`,
+  `tedcaptions`) and 22 raw video/image (`alias_pix`, `apv`, `bitpacked`,
+  `brender_pix`, `filmstrip`, `fits`, `idf`, `ingenient`, `ipu`,
+  `jpegxl_anim`, `lmlm4`, `mjpeg_2000`, `msp`, `osq`, `pdv`, `rawvideo`,
+  `ser`, `txd`, `v210`, `v210x`, `vc1test`, `xbin`)
+- Containers read as both video and audio (91): `3dostr`, `4xm`, `adf`,
+  `ads`, `anm`, `apac`, `apc`, `argo_brp`, `asf_o`, `avs`, `bethsoftvid`,
+  `bfi`, `bmv`, `cdg`, `cdxl`, `cine`, `dcstr`, `derf`, `dfa`, `dhav`,
+  `dsicin`, `dxa`, `ea`, `ea_cdata`, `film_cpk`, `flic`, `frm`, `gdv`, `genh`,
+  `hnm`, `hxvs`, `idcin`, `iff`, `ifv`, `ipmovie`, `iss`, `iv8`, `ivr`, `jv`,
+  `kux`, `live_flv`, `luodat`, `lvf`, `lxf`, `mgsts`, `mlv`, `mm`, `mods`,
+  `moflex`, `msf`, `msnwctcp`, `mtaf`, `mtv`, `musx`, `mv`, `mxg`, `nc`,
+  `nuv`, `paf`, `pmp`, `psxstr`, `pva`, `r3d`, `redspark`, `rl2`, `rsd`,
+  `scd`, `sdns`, `sdr2`, `sga`, `siff`, `simbiosis_imx`, `smjpeg`, `smk`,
+  `smush`, `sol`, `svs`, `thp`, `tiertexseq`, `tmv`, `ty`, `usm`, `vividas`,
+  `vivo`, `vmd`, `vpk`, `wc3movie`, `wsd`, `wsvqa`, `xmv`, `yop`
+
+### Count parity
+
+`handoffs/CONV-43/count_parity_after.py` (fixed to replace the embedded
+`set({...})` literals and to read the FFmpeg output table) reports:
+
+- native input extensions: 381; native output extensions: 190
+- site real input extensions: 610, covered 355, uncovered 255
+- site real output extensions: 311, covered 183, uncovered 128
+- FFmpeg handler: 302/303 real inputs covered (only `webp_anim` excluded),
+  142/143 real outputs covered (only `hds` excluded)
+
+Before this slice the same script reported 124/610 inputs and 97/311 outputs
+(with the old 150-input/104-output sets); the delta is +231 inputs and +86
+outputs.
 
 ## Known blockers
 

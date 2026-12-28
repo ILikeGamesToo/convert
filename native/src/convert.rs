@@ -13,6 +13,7 @@ use crate::audio::{
 };
 use crate::document::{extract_pdf_text, image_to_pdf, text_to_pdf};
 use crate::error::ConvertError;
+use crate::ffmpeg_formats::FfmpegKind;
 use crate::fonts::{convert_font, sniff as sniff_font};
 use crate::format::OutputFormat;
 use crate::image_metadata;
@@ -446,6 +447,38 @@ pub fn convert_bytes_with_video_control(
         );
     }
 
+    if let OutputFormat::Ffmpeg(format) = target {
+        if format.spec().kind == FfmpegKind::Image {
+            if matches!(extension.as_str(), "svg" | "svgz") {
+                let png = convert_bytes_with_video_control(
+                    input_name,
+                    input,
+                    OutputFormat::Png,
+                    options,
+                    video,
+                    control.as_deref_mut(),
+                )?;
+                let stem = Path::new(input_name)
+                    .file_stem()
+                    .map(|stem| stem.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "converted".to_owned());
+                return crate::video::convert_ffmpeg_image(
+                    &format!("{stem}.png"),
+                    &png[0].bytes,
+                    target,
+                    video,
+                    control,
+                );
+            }
+            if is_image_input_extension(&extension) || is_video_input_extension(&extension) {
+                return crate::video::convert_ffmpeg_image(
+                    input_name, input, target, video, control,
+                );
+            }
+            return Err(unsupported(&extension, target));
+        }
+    }
+
     // A GIF or APNG from a video is an animation, not a single frame, so it
     // goes to the video encoder instead of the thumbnail path below.
     if matches!(target, OutputFormat::Gif | OutputFormat::Apng)
@@ -602,7 +635,8 @@ pub fn convert_bytes_with_video_control(
         && (matches!(
             target,
             OutputFormat::M4a | OutputFormat::Aac | OutputFormat::Ac3
-        ) || is_ffmpeg_audio_extension(&extension))
+        ) || target.is_ffmpeg_target()
+            || is_ffmpeg_audio_extension(&extension))
     {
         if !is_audio_extension(&extension) {
             return Err(unsupported(&extension, target));

@@ -663,6 +663,8 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "har" => InputFormat::Har,
         "db" => InputFormat::Sqlite,
         "itdb" => InputFormat::Itdb,
+        _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
+        _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,
         _ => return None,
     })
 }

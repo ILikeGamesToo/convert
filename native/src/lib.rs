@@ -16,6 +16,7 @@ mod ebook_pdf;
 mod eps;
 mod error;
 mod ffmpeg;
+mod ffmpeg_formats;
 mod fonts;
 mod format;
 mod html_pdf;
@@ -62,6 +63,7 @@ pub use convert::{
 };
 pub use document::{PdfImageFit, PdfOrientation, PdfPageSize};
 pub use error::ConvertError;
+pub use ffmpeg_formats::{FfmpegFormat, FfmpegKind};
 pub use format::{native_format_registry, FormatHandler, OutputFormat};
 pub use input_extensions::supported_input_extensions;
 pub use options::ConversionOptions;
