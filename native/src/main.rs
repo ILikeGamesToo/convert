@@ -491,7 +491,34 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Ai
         | OutputFormat::Latex
         | OutputFormat::Rtf
-        | OutputFormat::Bbcode => FormatCategory::Document,
+        | OutputFormat::Bbcode
+        | OutputFormat::Man
+        | OutputFormat::AsciiDoc
+        | OutputFormat::Ansi
+        | OutputFormat::Bibtex
+        | OutputFormat::Djot
+        | OutputFormat::DokuWiki
+        | OutputFormat::Fb2
+        | OutputFormat::Fodt
+        | OutputFormat::Haddock
+        | OutputFormat::Icml
+        | OutputFormat::Ipynb
+        | OutputFormat::Jira
+        | OutputFormat::Markua
+        | OutputFormat::Mathml
+        | OutputFormat::Ms
+        | OutputFormat::Muse
+        | OutputFormat::Odt
+        | OutputFormat::Opml
+        | OutputFormat::Org
+        | OutputFormat::Rst
+        | OutputFormat::T2t
+        | OutputFormat::Texi
+        | OutputFormat::Textile
+        | OutputFormat::Typst
+        | OutputFormat::Wiki
+        | OutputFormat::Xwiki
+        | OutputFormat::Zimwiki => FormatCategory::Document,
         OutputFormat::Text
         | OutputFormat::TextUtf8NoBom
         | OutputFormat::TextUtf8Bom
@@ -761,6 +788,33 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Docx => "DOCX",
         OutputFormat::Pptx => "PPTX",
         OutputFormat::Xlsx => "XLSX",
+        OutputFormat::Man => "1",
+        OutputFormat::AsciiDoc => "ADOC",
+        OutputFormat::Ansi => "ANSI",
+        OutputFormat::Bibtex => "BIB",
+        OutputFormat::Djot => "DJ",
+        OutputFormat::DokuWiki => "DOKUWIKI",
+        OutputFormat::Fb2 => "FB2",
+        OutputFormat::Fodt => "FODT",
+        OutputFormat::Haddock => "HADDOCK",
+        OutputFormat::Icml => "ICML",
+        OutputFormat::Ipynb => "IPYNB",
+        OutputFormat::Jira => "JIRA",
+        OutputFormat::Markua => "MARKUA",
+        OutputFormat::Mathml => "MML",
+        OutputFormat::Ms => "MS",
+        OutputFormat::Muse => "MUSE",
+        OutputFormat::Odt => "ODT",
+        OutputFormat::Opml => "OPML",
+        OutputFormat::Org => "ORG",
+        OutputFormat::Rst => "RST",
+        OutputFormat::T2t => "T2T",
+        OutputFormat::Texi => "TEXI",
+        OutputFormat::Textile => "TEXTILE",
+        OutputFormat::Typst => "TYP",
+        OutputFormat::Wiki => "WIKI",
+        OutputFormat::Xwiki => "XWIKI",
+        OutputFormat::Zimwiki => "ZIMWIKI",
         OutputFormat::Ffmpeg(format) => format.spec().extension_upper,
     }
 }
@@ -930,6 +984,33 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Docx => "Word document",
         OutputFormat::Pptx => "PowerPoint presentation (page images)",
         OutputFormat::Xlsx => "Excel workbook",
+        OutputFormat::Man
+        | OutputFormat::AsciiDoc
+        | OutputFormat::Ansi
+        | OutputFormat::Bibtex
+        | OutputFormat::Djot
+        | OutputFormat::DokuWiki
+        | OutputFormat::Fb2
+        | OutputFormat::Fodt
+        | OutputFormat::Haddock
+        | OutputFormat::Icml
+        | OutputFormat::Ipynb
+        | OutputFormat::Jira
+        | OutputFormat::Markua
+        | OutputFormat::Mathml
+        | OutputFormat::Ms
+        | OutputFormat::Muse
+        | OutputFormat::Odt
+        | OutputFormat::Opml
+        | OutputFormat::Org
+        | OutputFormat::Rst
+        | OutputFormat::T2t
+        | OutputFormat::Texi
+        | OutputFormat::Textile
+        | OutputFormat::Typst
+        | OutputFormat::Wiki
+        | OutputFormat::Xwiki
+        | OutputFormat::Zimwiki => format.label(),
         OutputFormat::Ffmpeg(format) => format.spec().label,
     }
 }
@@ -5759,6 +5840,33 @@ fn main() {
                 OutputFormat::Latex,
                 OutputFormat::Rtf,
                 OutputFormat::Bbcode,
+                OutputFormat::Man,
+                OutputFormat::AsciiDoc,
+                OutputFormat::Ansi,
+                OutputFormat::Bibtex,
+                OutputFormat::Djot,
+                OutputFormat::DokuWiki,
+                OutputFormat::Fb2,
+                OutputFormat::Fodt,
+                OutputFormat::Haddock,
+                OutputFormat::Icml,
+                OutputFormat::Ipynb,
+                OutputFormat::Jira,
+                OutputFormat::Markua,
+                OutputFormat::Mathml,
+                OutputFormat::Ms,
+                OutputFormat::Muse,
+                OutputFormat::Odt,
+                OutputFormat::Opml,
+                OutputFormat::Org,
+                OutputFormat::Rst,
+                OutputFormat::T2t,
+                OutputFormat::Texi,
+                OutputFormat::Textile,
+                OutputFormat::Typst,
+                OutputFormat::Wiki,
+                OutputFormat::Xwiki,
+                OutputFormat::Zimwiki,
                 OutputFormat::Json5,
                 OutputFormat::Jsonc,
                 OutputFormat::Ini,
@@ -5856,6 +5964,33 @@ fn main() {
                 OutputFormat::Latex,
                 OutputFormat::Rtf,
                 OutputFormat::Bbcode,
+                OutputFormat::Man,
+                OutputFormat::AsciiDoc,
+                OutputFormat::Ansi,
+                OutputFormat::Bibtex,
+                OutputFormat::Djot,
+                OutputFormat::DokuWiki,
+                OutputFormat::Fb2,
+                OutputFormat::Fodt,
+                OutputFormat::Haddock,
+                OutputFormat::Icml,
+                OutputFormat::Ipynb,
+                OutputFormat::Jira,
+                OutputFormat::Markua,
+                OutputFormat::Mathml,
+                OutputFormat::Ms,
+                OutputFormat::Muse,
+                OutputFormat::Odt,
+                OutputFormat::Opml,
+                OutputFormat::Org,
+                OutputFormat::Rst,
+                OutputFormat::T2t,
+                OutputFormat::Texi,
+                OutputFormat::Textile,
+                OutputFormat::Typst,
+                OutputFormat::Wiki,
+                OutputFormat::Xwiki,
+                OutputFormat::Zimwiki,
             ]
         );
     }
@@ -5925,6 +6060,33 @@ fn main() {
                 OutputFormat::Latex,
                 OutputFormat::Rtf,
                 OutputFormat::Bbcode,
+                OutputFormat::Man,
+                OutputFormat::AsciiDoc,
+                OutputFormat::Ansi,
+                OutputFormat::Bibtex,
+                OutputFormat::Djot,
+                OutputFormat::DokuWiki,
+                OutputFormat::Fb2,
+                OutputFormat::Fodt,
+                OutputFormat::Haddock,
+                OutputFormat::Icml,
+                OutputFormat::Ipynb,
+                OutputFormat::Jira,
+                OutputFormat::Markua,
+                OutputFormat::Mathml,
+                OutputFormat::Ms,
+                OutputFormat::Muse,
+                OutputFormat::Odt,
+                OutputFormat::Opml,
+                OutputFormat::Org,
+                OutputFormat::Rst,
+                OutputFormat::T2t,
+                OutputFormat::Texi,
+                OutputFormat::Textile,
+                OutputFormat::Typst,
+                OutputFormat::Wiki,
+                OutputFormat::Xwiki,
+                OutputFormat::Zimwiki,
                 OutputFormat::Exr,
                 OutputFormat::Jp2,
                 OutputFormat::J2k,
@@ -6913,6 +7075,33 @@ fn main() {
             OutputFormat::Docx,
             OutputFormat::Xlsx,
             OutputFormat::Latex,
+            OutputFormat::Man,
+            OutputFormat::AsciiDoc,
+            OutputFormat::Ansi,
+            OutputFormat::Bibtex,
+            OutputFormat::Djot,
+            OutputFormat::DokuWiki,
+            OutputFormat::Fb2,
+            OutputFormat::Fodt,
+            OutputFormat::Haddock,
+            OutputFormat::Icml,
+            OutputFormat::Ipynb,
+            OutputFormat::Jira,
+            OutputFormat::Markua,
+            OutputFormat::Mathml,
+            OutputFormat::Ms,
+            OutputFormat::Muse,
+            OutputFormat::Odt,
+            OutputFormat::Opml,
+            OutputFormat::Org,
+            OutputFormat::Rst,
+            OutputFormat::T2t,
+            OutputFormat::Texi,
+            OutputFormat::Textile,
+            OutputFormat::Typst,
+            OutputFormat::Wiki,
+            OutputFormat::Xwiki,
+            OutputFormat::Zimwiki,
             OutputFormat::Json5,
             OutputFormat::Jsonc,
             OutputFormat::Ini,

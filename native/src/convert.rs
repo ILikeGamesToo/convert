@@ -210,11 +210,25 @@ pub fn convert_bytes_with_video_control(
         )?;
         return crate::rtf_write::convert(input_name, &String::from_utf8_lossy(&html[0].bytes));
     }
+    if crate::markup::is_markup_output(target) {
+        let html = convert_bytes_with_video_control(
+            input_name,
+            input,
+            OutputFormat::Html,
+            options,
+            video,
+            control.as_deref_mut(),
+        )?;
+        return crate::markup::write_output(input_name, &html[0].bytes, target, options);
+    }
     if is_rtf_extension(&extension) {
         return crate::rtf::convert(input_name, input, target, options);
     }
     if is_latex_extension(&extension) {
         return crate::latex::convert(input_name, input, target, options);
+    }
+    if crate::markup::is_markup_input_extension(&extension) {
+        return crate::markup::convert(input_name, input, &extension, target, options);
     }
     // Ebooks are containers whose own formats are text and markup, so they are
     // routed before the text handler: the container decides what is inside, and

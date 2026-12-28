@@ -7,8 +7,8 @@ use crate::input_format;
 use crate::shared::{
     file_extension, is_archive_name, is_audio_extension, is_data_extension, is_database_extension,
     is_ebook_extension, is_epub_extension, is_font_extension, is_html_extension,
-    is_image_input_extension, is_latex_extension, is_markdown_extension, is_office_extension,
-    is_pdf_extension, is_rtf_extension, is_video_input_extension,
+    is_image_input_extension, is_latex_extension, is_markdown_extension, is_markup_extension,
+    is_office_extension, is_pdf_extension, is_rtf_extension, is_video_input_extension,
 };
 use crate::video::{native_video_routes, video_container_source, VideoRouteInfo};
 use serde::{Deserialize, Serialize};
@@ -136,6 +136,60 @@ pub enum OutputFormat {
     Rtf,
     /// BBCode markup.
     Bbcode,
+    /// roff man page.
+    Man,
+    /// AsciiDoc document.
+    AsciiDoc,
+    /// ANSI terminal text.
+    Ansi,
+    /// BibTeX bibliography.
+    Bibtex,
+    /// Djot markup.
+    Djot,
+    /// DokuWiki markup.
+    DokuWiki,
+    /// FictionBook2 ebook.
+    Fb2,
+    /// Flat OpenDocument text.
+    Fodt,
+    /// Haddock markup.
+    Haddock,
+    /// InDesign ICML.
+    Icml,
+    /// Jupyter notebook.
+    Ipynb,
+    /// Jira wiki markup.
+    Jira,
+    /// Markua markup.
+    Markua,
+    /// MathML document, written as HTML with MathML math like the site.
+    Mathml,
+    /// roff ms document.
+    Ms,
+    /// Muse markup.
+    Muse,
+    /// OpenDocument text.
+    Odt,
+    /// OPML outline.
+    Opml,
+    /// Org mode document.
+    Org,
+    /// reStructuredText.
+    Rst,
+    /// txt2tags.
+    T2t,
+    /// Texinfo.
+    Texi,
+    /// Textile markup.
+    Textile,
+    /// Typst document.
+    Typst,
+    /// MediaWiki markup.
+    Wiki,
+    /// XWiki markup.
+    Xwiki,
+    /// ZimWiki markup.
+    Zimwiki,
     /// JSON5 data.
     Json5,
     /// JSON with comments.
@@ -282,7 +336,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 249] = [
+    pub const ALL: [Self; 276] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -361,6 +415,33 @@ impl OutputFormat {
         Self::Latex,
         Self::Rtf,
         Self::Bbcode,
+        Self::Man,
+        Self::AsciiDoc,
+        Self::Ansi,
+        Self::Bibtex,
+        Self::Djot,
+        Self::DokuWiki,
+        Self::Fb2,
+        Self::Fodt,
+        Self::Haddock,
+        Self::Icml,
+        Self::Ipynb,
+        Self::Jira,
+        Self::Markua,
+        Self::Mathml,
+        Self::Ms,
+        Self::Muse,
+        Self::Odt,
+        Self::Opml,
+        Self::Org,
+        Self::Rst,
+        Self::T2t,
+        Self::Texi,
+        Self::Textile,
+        Self::Typst,
+        Self::Wiki,
+        Self::Xwiki,
+        Self::Zimwiki,
         Self::Json5,
         Self::Jsonc,
         Self::Ini,
@@ -614,6 +695,33 @@ impl OutputFormat {
             Self::Latex => "LaTeX document",
             Self::Rtf => "Rich Text Format document",
             Self::Bbcode => "BBCode markup",
+            Self::Man => "roff man page",
+            Self::AsciiDoc => "AsciiDoc document",
+            Self::Ansi => "ANSI terminal text",
+            Self::Bibtex => "BibTeX bibliography",
+            Self::Djot => "Djot markup",
+            Self::DokuWiki => "DokuWiki markup",
+            Self::Fb2 => "FictionBook2 ebook",
+            Self::Fodt => "Flat OpenDocument text",
+            Self::Haddock => "Haddock markup",
+            Self::Icml => "InDesign ICML",
+            Self::Ipynb => "Jupyter notebook",
+            Self::Jira => "Jira wiki markup",
+            Self::Markua => "Markua markup",
+            Self::Mathml => "MathML document",
+            Self::Ms => "roff ms document",
+            Self::Muse => "Muse markup",
+            Self::Odt => "OpenDocument text",
+            Self::Opml => "OPML outline",
+            Self::Org => "Org mode document",
+            Self::Rst => "reStructuredText",
+            Self::T2t => "txt2tags",
+            Self::Texi => "Texinfo",
+            Self::Textile => "Textile markup",
+            Self::Typst => "Typst document",
+            Self::Wiki => "MediaWiki markup",
+            Self::Xwiki => "XWiki markup",
+            Self::Zimwiki => "ZimWiki markup",
             Self::Json5 => "JSON5",
             Self::Jsonc => "JSON with comments",
             Self::Ini => "INI configuration",
@@ -959,6 +1067,33 @@ impl OutputFormat {
             Self::Latex => "tex",
             Self::Rtf => "rtf",
             Self::Bbcode => "bbcode",
+            Self::Man => "1",
+            Self::AsciiDoc => "adoc",
+            Self::Ansi => "ansi",
+            Self::Bibtex => "bib",
+            Self::Djot => "dj",
+            Self::DokuWiki => "dokuwiki",
+            Self::Fb2 => "fb2",
+            Self::Fodt => "fodt",
+            Self::Haddock => "haddock",
+            Self::Icml => "icml",
+            Self::Ipynb => "ipynb",
+            Self::Jira => "jira",
+            Self::Markua => "markua",
+            Self::Mathml => "mml",
+            Self::Ms => "ms",
+            Self::Muse => "muse",
+            Self::Odt => "odt",
+            Self::Opml => "opml",
+            Self::Org => "org",
+            Self::Rst => "rst",
+            Self::T2t => "t2t",
+            Self::Texi => "texi",
+            Self::Textile => "textile",
+            Self::Typst => "typ",
+            Self::Wiki => "wiki",
+            Self::Xwiki => "xwiki",
+            Self::Zimwiki => "zimwiki",
             Self::Json5 => "json5",
             Self::Jsonc => "jsonc",
             Self::Ini => "ini",
@@ -1084,6 +1219,14 @@ impl OutputFormat {
             "shell" => "sh",
             "c++" => "cpp",
             "sqlite3" | "sqlite" => "db",
+            "man" => "1",
+            "asciidoc" => "adoc",
+            "bibtex" => "bib",
+            "djot" => "dj",
+            "mathml" => "mml",
+            "texinfo" => "texi",
+            "typst" => "typ",
+            "mediawiki" => "wiki",
             _ => extension.as_str(),
         };
         Self::ALL
@@ -1111,6 +1254,9 @@ impl OutputFormat {
     /// Whether files with this name can be used as input for the format.
     pub fn supports_input(self, file_name: &str) -> bool {
         let extension = file_extension(file_name);
+        if is_markup_extension(&extension) && self.supports_markup_input() {
+            return true;
+        }
         match self {
             Self::Png | Self::Jpeg | Self::Webp | Self::Gif => {
                 is_image_input_extension(&extension)
@@ -1490,6 +1636,44 @@ impl OutputFormat {
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
             }
+            Self::Man
+            | Self::AsciiDoc
+            | Self::Ansi
+            | Self::Bibtex
+            | Self::Djot
+            | Self::DokuWiki
+            | Self::Fb2
+            | Self::Fodt
+            | Self::Haddock
+            | Self::Icml
+            | Self::Ipynb
+            | Self::Jira
+            | Self::Markua
+            | Self::Mathml
+            | Self::Ms
+            | Self::Muse
+            | Self::Odt
+            | Self::Opml
+            | Self::Org
+            | Self::Rst
+            | Self::T2t
+            | Self::Texi
+            | Self::Textile
+            | Self::Typst
+            | Self::Wiki
+            | Self::Xwiki
+            | Self::Zimwiki => {
+                is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_rtf_extension(&extension)
+                    || is_latex_extension(&extension)
+                    || is_epub_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_data_extension(&extension)
+                    || is_pdf_extension(&extension)
+                    || is_markup_extension(&extension)
+                    || extension == "txt"
+            }
             Self::Ffmpeg(format) => match format.spec().kind {
                 FfmpegKind::Audio => is_audio_extension(&extension),
                 FfmpegKind::Video => {
@@ -1502,6 +1686,40 @@ impl OutputFormat {
                 }
             },
         }
+    }
+
+    /// Whether a markup input can reach this target through the HTML
+    /// document pipeline.
+    fn supports_markup_input(self) -> bool {
+        (self.is_image_target() && !self.is_ffmpeg_target())
+            || matches!(
+                self,
+                Self::Pdf
+                    | Self::Text
+                    | Self::TextUtf8NoBom
+                    | Self::TextUtf8Bom
+                    | Self::TextUtf16Le
+                    | Self::TextUtf16Be
+                    | Self::TextUtf32Le
+                    | Self::TextUtf32Be
+                    | Self::Csv
+                    | Self::Json
+                    | Self::Xml
+                    | Self::Svg
+                    | Self::Svgz
+                    | Self::Epub
+                    | Self::Html
+                    | Self::Markdown
+                    | Self::Docx
+                    | Self::Pptx
+                    | Self::Xlsx
+                    | Self::Eps
+                    | Self::Latex
+                    | Self::Rtf
+                    | Self::Bbcode
+                    | Self::Cbz
+            )
+            || crate::markup::is_markup_output(self)
     }
 
     /// Whether this target is one of the FFmpeg formats in the dynamic table.
@@ -2431,7 +2649,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 249);
+        assert_eq!(OutputFormat::ALL.len(), 276);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));
@@ -2681,6 +2899,84 @@ mod tests {
                 video.outputs.contains(&target),
                 "{target:?} is missing from the Video row"
             );
+        }
+    }
+
+    #[test]
+    fn markup_outputs_are_registered_with_site_extensions() {
+        let outputs = [
+            (OutputFormat::Man, "1"),
+            (OutputFormat::AsciiDoc, "adoc"),
+            (OutputFormat::Ansi, "ansi"),
+            (OutputFormat::Bibtex, "bib"),
+            (OutputFormat::Djot, "dj"),
+            (OutputFormat::DokuWiki, "dokuwiki"),
+            (OutputFormat::Fb2, "fb2"),
+            (OutputFormat::Fodt, "fodt"),
+            (OutputFormat::Haddock, "haddock"),
+            (OutputFormat::Icml, "icml"),
+            (OutputFormat::Ipynb, "ipynb"),
+            (OutputFormat::Jira, "jira"),
+            (OutputFormat::Markua, "markua"),
+            (OutputFormat::Mathml, "mml"),
+            (OutputFormat::Ms, "ms"),
+            (OutputFormat::Muse, "muse"),
+            (OutputFormat::Odt, "odt"),
+            (OutputFormat::Opml, "opml"),
+            (OutputFormat::Org, "org"),
+            (OutputFormat::Rst, "rst"),
+            (OutputFormat::T2t, "t2t"),
+            (OutputFormat::Texi, "texi"),
+            (OutputFormat::Textile, "textile"),
+            (OutputFormat::Typst, "typ"),
+            (OutputFormat::Wiki, "wiki"),
+            (OutputFormat::Xwiki, "xwiki"),
+            (OutputFormat::Zimwiki, "zimwiki"),
+        ];
+        for (format, extension) in outputs {
+            assert_eq!(format.extension(), extension, "{format:?}");
+            assert_eq!(OutputFormat::from_extension(extension), Some(format));
+            assert!(format.supports_input("note.wiki"), "{format:?}");
+            assert!(format.supports_input("note.html"), "{format:?}");
+            assert!(format.supports_input("note.pdf"), "{format:?}");
+            assert!(!format.supports_input("photo.png"), "{format:?}");
+        }
+        for extension in [
+            "1",
+            "adoc",
+            "bib",
+            "bits",
+            "creole",
+            "dj",
+            "dokuwiki",
+            "endnotexml",
+            "fb2",
+            "fodt",
+            "haddock",
+            "ipynb",
+            "jira",
+            "mdoc",
+            "muse",
+            "opml",
+            "org",
+            "pod",
+            "ris",
+            "rst",
+            "t2t",
+            "textile",
+            "tikiwiki",
+            "twiki",
+            "vimwiki",
+            "wiki",
+        ] {
+            let name = format!("note.{extension}");
+            assert!(OutputFormat::Html.supports_input(&name), "{name}");
+            assert!(OutputFormat::Pdf.supports_input(&name), "{name}");
+            assert!(OutputFormat::Docx.supports_input(&name), "{name}");
+            assert!(OutputFormat::Markdown.supports_input(&name), "{name}");
+            assert!(OutputFormat::Odt.supports_input(&name), "{name}");
+            assert!(OutputFormat::Fb2.supports_input(&name), "{name}");
+            assert!(!OutputFormat::Mp3.supports_input(&name), "{name}");
         }
     }
 }

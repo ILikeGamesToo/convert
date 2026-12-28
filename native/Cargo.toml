@@ -148,6 +148,12 @@ quick-xml = "0.42"
 # HTML is read back into the same tree the HTML path uses, so there is one
 # XHTML writer for both.
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# Djot input is parsed by `jotdown` (MIT, pure Rust, no dependencies) and
+# rendered to HTML by its own renderer.
+jotdown = { version = "0.10", default-features = false, features = ["html"] }
+# Org-mode input is parsed by `orgize-ng` (MIT, pure Rust), the maintained fork
+# of `orgize`, and rendered to HTML by its own exporter.
+orgize-ng = "0.11"
 rav1d = { version = "1.1.0", default-features = false, features = [
     "bitdepth_8",
     "bitdepth_16",

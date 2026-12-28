@@ -30,6 +30,7 @@ pub mod input_extensions;
 pub mod input_format;
 mod latex;
 mod latex_write;
+mod markup;
 mod markup_pdf;
 mod office;
 mod office_pdf;

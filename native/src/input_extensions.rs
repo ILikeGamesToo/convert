@@ -727,6 +727,37 @@ pub const HTML_INPUT_EXTENSIONS: &[&str] = &["html", "htm", "xhtml"];
 /// Markdown documents, which are read as CommonMark.
 pub const MARKDOWN_INPUT_EXTENSIONS: &[&str] = &["md", "markdown"];
 
+/// The pandoc markup subset: wiki dialects, roff man pages, bibliographies and
+/// structured document formats read in pure Rust.
+pub const MARKUP_INPUT_EXTENSIONS: &[&str] = &[
+    "1",
+    "adoc",
+    "bib",
+    "bits",
+    "creole",
+    "dj",
+    "dokuwiki",
+    "endnotexml",
+    "fb2",
+    "fodt",
+    "haddock",
+    "ipynb",
+    "jira",
+    "mdoc",
+    "muse",
+    "opml",
+    "org",
+    "pod",
+    "ris",
+    "rst",
+    "t2t",
+    "textile",
+    "tikiwiki",
+    "twiki",
+    "vimwiki",
+    "wiki",
+];
+
 /// Archive extensions accepted for extraction and re-packing. The comic
 /// extensions name the same four containers: CBR is a RAR, CBZ a ZIP, CBT a
 /// TAR and CB7 a 7z.
@@ -761,6 +792,7 @@ pub fn supported_input_extensions() -> Vec<&'static str> {
         .chain(LATEX_INPUT_EXTENSIONS)
         .chain(HTML_INPUT_EXTENSIONS)
         .chain(MARKDOWN_INPUT_EXTENSIONS)
+        .chain(MARKUP_INPUT_EXTENSIONS)
     {
         // The video containers that carry audio appear in both lists, and the
         // file picker filter must not name an extension twice.

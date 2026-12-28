@@ -124,6 +124,7 @@ pub(crate) fn is_document_video_source(extension: &str) -> bool {
         || crate::office_pdf::supports_extension(extension)
         || is_html_extension(extension)
         || is_markdown_extension(extension)
+        || is_markup_extension(extension)
         || is_epub_extension(extension)
         || is_data_extension(extension)
         || extension == "txt"
@@ -162,6 +163,10 @@ pub(crate) fn is_html_extension(extension: &str) -> bool {
 
 pub(crate) fn is_markdown_extension(extension: &str) -> bool {
     input_extensions::MARKDOWN_INPUT_EXTENSIONS.contains(&extension)
+}
+
+pub(crate) fn is_markup_extension(extension: &str) -> bool {
+    input_extensions::MARKUP_INPUT_EXTENSIONS.contains(&extension)
 }
 
 /// HTML, XHTML, Markdown and EPUB: the documents whose text is read directly

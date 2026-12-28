@@ -125,8 +125,13 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         | "u8" | "vidc" => FormatIcon::Audio,
         // application/vnd.comicbook+zip
         "cbz" => FormatIcon::Zip,
-        // text/bbcode: the site's MIME fallback maps text/* to the document icon
-        "bbcode" => FormatIcon::Document,
+        // text/bbcode and the pandoc markup extensions the theme's table does
+        // not name: the site's MIME fallback maps text/* to the document icon,
+        // and the XML-based ones fall through to the document category.
+        "bbcode" | "fb2" | "org" | "wiki" | "dj" | "textile" | "t2t" | "creole" | "dokuwiki"
+        | "haddock" | "jira" | "muse" | "tikiwiki" | "twiki" | "vimwiki" | "1" | "ris" | "bits"
+        | "endnotexml" | "fodt" | "mml" | "icml" | "ansi" | "markua" | "texi" | "xwiki"
+        | "zimwiki" => FormatIcon::Document,
         // application/x-rpgmvp is not a MIME family the site maps, so its
         // FileIcon falls through to the category default for Category.IMAGE
         "rpgmvp" => FormatIcon::Image,

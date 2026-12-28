@@ -157,10 +157,36 @@ pub enum InputFormat {
     Pcl,
     Pfa,
     Pfb,
+    Man,
+    AsciiDoc,
+    Bibtex,
+    Bits,
+    Creole,
+    Djot,
+    DokuWiki,
+    EndNoteXml,
+    Fb2,
+    Fodt,
+    Haddock,
+    Ipynb,
+    Jira,
+    Mdoc,
+    Muse,
+    Opml,
+    Org,
+    Pod,
+    Ris,
+    Rst,
+    T2t,
+    Textile,
+    TikiWiki,
+    Twiki,
+    Vimwiki,
+    Wiki,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 117] = [
+    pub const SELECTABLE: [Self; 143] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -278,6 +304,32 @@ impl InputFormat {
         Self::Pcl,
         Self::Pfa,
         Self::Pfb,
+        Self::Man,
+        Self::AsciiDoc,
+        Self::Bibtex,
+        Self::Bits,
+        Self::Creole,
+        Self::Djot,
+        Self::DokuWiki,
+        Self::EndNoteXml,
+        Self::Fb2,
+        Self::Fodt,
+        Self::Haddock,
+        Self::Ipynb,
+        Self::Jira,
+        Self::Mdoc,
+        Self::Muse,
+        Self::Opml,
+        Self::Org,
+        Self::Pod,
+        Self::Ris,
+        Self::Rst,
+        Self::T2t,
+        Self::Textile,
+        Self::TikiWiki,
+        Self::Twiki,
+        Self::Vimwiki,
+        Self::Wiki,
     ];
 
     pub fn label(self) -> &'static str {
@@ -398,6 +450,32 @@ impl InputFormat {
             Self::Pcl => "PCL 5e raster graphics",
             Self::Pfa => "PostScript Type 1 font (ASCII)",
             Self::Pfb => "PostScript Type 1 font (binary)",
+            Self::Man => "roff man page",
+            Self::AsciiDoc => "AsciiDoc document",
+            Self::Bibtex => "BibTeX bibliography",
+            Self::Bits => "BITS XML (JATS)",
+            Self::Creole => "Creole 1.0 markup",
+            Self::Djot => "Djot markup",
+            Self::DokuWiki => "DokuWiki markup",
+            Self::EndNoteXml => "EndNote XML bibliography",
+            Self::Fb2 => "FictionBook2 ebook",
+            Self::Fodt => "Flat OpenDocument text",
+            Self::Haddock => "Haddock markup",
+            Self::Ipynb => "Jupyter notebook",
+            Self::Jira => "Jira wiki markup",
+            Self::Mdoc => "mdoc manual page",
+            Self::Muse => "Muse markup",
+            Self::Opml => "OPML outline",
+            Self::Org => "Org mode document",
+            Self::Pod => "Perl POD",
+            Self::Ris => "RIS bibliography",
+            Self::Rst => "reStructuredText",
+            Self::T2t => "txt2tags",
+            Self::Textile => "Textile markup",
+            Self::TikiWiki => "TikiWiki markup",
+            Self::Twiki => "TWiki markup",
+            Self::Vimwiki => "Vimwiki markup",
+            Self::Wiki => "MediaWiki markup",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -523,6 +601,32 @@ impl InputFormat {
             Self::Pcl => "Printer Command Language",
             Self::Pfa => "PostScript Type 1 font (ASCII)",
             Self::Pfb => "PostScript Type 1 font (binary)",
+            Self::Man => "roff man page",
+            Self::AsciiDoc => "AsciiDoc document",
+            Self::Bibtex => "BibTeX bibliography",
+            Self::Bits => "BITS XML, alias for JATS",
+            Self::Creole => "Creole 1.0 wiki markup",
+            Self::Djot => "Djot markup",
+            Self::DokuWiki => "DokuWiki markup",
+            Self::EndNoteXml => "EndNote XML bibliography",
+            Self::Fb2 => "FictionBook2 ebook",
+            Self::Fodt => "Flat OpenDocument text document",
+            Self::Haddock => "Haddock markup",
+            Self::Ipynb => "Jupyter notebook",
+            Self::Jira => "Jira/Confluence wiki markup",
+            Self::Mdoc => "mdoc manual page markup",
+            Self::Muse => "Emacs Muse markup",
+            Self::Opml => "Outline Processor Markup Language",
+            Self::Org => "Emacs Org mode",
+            Self::Pod => "Perl Plain Old Documentation",
+            Self::Ris => "Research Information Systems bibliography",
+            Self::Rst => "reStructuredText",
+            Self::T2t => "txt2tags markup",
+            Self::Textile => "Textile markup",
+            Self::TikiWiki => "TikiWiki markup",
+            Self::Twiki => "TWiki markup",
+            Self::Vimwiki => "Vimwiki markup",
+            Self::Wiki => "MediaWiki markup",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -645,6 +749,32 @@ impl InputFormat {
             Self::Pcl => "PCL",
             Self::Pfa => "PFA",
             Self::Pfb => "PFB",
+            Self::Man => "1",
+            Self::AsciiDoc => "ADOC",
+            Self::Bibtex => "BIB",
+            Self::Bits => "BITS",
+            Self::Creole => "CREOLE",
+            Self::Djot => "DJ",
+            Self::DokuWiki => "DOKUWIKI",
+            Self::EndNoteXml => "ENDNOTEXML",
+            Self::Fb2 => "FB2",
+            Self::Fodt => "FODT",
+            Self::Haddock => "HADDOCK",
+            Self::Ipynb => "IPYNB",
+            Self::Jira => "JIRA",
+            Self::Mdoc => "MDOC",
+            Self::Muse => "MUSE",
+            Self::Opml => "OPML",
+            Self::Org => "ORG",
+            Self::Pod => "POD",
+            Self::Ris => "RIS",
+            Self::Rst => "RST",
+            Self::T2t => "T2T",
+            Self::Textile => "TEXTILE",
+            Self::TikiWiki => "TIKIWIKI",
+            Self::Twiki => "TWIKI",
+            Self::Vimwiki => "VIMWIKI",
+            Self::Wiki => "WIKI",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -768,6 +898,32 @@ impl InputFormat {
             Self::Pcl => "pcl",
             Self::Pfa => "pfa",
             Self::Pfb => "pfb",
+            Self::Man => "1",
+            Self::AsciiDoc => "adoc",
+            Self::Bibtex => "bib",
+            Self::Bits => "bits",
+            Self::Creole => "creole",
+            Self::Djot => "dj",
+            Self::DokuWiki => "dokuwiki",
+            Self::EndNoteXml => "endnotexml",
+            Self::Fb2 => "fb2",
+            Self::Fodt => "fodt",
+            Self::Haddock => "haddock",
+            Self::Ipynb => "ipynb",
+            Self::Jira => "jira",
+            Self::Mdoc => "mdoc",
+            Self::Muse => "muse",
+            Self::Opml => "opml",
+            Self::Org => "org",
+            Self::Pod => "pod",
+            Self::Ris => "ris",
+            Self::Rst => "rst",
+            Self::T2t => "t2t",
+            Self::Textile => "textile",
+            Self::TikiWiki => "tikiwiki",
+            Self::Twiki => "twiki",
+            Self::Vimwiki => "vimwiki",
+            Self::Wiki => "wiki",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -978,6 +1134,24 @@ fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
     if lower_name.ends_with(".pcl") && crate::extra_images::is_pcl(bytes) {
         return InputFormat::Pcl;
     }
+    let head = bytes
+        .iter()
+        .position(|byte| !byte.is_ascii_whitespace())
+        .map(|position| &bytes[position..])
+        .unwrap_or(bytes);
+    if head.starts_with(b"<") {
+        for (suffix, format) in [
+            (".fb2", InputFormat::Fb2),
+            (".opml", InputFormat::Opml),
+            (".fodt", InputFormat::Fodt),
+            (".endnotexml", InputFormat::EndNoteXml),
+            (".bits", InputFormat::Bits),
+        ] {
+            if lower_name.ends_with(suffix) {
+                return format;
+            }
+        }
+    }
     if let Some(format) = sniff(bytes) {
         return format;
     }
@@ -1119,6 +1293,32 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "pcl" => InputFormat::Pcl,
         "pfa" => InputFormat::Pfa,
         "pfb" => InputFormat::Pfb,
+        "1" => InputFormat::Man,
+        "adoc" => InputFormat::AsciiDoc,
+        "bib" => InputFormat::Bibtex,
+        "bits" => InputFormat::Bits,
+        "creole" => InputFormat::Creole,
+        "dj" => InputFormat::Djot,
+        "dokuwiki" => InputFormat::DokuWiki,
+        "endnotexml" => InputFormat::EndNoteXml,
+        "fb2" => InputFormat::Fb2,
+        "fodt" => InputFormat::Fodt,
+        "haddock" => InputFormat::Haddock,
+        "ipynb" => InputFormat::Ipynb,
+        "jira" => InputFormat::Jira,
+        "mdoc" => InputFormat::Mdoc,
+        "muse" => InputFormat::Muse,
+        "opml" => InputFormat::Opml,
+        "org" => InputFormat::Org,
+        "pod" => InputFormat::Pod,
+        "ris" => InputFormat::Ris,
+        "rst" => InputFormat::Rst,
+        "t2t" => InputFormat::T2t,
+        "textile" => InputFormat::Textile,
+        "tikiwiki" => InputFormat::TikiWiki,
+        "twiki" => InputFormat::Twiki,
+        "vimwiki" => InputFormat::Vimwiki,
+        "wiki" => InputFormat::Wiki,
         _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
         _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,
         _ => return None,
@@ -1589,6 +1789,61 @@ mod tests {
         assert_eq!(
             common_format(&[InputFormat::Png, InputFormat::Jpeg]),
             InputFormat::Mixed
+        );
+    }
+
+    #[test]
+    fn detects_markup_inputs() {
+        let cases = [
+            ("page.1", InputFormat::Man),
+            ("page.adoc", InputFormat::AsciiDoc),
+            ("refs.bib", InputFormat::Bibtex),
+            ("paper.bits", InputFormat::Bits),
+            ("page.creole", InputFormat::Creole),
+            ("page.dj", InputFormat::Djot),
+            ("page.dokuwiki", InputFormat::DokuWiki),
+            ("refs.endnotexml", InputFormat::EndNoteXml),
+            ("book.fb2", InputFormat::Fb2),
+            ("page.fodt", InputFormat::Fodt),
+            ("page.haddock", InputFormat::Haddock),
+            ("notebook.ipynb", InputFormat::Ipynb),
+            ("page.jira", InputFormat::Jira),
+            ("page.mdoc", InputFormat::Mdoc),
+            ("page.muse", InputFormat::Muse),
+            ("outline.opml", InputFormat::Opml),
+            ("page.org", InputFormat::Org),
+            ("page.pod", InputFormat::Pod),
+            ("refs.ris", InputFormat::Ris),
+            ("page.rst", InputFormat::Rst),
+            ("page.t2t", InputFormat::T2t),
+            ("page.textile", InputFormat::Textile),
+            ("page.tikiwiki", InputFormat::TikiWiki),
+            ("page.twiki", InputFormat::Twiki),
+            ("page.vimwiki", InputFormat::Vimwiki),
+            ("page.wiki", InputFormat::Wiki),
+        ];
+        for (name, expected) in cases {
+            assert_eq!(detect_from_bytes(name, b""), expected, "{name}");
+        }
+        assert_eq!(
+            detect_from_bytes("book.fb2", b"<FictionBook/>"),
+            InputFormat::Fb2
+        );
+        assert_eq!(
+            detect_from_bytes("outline.opml", b"<opml version=\"2.0\"/>"),
+            InputFormat::Opml
+        );
+        assert_eq!(
+            detect_from_bytes("page.fodt", b"<office:document/>"),
+            InputFormat::Fodt
+        );
+        assert_eq!(
+            detect_from_bytes("refs.endnotexml", b"<xml><records/></xml>"),
+            InputFormat::EndNoteXml
+        );
+        assert_eq!(
+            detect_from_bytes("paper.bits", b"<article/>"),
+            InputFormat::Bits
         );
     }
 }
