@@ -44,7 +44,10 @@ fn list_formats_offers_pdf_for_html_and_markdown() {
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    for (label, extension) in [("HTML document", "html"), ("Markdown document", "md")] {
+    for (label, extension) in [
+        ("Hypertext Markup Language", "html"),
+        ("Markdown Document", "md"),
+    ] {
         let row = format!("{label}\t{extension}\t");
         let line = stdout
             .lines()

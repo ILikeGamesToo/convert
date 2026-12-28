@@ -633,85 +633,85 @@ impl OutputFormat {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Png => "PNG image",
-            Self::Jpeg => "JPEG image",
-            Self::Webp => "WebP image",
-            Self::Gif => "GIF image",
-            Self::Bmp => "BMP image",
-            Self::Tiff => "TIFF image",
-            Self::Ico => "ICO icon",
-            Self::Ppm => "PPM image",
-            Self::Pbm => "PBM image",
-            Self::Pgm => "PGM image",
-            Self::Pam => "PAM image",
-            Self::Tga => "TGA image",
-            Self::Qoi => "QOI image",
+            Self::Png => "Portable Network Graphics",
+            Self::Jpeg => "Joint Photographic Experts Group JFIF",
+            Self::Webp => "WebP",
+            Self::Gif => "CompuServe Graphics Interchange Format (GIF)",
+            Self::Bmp => "Microsoft Windows bitmap image",
+            Self::Tiff => "Tagged Image File Format",
+            Self::Ico => "Microsoft Windows ICO",
+            Self::Ppm => "Portable pixmap format (color)",
+            Self::Pbm => "Portable bitmap format (black and white)",
+            Self::Pgm => "Portable graymap format (gray scale)",
+            Self::Pam => "Common 2-dimensional bitmap format",
+            Self::Tga => "Truevision Targa image",
+            Self::Qoi => "Quite OK Image",
             Self::Hdr => "Radiance HDR image",
             Self::Farbfeld => "Farbfeld image",
-            Self::Pdf => "PDF document",
+            Self::Pdf => "Portable Document Format",
             Self::Pclm => "PCLm raster",
-            Self::Text => "Plain text",
-            Self::TextUtf8NoBom => "UTF-8 without BOM",
-            Self::TextUtf8Bom => "UTF-8 with BOM",
-            Self::TextUtf16Le => "UTF-16 LE",
-            Self::TextUtf16Be => "UTF-16 BE",
-            Self::TextUtf32Le => "UTF-32 LE",
-            Self::TextUtf32Be => "UTF-32 BE",
-            Self::Csv => "CSV",
-            Self::Json => "JSON",
-            Self::Xml => "XML document",
-            Self::Yaml => "YAML",
-            Self::Toml => "TOML",
-            Self::Wav => "WAV audio",
-            Self::Flac => "FLAC audio",
-            Self::Aiff => "AIFF audio",
-            Self::Au => "AU audio",
-            Self::Opus => "Opus audio",
-            Self::Mp3 => "MP3 audio",
-            Self::Ogg => "Ogg audio",
-            Self::M4a => "M4A audio",
-            Self::Aac => "AAC audio",
-            Self::Ac3 => "AC-3 audio",
-            Self::Mp4 => "MP4 video (stream copy)",
-            Self::Webm => "WebM video (stream copy)",
-            Self::Mov => "MOV video",
-            Self::Avi => "AVI video",
-            Self::Mkv => "Matroska video",
-            Self::Zip => "ZIP archive",
-            Self::Tar => "TAR archive",
-            Self::TarGz => "TAR.GZ archive",
+            Self::Text => "Plain Text",
+            Self::TextUtf8NoBom => "Plain Text (UTF-8 without BOM)",
+            Self::TextUtf8Bom => "Plain Text (UTF-8 with BOM)",
+            Self::TextUtf16Le => "Plain Text (UTF-16 LE)",
+            Self::TextUtf16Be => "Plain Text (UTF-16 BE)",
+            Self::TextUtf32Le => "Plain Text (UTF-32 LE)",
+            Self::TextUtf32Be => "Plain Text (UTF-32 BE)",
+            Self::Csv => "Comma Separated Values",
+            Self::Json => "JavaScript Object Notation",
+            Self::Xml => "Extensible Markup Language",
+            Self::Yaml => "YAML Ain't Markup Language",
+            Self::Toml => "Tom's Obvious, Minimal Language",
+            Self::Wav => "Waveform Audio File Format",
+            Self::Flac => "Free Lossless Audio Codec",
+            Self::Aiff => "Audio IFF",
+            Self::Au => "Sun AU",
+            Self::Opus => "Ogg Opus",
+            Self::Mp3 => "MP3 Audio",
+            Self::Ogg => "Ogg Audio",
+            Self::M4a => "MPEG-4 Audio",
+            Self::Aac => "raw ADTS AAC (Advanced Audio Coding)",
+            Self::Ac3 => "raw AC-3",
+            Self::Mp4 => "MPEG-4 Part 14",
+            Self::Webm => "Matroska / WebM / webm",
+            Self::Mov => "QuickTime / MOV",
+            Self::Avi => "AVI (Audio Video Interleaved)",
+            Self::Mkv => "Matroska / WebM",
+            Self::Zip => "ZIP Archive",
+            Self::Tar => "Tape Archive",
+            Self::TarGz => "gzip compressed tar archive",
             Self::Gzip => "GZIP compressed file",
-            Self::Cbz => "Comic book archive (CBZ)",
-            Self::Ttf => "TrueType font",
-            Self::Otf => "OpenType font",
-            Self::Woff => "WOFF font",
-            Self::Woff2 => "WOFF2 font",
-            Self::Svg => "SVG image",
-            Self::Svgz => "SVGZ image",
-            Self::Epub => "EPUB ebook",
-            Self::Html => "HTML document",
-            Self::Markdown => "Markdown document",
-            Self::Apng => "APNG image",
-            Self::Jxl => "JPEG XL image",
-            Self::Avif => "AVIF image",
-            Self::Gif87 => "GIF87a image",
-            Self::Jng => "JNG image",
-            Self::Dds => "DDS texture",
-            Self::Psd => "Photoshop PSD image",
-            Self::Icns => "Apple icon",
-            Self::Cur => "Windows cursor",
-            Self::Docx => "DOCX document",
-            Self::Pptx => "PPTX presentation",
-            Self::Xlsx => "Excel workbook",
-            Self::Ai => "Adobe Illustrator (PDF-compatible)",
+            Self::Cbz => "Comic Book Archive (ZIP)",
+            Self::Ttf => "TrueType Font",
+            Self::Otf => "OpenType Font",
+            Self::Woff => "Web Open Font Format",
+            Self::Woff2 => "Web Open Font Format 2.0",
+            Self::Svg => "Scalable Vector Graphics",
+            Self::Svgz => "Compressed Scalable Vector Graphics",
+            Self::Epub => "Electronic Publication",
+            Self::Html => "Hypertext Markup Language",
+            Self::Markdown => "Markdown Document",
+            Self::Apng => "Animated Portable Network Graphics",
+            Self::Jxl => "JPEG XL (ISO/IEC 18181)",
+            Self::Avif => "AV1 Image File Format",
+            Self::Gif87 => "CompuServe Graphics Interchange Format (GIF)",
+            Self::Jng => "JPEG Network Graphics",
+            Self::Dds => "Microsoft DirectDraw Surface",
+            Self::Psd => "Adobe Photoshop bitmap",
+            Self::Icns => "Apple Icon Image",
+            Self::Cur => "Microsoft Windows CUR",
+            Self::Docx => "WordprocessingML Document",
+            Self::Pptx => "PresentationML Presentation",
+            Self::Xlsx => "SpreadsheetML Workbook",
+            Self::Ai => "Adobe Illustrator CS2",
             Self::Eps => "Encapsulated PostScript",
-            Self::Ps => "PostScript document",
-            Self::Epi => "Encapsulated PostScript Interchange",
-            Self::Pcl => "PCL 5e raster graphics",
-            Self::Mpc => "ImageMagick pixel cache",
-            Self::Latex => "LaTeX document",
-            Self::Rtf => "Rich Text Format document",
-            Self::Bbcode => "BBCode markup",
+            Self::Ps => "PostScript",
+            Self::Epi => "Encapsulated PostScript Interchange format",
+            Self::Pcl => "Printer Control Language",
+            Self::Mpc => "Magick Pixel Cache image format",
+            Self::Latex => "LaTeX",
+            Self::Rtf => "Rich Text Format",
+            Self::Bbcode => "BBCode",
             Self::Man => "roff man page",
             Self::AsciiDoc => "AsciiDoc document",
             Self::Ansi => "ANSI terminal text",
@@ -740,91 +740,91 @@ impl OutputFormat {
             Self::Xwiki => "XWiki markup",
             Self::Zimwiki => "ZimWiki markup",
             Self::Json5 => "JSON5",
-            Self::Jsonc => "JSON with comments",
-            Self::Ini => "INI configuration",
+            Self::Jsonc => "JSON Comments",
+            Self::Ini => "Initialization file",
             Self::Jsonl => "JSON Lines",
-            Self::Bson => "BSON",
-            Self::Toon => "TOON",
-            Self::Pbf => "Protobuf binary",
-            Self::Lang => "Minecraft language file",
-            Self::Css => "CSS stylesheet",
-            Self::Sqlite => "SQLite database",
-            Self::Bat => "Windows batch script",
-            Self::C => "C source file",
-            Self::Cpp => "C++ source file",
-            Self::Cs => "C# source file",
-            Self::Go => "Go source file",
-            Self::Js => "JavaScript source file",
-            Self::Py => "Python script",
-            Self::Rs => "Rust source file",
-            Self::Sh => "Shell script",
-            Self::Wmv => "WMV video",
-            Self::Flv => "FLV video",
-            Self::Mpg => "MPEG video",
-            Self::Ts => "MPEG-TS video",
-            Self::Ogv => "Ogg video",
-            Self::ThreeGp => "3GP video",
-            Self::ThreeG2 => "3G2 video",
-            Self::Hevc => "HEVC video",
-            Self::H264 => "H.264 video",
-            Self::M4v => "M4V video",
-            Self::Vob => "VOB video",
-            Self::Mxf => "MXF video",
-            Self::Asf => "ASF video",
-            Self::Wtv => "WTV video",
-            Self::F4v => "F4V video",
-            Self::Dv => "DV video",
-            Self::Mjpg => "MJPEG video",
-            Self::Mpeg2Video => "MPEG-2 video",
-            Self::Vc1 => "VC-1 video",
-            Self::Vvc => "VVC video",
-            Self::Avs2 => "AVS2 video",
-            Self::Avs3 => "AVS3 video",
-            Self::CavsVideo => "CAVS video",
-            Self::Dirac => "Dirac video",
-            Self::Dnxhd => "DNxHD video",
-            Self::Evc => "EVC video",
-            Self::H261 => "H.261 video",
-            Self::H263 => "H.263 video",
-            Self::Nut => "NUT video",
-            Self::Rm => "RealMedia video",
-            Self::Roq => "id RoQ video",
-            Self::Swf => "SWF video",
-            Self::Yuv4MpegPipe => "YUV4MPEG video",
-            Self::Gxf => "GXF video",
-            Self::MxfD10 => "MXF D-10 video",
-            Self::Amv => "AMV video",
+            Self::Bson => "Binary JSON",
+            Self::Toon => "Token-Oriented Object Notation",
+            Self::Pbf => "Protobuf Binary Format",
+            Self::Lang => "Minecraft Language Localization File",
+            Self::Css => "CSS Stylesheet",
+            Self::Sqlite => "SQLite3",
+            Self::Bat => "Windows Batch file",
+            Self::C => "C Source File",
+            Self::Cpp => "C++ Source File",
+            Self::Cs => "C# Source File",
+            Self::Go => "Go Source File",
+            Self::Js => "Javascript Source File",
+            Self::Py => "Python Script",
+            Self::Rs => "Rust Source File",
+            Self::Sh => "Shell Script",
+            Self::Wmv => "Windows Media Video",
+            Self::Flv => "FLV (Flash Video)",
+            Self::Mpg => "MPEG-1 Systems / MPEG program stream",
+            Self::Ts => "MPEG-TS (MPEG-2 Transport Stream)",
+            Self::Ogv => "Ogg Video",
+            Self::ThreeGp => "3GPP Multimedia Container",
+            Self::ThreeG2 => "3GPP2 Multimedia Container",
+            Self::Hevc => "raw HEVC video",
+            Self::H264 => "raw H.264 video",
+            Self::M4v => "raw MPEG-4 video",
+            Self::Vob => "MPEG-2 PS (VOB)",
+            Self::Mxf => "MXF (Material eXchange Format)",
+            Self::Asf => "Windows Media Video (WMV)",
+            Self::Wtv => "Windows Television (WTV)",
+            Self::F4v => "F4V Adobe Flash Video",
+            Self::Dv => "DV (Digital Video)",
+            Self::Mjpg => "raw MJPEG video",
+            Self::Mpeg2Video => "raw MPEG-2 video",
+            Self::Vc1 => "raw VC-1 video",
+            Self::Vvc => "raw H.266/VVC video",
+            Self::Avs2 => "raw AVS2-P2/IEEE1857.4 video",
+            Self::Avs3 => "AVS3-P2/IEEE1857.10",
+            Self::CavsVideo => "raw Chinese AVS (Audio Video Standard) video",
+            Self::Dirac => "raw Dirac",
+            Self::Dnxhd => "raw DNxHD (SMPTE VC-3)",
+            Self::Evc => "raw EVC video",
+            Self::H261 => "raw H.261",
+            Self::H263 => "raw H.263",
+            Self::Nut => "NUT",
+            Self::Rm => "RealMedia",
+            Self::Roq => "raw id RoQ",
+            Self::Swf => "SWF (ShockWave Flash)",
+            Self::Yuv4MpegPipe => "YUV4MPEG pipe",
+            Self::Gxf => "GXF (General eXchange Format)",
+            Self::MxfD10 => "MXF (Material eXchange Format) D-10 Mapping",
+            Self::Amv => "AMV",
             Self::Ffmpeg(format) => format.spec().label,
-            Self::Exr => "EXR image",
-            Self::Jp2 => "JPEG 2000 JP2 image",
-            Self::J2k => "JPEG 2000 codestream",
-            Self::J2c => "JPEG 2000 codestream (J2C)",
-            Self::Jpc => "JPEG 2000 codestream (JPC)",
-            Self::Jpm => "JPEG 2000 JPM image",
-            Self::Jpt => "JPEG 2000 JPT image",
-            Self::Jps => "JPEG stereo image",
-            Self::Pcx => "PCX image",
-            Self::Xpm => "XPM image",
-            Self::Xbm => "XBM image",
-            Self::Wbmp => "WBMP image",
-            Self::Vst => "TGA image (VST)",
-            Self::Sgi => "SGI image",
-            Self::Sf3 => "SF3 image",
-            Self::Rgb => "Raw RGB image",
-            Self::Ras => "Sun Raster image",
-            Self::Ptif => "Pyramid TIFF image",
-            Self::Psb => "Photoshop PSB image",
-            Self::Pfm => "Portable float image",
-            Self::Pdb => "Palm Database ImageViewer image",
-            Self::Pct => "Apple PICT image",
-            Self::G3 => "Group 3 fax image",
-            Self::Group4 => "Group 4 fax image",
-            Self::Dpx => "DPX image",
-            Self::Aseprite => "Aseprite sprite",
-            Self::Ase => "Aseprite sprite (ASE)",
-            Self::Fits => "FITS image",
-            Self::Ani => "Windows animated cursor",
-            Self::Pnm => "Portable anymap image",
+            Self::Exr => "High Dynamic-range (HDR)",
+            Self::Jp2 => "JPEG-2000 File Format Syntax",
+            Self::J2k => "JPEG-2000 Code Stream Syntax",
+            Self::J2c => "JPEG-2000 Code Stream Syntax",
+            Self::Jpc => "JPEG-2000 Code Stream Syntax",
+            Self::Jpm => "JPEG-2000 File Format Syntax",
+            Self::Jpt => "JPEG-2000 File Format Syntax",
+            Self::Jps => "Joint Photographic Experts Group JFIF",
+            Self::Pcx => "ZSoft IBM PC Paintbrush",
+            Self::Xpm => "X Windows system pixmap (color)",
+            Self::Xbm => "X Windows system bitmap (black and white)",
+            Self::Wbmp => "Wireless Bitmap (level 0) image",
+            Self::Vst => "Microsoft Visio Template",
+            Self::Sgi => "Irix RGB image",
+            Self::Sf3 => "Simple File Format Family Images",
+            Self::Rgb => "Raw red, green, and blue samples",
+            Self::Ras => "SUN Rasterfile",
+            Self::Ptif => "Pyramid encoded TIFF",
+            Self::Psb => "Adobe Large Document Format",
+            Self::Pfm => "Portable float format",
+            Self::Pdb => "Palm Database ImageViewer Format",
+            Self::Pct => "Apple Macintosh QuickDraw/PICT",
+            Self::G3 => "Group 3 FAX",
+            Self::Group4 => "Raw CCITT Group4",
+            Self::Dpx => "SMPTE 268M-2003 (DPX 2.0)",
+            Self::Aseprite => "Aseprite Sprite Format",
+            Self::Ase => "Aseprite Sprite Format",
+            Self::Fits => "Flexible Image Transport System",
+            Self::Ani => "Microsoft Windows ANI",
+            Self::Pnm => "Portable anymap",
             Self::Pkm => "Portable arbitrary map (CMYK)",
             Self::Brarchive => "Minecraft Bedrock archive",
             Self::Cbt => "Comic book archive (CBT)",
@@ -2002,11 +2002,11 @@ mod tests {
     #[test]
     fn epub_html_and_markdown_route_between_the_text_formats() {
         assert_eq!(OutputFormat::Epub.extension(), "epub");
-        assert_eq!(OutputFormat::Epub.label(), "EPUB ebook");
+        assert_eq!(OutputFormat::Epub.label(), "Electronic Publication");
         assert_eq!(OutputFormat::Html.extension(), "html");
-        assert_eq!(OutputFormat::Html.label(), "HTML document");
+        assert_eq!(OutputFormat::Html.label(), "Hypertext Markup Language");
         assert_eq!(OutputFormat::Markdown.extension(), "md");
-        assert_eq!(OutputFormat::Markdown.label(), "Markdown document");
+        assert_eq!(OutputFormat::Markdown.label(), "Markdown Document");
 
         assert!(OutputFormat::Epub.supports_input("notes.txt"));
         assert!(OutputFormat::Epub.supports_input("page.html"));
@@ -2087,7 +2087,7 @@ mod tests {
     #[test]
     fn cbz_is_a_zip_comic_target_for_archives_and_documents() {
         assert_eq!(OutputFormat::Cbz.extension(), "cbz");
-        assert_eq!(OutputFormat::Cbz.label(), "Comic book archive (CBZ)");
+        assert_eq!(OutputFormat::Cbz.label(), "Comic Book Archive (ZIP)");
         assert!(OutputFormat::Cbz.supports_input("comic.cbr"));
         assert!(OutputFormat::Cbz.supports_input("comic.cb7"));
         assert!(OutputFormat::Cbz.supports_input("comic.cbz"));
@@ -2174,9 +2174,12 @@ mod tests {
     #[test]
     fn svg_and_svgz_are_one_format_each_with_routes_by_input_kind() {
         assert_eq!(OutputFormat::Svg.extension(), "svg");
-        assert_eq!(OutputFormat::Svg.label(), "SVG image");
+        assert_eq!(OutputFormat::Svg.label(), "Scalable Vector Graphics");
         assert_eq!(OutputFormat::Svgz.extension(), "svgz");
-        assert_eq!(OutputFormat::Svgz.label(), "SVGZ image");
+        assert_eq!(
+            OutputFormat::Svgz.label(),
+            "Compressed Scalable Vector Graphics"
+        );
         assert_eq!(OutputFormat::from_extension("svg"), Some(OutputFormat::Svg));
         assert_eq!(
             OutputFormat::from_extension("svgz"),
@@ -2266,7 +2269,10 @@ mod tests {
     #[test]
     fn apng_is_an_animated_png_target_for_image_inputs() {
         assert_eq!(OutputFormat::Apng.extension(), "apng");
-        assert_eq!(OutputFormat::Apng.label(), "APNG image");
+        assert_eq!(
+            OutputFormat::Apng.label(),
+            "Animated Portable Network Graphics"
+        );
         assert_eq!(
             OutputFormat::from_extension("apng"),
             Some(OutputFormat::Apng)
@@ -2295,7 +2301,7 @@ mod tests {
     #[test]
     fn jxl_is_an_image_target_for_image_inputs() {
         assert_eq!(OutputFormat::Jxl.extension(), "jxl");
-        assert_eq!(OutputFormat::Jxl.label(), "JPEG XL image");
+        assert_eq!(OutputFormat::Jxl.label(), "JPEG XL (ISO/IEC 18181)");
         assert_eq!(OutputFormat::from_extension("jxl"), Some(OutputFormat::Jxl));
         assert!(OutputFormat::Jxl.supports_input("photo.png"));
         assert!(OutputFormat::Jxl.supports_input("animation.gif"));
@@ -2320,7 +2326,7 @@ mod tests {
     #[test]
     fn avif_is_an_image_target_for_image_inputs() {
         assert_eq!(OutputFormat::Avif.extension(), "avif");
-        assert_eq!(OutputFormat::Avif.label(), "AVIF image");
+        assert_eq!(OutputFormat::Avif.label(), "AV1 Image File Format");
         assert_eq!(
             OutputFormat::from_extension("avif"),
             Some(OutputFormat::Avif)
@@ -2348,7 +2354,10 @@ mod tests {
     #[test]
     fn gif87_is_a_still_gif_target_for_image_inputs() {
         assert_eq!(OutputFormat::Gif87.extension(), "gif87");
-        assert_eq!(OutputFormat::Gif87.label(), "GIF87a image");
+        assert_eq!(
+            OutputFormat::Gif87.label(),
+            "CompuServe Graphics Interchange Format (GIF)"
+        );
         assert_eq!(
             OutputFormat::from_extension("gif87"),
             Some(OutputFormat::Gif87)
@@ -2371,7 +2380,7 @@ mod tests {
     #[test]
     fn jng_is_an_image_target_for_image_inputs() {
         assert_eq!(OutputFormat::Jng.extension(), "jng");
-        assert_eq!(OutputFormat::Jng.label(), "JNG image");
+        assert_eq!(OutputFormat::Jng.label(), "JPEG Network Graphics");
         assert_eq!(OutputFormat::from_extension("jng"), Some(OutputFormat::Jng));
         assert!(OutputFormat::Jng.supports_input("photo.png"));
         assert!(OutputFormat::Jng.supports_input("animation.gif"));
@@ -2396,7 +2405,7 @@ mod tests {
     #[test]
     fn docx_is_a_page_image_target_for_pdf_inputs() {
         assert_eq!(OutputFormat::Docx.extension(), "docx");
-        assert_eq!(OutputFormat::Docx.label(), "DOCX document");
+        assert_eq!(OutputFormat::Docx.label(), "WordprocessingML Document");
         assert_eq!(
             OutputFormat::from_extension("docx"),
             Some(OutputFormat::Docx)
@@ -2450,10 +2459,7 @@ mod tests {
     #[test]
     fn ai_is_a_pdf_compatible_document_target() {
         assert_eq!(OutputFormat::Ai.extension(), "ai");
-        assert_eq!(
-            OutputFormat::Ai.label(),
-            "Adobe Illustrator (PDF-compatible)"
-        );
+        assert_eq!(OutputFormat::Ai.label(), "Adobe Illustrator CS2");
         assert_eq!(OutputFormat::from_extension("ai"), Some(OutputFormat::Ai));
         assert!(OutputFormat::Ai.supports_input("report.pdf"));
         assert!(OutputFormat::Ai.supports_input("photo.png"));
@@ -2476,7 +2482,7 @@ mod tests {
     #[test]
     fn pptx_is_a_page_image_target_for_pdf_inputs() {
         assert_eq!(OutputFormat::Pptx.extension(), "pptx");
-        assert_eq!(OutputFormat::Pptx.label(), "PPTX presentation");
+        assert_eq!(OutputFormat::Pptx.label(), "PresentationML Presentation");
         assert_eq!(
             OutputFormat::from_extension("pptx"),
             Some(OutputFormat::Pptx)
@@ -2508,13 +2514,13 @@ mod tests {
     #[test]
     fn ogg_mov_and_avi_are_audio_and_video_targets() {
         assert_eq!(OutputFormat::Ogg.extension(), "ogg");
-        assert_eq!(OutputFormat::Ogg.label(), "Ogg audio");
+        assert_eq!(OutputFormat::Ogg.label(), "Ogg Audio");
         assert_eq!(OutputFormat::from_extension("ogg"), Some(OutputFormat::Ogg));
         assert_eq!(OutputFormat::Mov.extension(), "mov");
-        assert_eq!(OutputFormat::Mov.label(), "MOV video");
+        assert_eq!(OutputFormat::Mov.label(), "QuickTime / MOV");
         assert_eq!(OutputFormat::from_extension("mov"), Some(OutputFormat::Mov));
         assert_eq!(OutputFormat::Avi.extension(), "avi");
-        assert_eq!(OutputFormat::Avi.label(), "AVI video");
+        assert_eq!(OutputFormat::Avi.label(), "AVI (Audio Video Interleaved)");
         assert_eq!(OutputFormat::from_extension("avi"), Some(OutputFormat::Avi));
 
         assert!(OutputFormat::Ogg.supports_input("song.mp3"));
