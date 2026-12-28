@@ -1280,6 +1280,7 @@ dependencies = [
  "serde_json",
  "serde_yaml_ng",
  "sevenz-rust2",
+ "sootmark-sqlite",
  "symphonia",
  "tar",
  "thiserror 2.0.21",
@@ -5515,6 +5516,12 @@ checksum = "dd538fb6910ac1099850255cf94a94df6551fbdd602454387d0adb2d1ca6dead"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "sootmark-sqlite"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4734c8224fde044029a00acd3c79637162e9e4d258b3b683108993713d990dcb"
 
 [[package]]
 name = "spirv"

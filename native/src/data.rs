@@ -91,7 +91,7 @@ pub(crate) fn parse_data_to_json(
     text: &str,
 ) -> Result<serde_json::Value, ConvertError> {
     match extension {
-        "json" => Ok(serde_json::from_str(text)?),
+        "json" | "har" => Ok(serde_json::from_str(text)?),
         "json5" => parse_json5(text),
         "jsonc" => parse_jsonc(text),
         "jsonl" => parse_jsonl(text),
@@ -1581,6 +1581,20 @@ mod tests {
             value,
             serde_json::json!({"users":[{"id":1,"name":"Alice"},{"id":2,"name":"Bob"}]})
         );
+    }
+
+    #[test]
+    fn converts_har_as_json_data() {
+        let har = br#"{"log":{"version":"1.2","entries":[{"request":{"url":"https://example.com/a"},"response":{"content":{"text":"hello"}}}]}}"#;
+        let json = convert_bytes("capture.har", har, OutputFormat::Json).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json[0].bytes).unwrap();
+        assert_eq!(
+            value["log"]["entries"][0]["response"]["content"]["text"],
+            "hello"
+        );
+        let text = convert_bytes("capture.har", har, OutputFormat::Text).unwrap();
+        let text_value: serde_json::Value = serde_json::from_slice(&text[0].bytes).unwrap();
+        assert_eq!(text_value, value);
     }
 
     #[test]

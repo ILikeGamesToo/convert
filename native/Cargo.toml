@@ -139,6 +139,9 @@ sevenz-rust2 = { version = "0.25", default-features = false, features = [
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
+# Read-only SQLite database file reader (MIT OR Apache-2.0, pure Rust, no
+# dependencies). CSV -> db is written by `src/sqlite.rs`.
+sqlite_reader = { package = "sootmark-sqlite", version = "0.2" }
 symphonia = { version = "0.5", features = ["aac", "aiff", "alac", "isomp4", "mp3"] }
 tar = "0.4"
 thiserror = "2"

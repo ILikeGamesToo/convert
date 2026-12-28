@@ -37,6 +37,8 @@ pub enum ConvertError {
     Lang(String),
     #[error("could not compile the stylesheet: {0}")]
     Style(String),
+    #[error("could not read or write the SQLite database: {0}")]
+    Sqlite(String),
     #[error("multiple input files are named {0:?}")]
     DuplicateArchiveEntryName(String),
     #[error("no input files were provided")]

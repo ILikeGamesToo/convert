@@ -7,14 +7,20 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
     "gif87", "jng", "psd", "rpgmvp",
 ];
 
-/// Text and data extensions accepted by the conversion engine.
+/// Text and data extensions accepted by the conversion engine. HAR is a JSON
+/// document, so it takes the same data targets as the other JSON-based inputs.
 pub const DATA_INPUT_EXTENSIONS: &[&str] = &[
     "txt", "csv", "tsv", "json", "json5", "jsonc", "jsonl", "ini", "xml", "yaml", "yml", "toml",
-    "bson", "toon", "pbf", "lang",
+    "bson", "toon", "pbf", "lang", "har",
 ];
 
 /// Stylesheet extensions. CSS passes through; LESS and SCSS compile to CSS.
 pub const STYLE_INPUT_EXTENSIONS: &[&str] = &["css", "less", "scss"];
+
+/// SQLite database files. `db` is the generic extension and `itdb` is an
+/// iTunes library database; both are SQLite files. They become one CSV per
+/// table, and a CSV or TSV becomes a `db` database.
+pub const DATABASE_INPUT_EXTENSIONS: &[&str] = &["db", "itdb"];
 
 /// PDF documents. Their text is extracted for the text targets, and their pages
 /// are rasterised in-process for the image targets.
@@ -92,6 +98,7 @@ pub fn supported_input_extensions() -> Vec<&'static str> {
         .iter()
         .chain(DATA_INPUT_EXTENSIONS)
         .chain(STYLE_INPUT_EXTENSIONS)
+        .chain(DATABASE_INPUT_EXTENSIONS)
         .chain(PDF_INPUT_EXTENSIONS)
         .chain(AUDIO_INPUT_EXTENSIONS)
         .chain(VIDEO_INPUT_EXTENSIONS)

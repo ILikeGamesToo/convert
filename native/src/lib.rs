@@ -39,6 +39,8 @@ mod rpgmvp;
 mod rtf;
 mod rtf_write;
 mod shared;
+mod source;
+mod sqlite;
 mod streaming;
 mod style;
 #[cfg(test)]

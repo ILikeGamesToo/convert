@@ -82,6 +82,10 @@ pub(crate) fn is_style_extension(extension: &str) -> bool {
     input_extensions::STYLE_INPUT_EXTENSIONS.contains(&extension)
 }
 
+pub(crate) fn is_database_extension(extension: &str) -> bool {
+    input_extensions::DATABASE_INPUT_EXTENSIONS.contains(&extension)
+}
+
 pub(crate) fn is_audio_extension(extension: &str) -> bool {
     input_extensions::AUDIO_INPUT_EXTENSIONS.contains(&extension)
 }

@@ -4,10 +4,10 @@
 
 use crate::input_format;
 use crate::shared::{
-    file_extension, is_archive_name, is_audio_extension, is_data_extension, is_ebook_extension,
-    is_epub_extension, is_font_extension, is_html_extension, is_image_input_extension,
-    is_latex_extension, is_markdown_extension, is_office_extension, is_pdf_extension,
-    is_rtf_extension, is_video_input_extension,
+    file_extension, is_archive_name, is_audio_extension, is_data_extension, is_database_extension,
+    is_ebook_extension, is_epub_extension, is_font_extension, is_html_extension,
+    is_image_input_extension, is_latex_extension, is_markdown_extension, is_office_extension,
+    is_pdf_extension, is_rtf_extension, is_video_input_extension,
 };
 use crate::video::{native_video_routes, video_container_source, VideoRouteInfo};
 use serde::{Deserialize, Serialize};
@@ -145,10 +145,30 @@ pub enum OutputFormat {
     Lang,
     /// CSS stylesheet.
     Css,
+    /// SQLite database.
+    Sqlite,
+    /// Windows batch script.
+    Bat,
+    /// C source file.
+    C,
+    /// C++ source file.
+    Cpp,
+    /// C# source file.
+    Cs,
+    /// Go source file.
+    Go,
+    /// JavaScript source file.
+    Js,
+    /// Python script.
+    Py,
+    /// Rust source file.
+    Rs,
+    /// Shell script.
+    Sh,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 83] = [
+    pub const ALL: [Self; 93] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -232,6 +252,16 @@ impl OutputFormat {
         Self::Pbf,
         Self::Lang,
         Self::Css,
+        Self::Sqlite,
+        Self::Bat,
+        Self::C,
+        Self::Cpp,
+        Self::Cs,
+        Self::Go,
+        Self::Js,
+        Self::Py,
+        Self::Rs,
+        Self::Sh,
     ];
 
     pub fn label(self) -> &'static str {
@@ -319,6 +349,16 @@ impl OutputFormat {
             Self::Pbf => "Protobuf binary",
             Self::Lang => "Minecraft language file",
             Self::Css => "CSS stylesheet",
+            Self::Sqlite => "SQLite database",
+            Self::Bat => "Windows batch script",
+            Self::C => "C source file",
+            Self::Cpp => "C++ source file",
+            Self::Cs => "C# source file",
+            Self::Go => "Go source file",
+            Self::Js => "JavaScript source file",
+            Self::Py => "Python script",
+            Self::Rs => "Rust source file",
+            Self::Sh => "Shell script",
         }
     }
 
@@ -491,6 +531,16 @@ impl OutputFormat {
             Self::Pbf => "pbf",
             Self::Lang => "lang",
             Self::Css => "css",
+            Self::Sqlite => "db",
+            Self::Bat => "bat",
+            Self::C => "c",
+            Self::Cpp => "cpp",
+            Self::Cs => "cs",
+            Self::Go => "go",
+            Self::Js => "js",
+            Self::Py => "py",
+            Self::Rs => "rs",
+            Self::Sh => "sh",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -518,12 +568,36 @@ impl OutputFormat {
             "text" => "txt",
             "htm" | "xhtml" => "html",
             "markdown" => "md",
+            "batch" => "bat",
+            "python" => "py",
+            "javascript" => "js",
+            "rust" => "rs",
+            "csharp" => "cs",
+            "shell" => "sh",
+            "c++" => "cpp",
+            "sqlite3" | "sqlite" => "db",
             _ => extension.as_str(),
         };
         Self::ALL
             .iter()
             .copied()
             .find(|format| format.extension() == normalized)
+    }
+
+    /// Whether this target is one of the text-to-source code generators.
+    pub fn is_text_source(self) -> bool {
+        matches!(
+            self,
+            Self::Bat
+                | Self::C
+                | Self::Cpp
+                | Self::Cs
+                | Self::Go
+                | Self::Js
+                | Self::Py
+                | Self::Rs
+                | Self::Sh
+        )
     }
 
     /// Whether files with this name can be used as input for the format.
@@ -624,7 +698,16 @@ impl OutputFormat {
                     || is_latex_extension(&extension)
                     || is_image_input_extension(&extension)
             }
-            Self::Csv | Self::Json => {
+            Self::Csv => {
+                is_data_extension(&extension)
+                    || is_database_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_pdf_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_rtf_extension(&extension)
+            }
+            Self::Json => {
                 is_data_extension(&extension)
                     || is_office_extension(&extension)
                     || is_pdf_extension(&extension)
@@ -650,6 +733,18 @@ impl OutputFormat {
             | Self::Pbf
             | Self::Lang => is_data_extension(&extension),
             Self::Css => crate::shared::is_style_extension(&extension),
+            Self::Sqlite => {
+                matches!(extension.as_str(), "csv" | "tsv") || is_database_extension(&extension)
+            }
+            Self::Bat
+            | Self::C
+            | Self::Cpp
+            | Self::Cs
+            | Self::Go
+            | Self::Js
+            | Self::Py
+            | Self::Rs
+            | Self::Sh => extension == "txt",
             Self::TextUtf8NoBom
             | Self::TextUtf8Bom
             | Self::TextUtf16Le
@@ -1553,5 +1648,90 @@ mod tests {
         assert!(avi.video_codecs.is_empty());
         assert!(avi.audio_codecs.is_empty());
         assert_eq!(avi.fallback, None);
+    }
+
+    #[test]
+    fn data_database_and_source_formats_are_registered() {
+        assert_eq!(OutputFormat::Sqlite.extension(), "db");
+        assert_eq!(
+            OutputFormat::from_extension("sqlite3"),
+            Some(OutputFormat::Sqlite)
+        );
+        assert!(OutputFormat::Sqlite.supports_input("people.csv"));
+        assert!(OutputFormat::Sqlite.supports_input("people.tsv"));
+        assert!(OutputFormat::Sqlite.supports_input("people.db"));
+        assert!(OutputFormat::Sqlite.supports_input("library.itdb"));
+        assert!(!OutputFormat::Sqlite.supports_input("people.json"));
+        assert!(OutputFormat::Csv.supports_input("people.db"));
+        assert!(OutputFormat::Csv.supports_input("library.itdb"));
+        assert!(!OutputFormat::Json.supports_input("people.db"));
+
+        for (extension, format) in [
+            ("bat", OutputFormat::Bat),
+            ("c", OutputFormat::C),
+            ("cpp", OutputFormat::Cpp),
+            ("cs", OutputFormat::Cs),
+            ("go", OutputFormat::Go),
+            ("js", OutputFormat::Js),
+            ("py", OutputFormat::Py),
+            ("rs", OutputFormat::Rs),
+            ("sh", OutputFormat::Sh),
+        ] {
+            assert_eq!(OutputFormat::from_extension(extension), Some(format));
+            assert!(format.supports_input("notes.txt"), "{extension}");
+            assert!(!format.supports_input("data.json"), "{extension}");
+            assert!(format.is_text_source());
+        }
+        assert_eq!(
+            OutputFormat::from_extension("python"),
+            Some(OutputFormat::Py)
+        );
+        assert_eq!(
+            OutputFormat::from_extension("batch"),
+            Some(OutputFormat::Bat)
+        );
+        assert_eq!(
+            OutputFormat::from_extension("csharp"),
+            Some(OutputFormat::Cs)
+        );
+        assert_eq!(
+            OutputFormat::from_extension("javascript"),
+            Some(OutputFormat::Js)
+        );
+        assert_eq!(OutputFormat::from_extension("rust"), Some(OutputFormat::Rs));
+        assert_eq!(
+            OutputFormat::from_extension("shell"),
+            Some(OutputFormat::Sh)
+        );
+        assert_eq!(OutputFormat::from_extension("c++"), Some(OutputFormat::Cpp));
+
+        let registry = native_format_registry();
+        let handler = |input| {
+            registry
+                .iter()
+                .find(|handler| handler.input == input)
+                .unwrap()
+        };
+        let har = handler(input_format::InputFormat::Har);
+        assert_eq!(har.canonical_extension, Some("har"));
+        assert!(har.outputs.contains(&OutputFormat::Json));
+        let sqlite = handler(input_format::InputFormat::Sqlite);
+        assert_eq!(sqlite.canonical_extension, Some("db"));
+        assert!(sqlite.outputs.contains(&OutputFormat::Csv));
+        assert!(sqlite.outputs.contains(&OutputFormat::Sqlite));
+        let itdb = handler(input_format::InputFormat::Itdb);
+        assert_eq!(itdb.canonical_extension, Some("itdb"));
+        assert!(itdb.outputs.contains(&OutputFormat::Csv));
+        assert!(itdb.outputs.contains(&OutputFormat::Sqlite));
+        let text = handler(input_format::InputFormat::Text);
+        for target in [
+            OutputFormat::Bat,
+            OutputFormat::C,
+            OutputFormat::Py,
+            OutputFormat::Rs,
+        ] {
+            assert!(text.outputs.contains(&target));
+        }
+        assert!(!text.outputs.contains(&OutputFormat::Sqlite));
     }
 }

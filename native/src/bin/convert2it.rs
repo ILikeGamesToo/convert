@@ -131,7 +131,11 @@ fn print_format_registry() {
     );
     println!();
     println!(
-        "Data: CSV, TSV, JSON, XML, YAML and TOML convert between each other. XML is read \
+        "Data: CSV, TSV, JSON, JSON5, JSONC, JSONL, XML, YAML, TOML, INI, BSON, TOON, PBF \
+         and Minecraft .lang convert between each other; HAR is read as JSON data. CSS \
+         passes through and LESS/SCSS compile to CSS. SQLite databases (db/itdb) become one \
+         CSV per table, and CSV/TSV becomes a SQLite database. Plain text becomes Python, \
+         JavaScript, C, C++, C#, Go, Rust, shell or Windows batch source. XML is read \
          into the website's parseXML shape (an array of elements with _tag, attributes and \
          _children) and written back with the fromJson rules; XML to CSV flattens repeated \
          elements into rows. CSV, TSV, JSON, XML, text, HTML/Markdown tables and \

@@ -21,7 +21,7 @@ use crate::office;
 use crate::options::ConversionOptions;
 use crate::pdf;
 use crate::shared::{
-    file_extension, is_archive_name, is_audio_extension, is_data_extension,
+    file_extension, is_archive_name, is_audio_extension, is_data_extension, is_database_extension,
     is_document_video_source, is_ebook_extension, is_epub_extension, is_ffmpeg_audio_extension,
     is_font_extension, is_html_extension, is_image_input_extension, is_latex_extension,
     is_markdown_extension, is_pdf_extension, is_rtf_extension, is_style_extension,
@@ -783,6 +783,14 @@ pub fn convert_bytes_with_video_control(
 
     if target == OutputFormat::Css || is_style_extension(&extension) {
         return crate::style::convert(input_name, input, target);
+    }
+
+    if target == OutputFormat::Sqlite || is_database_extension(&extension) {
+        return crate::sqlite::convert(input_name, input, target);
+    }
+
+    if target.is_text_source() {
+        return crate::source::convert(input_name, input, target);
     }
 
     convert_text(input_name, input, target)

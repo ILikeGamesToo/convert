@@ -134,6 +134,9 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // extension table and fall through to the site's category default for
         // Category.DATA, which is the JSON icon.
         "bson" | "pbf" => FormatIcon::Json,
+        // application/vnd.sqlite3 is not in the theme's extension table; the
+        // site's category default for Category.DATABASE is the database icon.
+        "itdb" => FormatIcon::Database,
         _ => return None,
     })
 }
@@ -356,6 +359,12 @@ mod tests {
         assert_eq!(for_output(OutputFormat::Psd), FormatIcon::AdobePhotoshop);
         assert_eq!(for_output(OutputFormat::Rtf), FormatIcon::Word);
         assert_eq!(for_output(OutputFormat::Xml), FormatIcon::Xml);
+        assert_eq!(for_output(OutputFormat::Sqlite), FormatIcon::Database);
+        assert_eq!(for_output(OutputFormat::Py), FormatIcon::Python);
+        assert_eq!(for_output(OutputFormat::Bat), FormatIcon::Console);
+        assert_eq!(for_input(InputFormat::Har), FormatIcon::Json);
+        assert_eq!(for_input(InputFormat::Sqlite), FormatIcon::Database);
+        assert_eq!(for_input(InputFormat::Itdb), FormatIcon::Database);
         assert_eq!(for_output(OutputFormat::Aac), FormatIcon::Audio);
         assert_eq!(for_output(OutputFormat::Ac3), FormatIcon::Audio);
         assert_eq!(for_output(OutputFormat::Aiff), FormatIcon::Audio);

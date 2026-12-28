@@ -103,12 +103,18 @@ pub enum InputFormat {
     Css,
     /// OpenDocument presentation.
     Odp,
+    /// HTTP Archive (HAR) JSON document.
+    Har,
+    /// SQLite database file.
+    Sqlite,
+    /// iTunes library database (SQLite).
+    Itdb,
     Any,
     Mixed,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 68] = [
+    pub const SELECTABLE: [Self; 71] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -177,6 +183,9 @@ impl InputFormat {
         Self::Lang,
         Self::Css,
         Self::Odp,
+        Self::Har,
+        Self::Sqlite,
+        Self::Itdb,
     ];
 
     pub fn label(self) -> &'static str {
@@ -248,6 +257,9 @@ impl InputFormat {
             Self::Lang => "Minecraft language file",
             Self::Css => "CSS stylesheet",
             Self::Odp => "OpenDocument presentation",
+            Self::Har => "HTTP Archive",
+            Self::Sqlite => "SQLite database",
+            Self::Itdb => "iTunes database",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -322,6 +334,9 @@ impl InputFormat {
             Self::Lang => "Minecraft language localisation file",
             Self::Css => "CSS, LESS, or SCSS stylesheet",
             Self::Odp => "OpenDocument presentation",
+            Self::Har => "HTTP Archive (HAR) JSON",
+            Self::Sqlite => "SQLite database",
+            Self::Itdb => "iTunes library database (SQLite)",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -395,6 +410,9 @@ impl InputFormat {
             Self::Lang => "LANG",
             Self::Css => "CSS",
             Self::Odp => "ODP",
+            Self::Har => "HAR",
+            Self::Sqlite => "DB",
+            Self::Itdb => "ITDB",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -469,6 +487,9 @@ impl InputFormat {
             Self::Lang => "lang",
             Self::Css => "css",
             Self::Odp => "odp",
+            Self::Har => "har",
+            Self::Sqlite => "db",
+            Self::Itdb => "itdb",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -539,6 +560,11 @@ fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
     // claimed by the archive fallback before the extension is read.
     if lower_name.ends_with(".svgz") && bytes.starts_with(&[0x1f, 0x8b]) {
         return InputFormat::Svg;
+    }
+    // An iTunes library is a SQLite database, so the SQLite magic would
+    // otherwise claim `.itdb` before the extension is read.
+    if lower_name.ends_with(".itdb") && bytes.starts_with(b"SQLite format 3\0") {
+        return InputFormat::Itdb;
     }
     if let Some(format) = sniff(bytes) {
         return format;
@@ -629,6 +655,9 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "lang" => InputFormat::Lang,
         "css" | "less" | "scss" => InputFormat::Css,
         "odp" => InputFormat::Odp,
+        "har" => InputFormat::Har,
+        "db" => InputFormat::Sqlite,
+        "itdb" => InputFormat::Itdb,
         _ => return None,
     })
 }
@@ -638,6 +667,9 @@ fn is_ogg_opus(bytes: &[u8]) -> bool {
 }
 
 fn sniff(bytes: &[u8]) -> Option<InputFormat> {
+    if bytes.starts_with(b"SQLite format 3\0") {
+        return Some(InputFormat::Sqlite);
+    }
     if crate::archive_readers::is_rar(bytes) {
         return Some(InputFormat::Rar);
     }
@@ -882,6 +914,9 @@ mod tests {
             ("style.less", InputFormat::Css),
             ("style.scss", InputFormat::Css),
             ("deck.odp", InputFormat::Odp),
+            ("capture.har", InputFormat::Har),
+            ("data.db", InputFormat::Sqlite),
+            ("library.itdb", InputFormat::Itdb),
             ("document.pdf", InputFormat::Pdf),
             ("song.wav", InputFormat::Wav),
             ("song.mp3", InputFormat::Mp3),
@@ -1067,6 +1102,15 @@ mod tests {
             detect_from_bytes("mystery.bin", &gzip),
             InputFormat::Archive
         );
+    }
+
+    #[test]
+    fn detects_sqlite_headers_and_itdb_extension() {
+        let mut db = vec![0_u8; 100];
+        db[..16].copy_from_slice(b"SQLite format 3\0");
+        assert_eq!(detect_from_bytes("mystery.bin", &db), InputFormat::Sqlite);
+        assert_eq!(detect_from_bytes("library.itdb", &db), InputFormat::Itdb);
+        assert_eq!(detect_from_bytes("data.db", &db), InputFormat::Sqlite);
     }
 
     #[test]

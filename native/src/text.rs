@@ -43,7 +43,7 @@ pub(crate) fn convert_text(
 
     let output = match target {
         OutputFormat::Text => match extension.as_str() {
-            "json" => {
+            "json" | "har" => {
                 let value = parse_data_bytes_to_json(&extension, input)?;
                 match value {
                     serde_json::Value::String(value) => value.into_bytes(),

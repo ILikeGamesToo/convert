@@ -23,6 +23,17 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     assert!(stdout.contains("EPUB ebook\tepub\t"), "{stdout}");
     assert!(stdout.contains("HTML document\thtml\t"), "{stdout}");
     assert!(stdout.contains("Markdown document\tmd\t"), "{stdout}");
+    assert!(stdout.contains("HTTP Archive\thar\t"), "{stdout}");
+    assert!(stdout.contains("SQLite database\tdb\t"), "{stdout}");
+    assert!(stdout.contains("iTunes database\titdb\t"), "{stdout}");
+    let text = stdout
+        .lines()
+        .find(|line| line.starts_with("Plain text\ttxt\t"))
+        .unwrap_or_else(|| panic!("the plain text row is missing from\n{stdout}"));
+    let text_outputs: Vec<&str> = text.split('\t').nth(2).unwrap().split(',').collect();
+    for target in ["py", "js", "c", "cpp", "cs", "go", "rs", "sh", "bat"] {
+        assert!(text_outputs.contains(&target), "{text}");
+    }
     // Raw AV1 bitstreams are video inputs, so the Video row keeps the video
     // targets and the note names the extensions that always encode.
     let video = stdout

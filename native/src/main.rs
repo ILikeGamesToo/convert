@@ -477,7 +477,8 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Bson
         | OutputFormat::Toon
         | OutputFormat::Pbf
-        | OutputFormat::Lang => FormatCategory::Data,
+        | OutputFormat::Lang
+        | OutputFormat::Sqlite => FormatCategory::Data,
         OutputFormat::Wav
         | OutputFormat::Flac
         | OutputFormat::Aiff
@@ -506,7 +507,17 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Docx
         | OutputFormat::Pptx
         | OutputFormat::Xlsx => FormatCategory::Document,
-        OutputFormat::Markdown | OutputFormat::Css => FormatCategory::Text,
+        OutputFormat::Markdown
+        | OutputFormat::Css
+        | OutputFormat::Bat
+        | OutputFormat::C
+        | OutputFormat::Cpp
+        | OutputFormat::Cs
+        | OutputFormat::Go
+        | OutputFormat::Js
+        | OutputFormat::Py
+        | OutputFormat::Rs
+        | OutputFormat::Sh => FormatCategory::Text,
     }
 }
 
@@ -562,6 +573,16 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Pbf => "PBF",
         OutputFormat::Lang => "LANG",
         OutputFormat::Css => "CSS",
+        OutputFormat::Sqlite => "DB",
+        OutputFormat::Bat => "BAT",
+        OutputFormat::C => "C",
+        OutputFormat::Cpp => "CPP",
+        OutputFormat::Cs => "CS",
+        OutputFormat::Go => "GO",
+        OutputFormat::Js => "JS",
+        OutputFormat::Py => "PY",
+        OutputFormat::Rs => "RS",
+        OutputFormat::Sh => "SH",
         OutputFormat::Wav => "WAV",
         OutputFormat::Flac => "FLAC",
         OutputFormat::Aiff => "AIFF",
@@ -650,6 +671,16 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Pbf => "Protobuf binary format",
         OutputFormat::Lang => "Minecraft language localisation file",
         OutputFormat::Css => "CSS stylesheet",
+        OutputFormat::Sqlite => "SQLite database",
+        OutputFormat::Bat => "Windows batch script",
+        OutputFormat::C => "C source file",
+        OutputFormat::Cpp => "C++ source file",
+        OutputFormat::Cs => "C# source file",
+        OutputFormat::Go => "Go source file",
+        OutputFormat::Js => "JavaScript source file",
+        OutputFormat::Py => "Python script",
+        OutputFormat::Rs => "Rust source file",
+        OutputFormat::Sh => "Shell script",
         OutputFormat::Wav => "WAV audio",
         OutputFormat::Flac => "FLAC audio",
         OutputFormat::Aiff => "AIFF audio",
@@ -5411,7 +5442,16 @@ fn main() {
                 OutputFormat::Bson,
                 OutputFormat::Toon,
                 OutputFormat::Pbf,
-                OutputFormat::Lang
+                OutputFormat::Lang,
+                OutputFormat::Bat,
+                OutputFormat::C,
+                OutputFormat::Cpp,
+                OutputFormat::Cs,
+                OutputFormat::Go,
+                OutputFormat::Js,
+                OutputFormat::Py,
+                OutputFormat::Rs,
+                OutputFormat::Sh
             ]
         );
     }
