@@ -56,7 +56,7 @@ pub enum InputFormat {
     /// RAR, including the CBR comic extension. Read-only: the native build
     /// extracts and re-packs it, but never writes one.
     Rar,
-    /// 7z, including the CB7 comic extension. Read-only for the same reason.
+    /// 7z, including the CB7 comic extension. Readable and writable.
     SevenZip,
     Ttf,
     Otf,
@@ -625,7 +625,7 @@ impl InputFormat {
             }
             Self::Archive => "ZIP, TAR, compressed TAR, and other archive containers",
             Self::Rar => "RAR version 4 or 5; extraction and re-packing only",
-            Self::SevenZip => "7z; extraction and re-packing only",
+            Self::SevenZip => "7z; extraction, re-packing and creation",
             Self::Ttf => "TrueType Font",
             Self::Otf => "OpenType Font",
             Self::Woff => "Web Open Font Format",
@@ -2135,6 +2135,18 @@ mod tests {
         assert_eq!(
             detect_from_bytes("paper.bits", b"<article/>"),
             InputFormat::Bits
+        );
+    }
+
+    #[test]
+    fn seven_zip_description_mentions_creation() {
+        assert_eq!(
+            InputFormat::SevenZip.description(),
+            "7z; extraction, re-packing and creation"
+        );
+        assert_eq!(
+            InputFormat::Rar.description(),
+            "RAR version 4 or 5; extraction and re-packing only"
         );
     }
 }
