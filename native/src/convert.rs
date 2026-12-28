@@ -143,6 +143,9 @@ pub fn convert_bytes_with_video_control(
             control,
         );
     }
+    if let Some(files) = crate::niche::try_convert(input_name, input, target, options)? {
+        return Ok(files);
+    }
     if extension == "piskel" && target == OutputFormat::Zip {
         let (_, _, frames) = crate::piskel::frame_pngs(input)?;
         let stem = Path::new(input_name)

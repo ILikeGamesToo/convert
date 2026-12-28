@@ -350,10 +350,58 @@ pub enum OutputFormat {
     Cbt,
     /// Comic book archive in a 7z container.
     Cb7,
+    /// Raw RGBA samples.
+    Rgba,
+    /// Aperture Picture Format.
+    Apf,
+    /// Over The Air bitmap.
+    Otb,
+    /// Minecraft Named Binary Tag.
+    Nbt,
+    /// Minecraft String Named Binary Tag.
+    Snbt,
+    /// Minecraft classic schematic.
+    Schematic,
+    /// Sponge schematic.
+    Schem,
+    /// Litematica schematic.
+    Litematic,
+    /// Minecraft map file.
+    Mcmap,
+    /// MIDI.
+    Mid,
+    /// Nokia ringtone text.
+    Rtttl,
+    /// GRUB init tune.
+    Grub,
+    /// Portable Game Notation.
+    Pgn,
+    /// Forsyth-Edwards Notation.
+    Fen,
+    /// WebAssembly binary.
+    Wasm,
+    /// WebAssembly text.
+    Wat,
+    /// Geometry Dash level.
+    Gmd,
+    /// Geometry Dash level archive.
+    Gmd2,
+    /// Geometry Dash compressed level.
+    Gdlvl,
+    /// Doom WAD archive.
+    Wad,
+    /// Infinite Craft save.
+    Ic,
+    /// ULTRAKILL CyberGrind pattern.
+    Cgp,
+    /// iCalendar file.
+    Ics,
+    /// Quite OK Audio.
+    Qoa,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 284] = [
+    pub const ALL: [Self; 308] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -638,6 +686,30 @@ impl OutputFormat {
         Self::Brarchive,
         Self::Cbt,
         Self::Cb7,
+        Self::Rgba,
+        Self::Apf,
+        Self::Otb,
+        Self::Nbt,
+        Self::Snbt,
+        Self::Schematic,
+        Self::Schem,
+        Self::Litematic,
+        Self::Mcmap,
+        Self::Mid,
+        Self::Rtttl,
+        Self::Grub,
+        Self::Pgn,
+        Self::Fen,
+        Self::Wasm,
+        Self::Wat,
+        Self::Gmd,
+        Self::Gmd2,
+        Self::Gdlvl,
+        Self::Wad,
+        Self::Ic,
+        Self::Cgp,
+        Self::Ics,
+        Self::Qoa,
     ];
 
     pub fn label(self) -> &'static str {
@@ -841,6 +913,30 @@ impl OutputFormat {
             Self::Brarchive => "Minecraft Bedrock archive",
             Self::Cbt => "Comic book archive (CBT)",
             Self::Cb7 => "Comic book archive (CB7)",
+            Self::Rgba => "Raw RGBA image",
+            Self::Apf => "Aperture Picture Format",
+            Self::Otb => "Over The Air bitmap",
+            Self::Nbt => "Minecraft NBT",
+            Self::Snbt => "Minecraft SNBT",
+            Self::Schematic => "Minecraft schematic",
+            Self::Schem => "Sponge schematic",
+            Self::Litematic => "Litematica schematic",
+            Self::Mcmap => "Minecraft map",
+            Self::Mid => "MIDI",
+            Self::Rtttl => "RTTTL ringtone",
+            Self::Grub => "GRUB init tune",
+            Self::Pgn => "Portable Game Notation",
+            Self::Fen => "Forsyth-Edwards Notation",
+            Self::Wasm => "WebAssembly binary",
+            Self::Wat => "WebAssembly text",
+            Self::Gmd => "Geometry Dash level",
+            Self::Gmd2 => "Geometry Dash level archive",
+            Self::Gdlvl => "Geometry Dash compressed level",
+            Self::Wad => "Doom WAD archive",
+            Self::Ic => "Infinite Craft save",
+            Self::Cgp => "ULTRAKILL CyberGrind pattern",
+            Self::Ics => "iCalendar file",
+            Self::Qoa => "Quite OK Audio",
         }
     }
 
@@ -895,6 +991,9 @@ impl OutputFormat {
                     | Self::Ani
                     | Self::Pnm
                     | Self::Pkm
+                    | Self::Rgba
+                    | Self::Apf
+                    | Self::Otb
             )
             || matches!(self, Self::Ffmpeg(format) if format.spec().kind == FfmpegKind::Image)
     }
@@ -1022,6 +1121,8 @@ impl OutputFormat {
                 | Self::Pcx
                 | Self::Jps
                 | Self::Pkm
+                | Self::Apf
+                | Self::Otb
         )
     }
 
@@ -1186,6 +1287,30 @@ impl OutputFormat {
             Self::Ani => "ani",
             Self::Pnm => "pnm",
             Self::Pkm => "pkm",
+            Self::Rgba => "rgba",
+            Self::Apf => "apf",
+            Self::Otb => "otb",
+            Self::Nbt => "nbt",
+            Self::Snbt => "snbt",
+            Self::Schematic => "schematic",
+            Self::Schem => "schem",
+            Self::Litematic => "litematic",
+            Self::Mcmap => "dat",
+            Self::Mid => "mid",
+            Self::Rtttl => "rtttl",
+            Self::Grub => "grub",
+            Self::Pgn => "pgn",
+            Self::Fen => "fen",
+            Self::Wasm => "wasm",
+            Self::Wat => "wat",
+            Self::Gmd => "gmd",
+            Self::Gmd2 => "gmd2",
+            Self::Gdlvl => "gdlvl",
+            Self::Wad => "wad",
+            Self::Ic => "ic",
+            Self::Cgp => "cgp",
+            Self::Ics => "ics",
+            Self::Qoa => "qoa",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -1272,6 +1397,10 @@ impl OutputFormat {
             "texinfo" => "texi",
             "typst" => "typ",
             "mediawiki" => "wiki",
+            "ota" => "otb",
+            "mcmap" => "dat",
+            "midi" => "mid",
+            "nokring" => "rtttl",
             _ => extension.as_str(),
         };
         Self::ALL
@@ -1314,6 +1443,11 @@ impl OutputFormat {
                     || is_rtf_extension(&extension)
                     || is_data_extension(&extension)
                     || extension == "txt"
+                    || (self == Self::Png
+                        && matches!(
+                            extension.as_str(),
+                            "dat" | "mid" | "rtttl" | "grub" | "musicxml" | "mxl" | "level"
+                        ))
             }
             // APNG is an image target that also holds a video's frames, so a
             // video source is offered the animated encoder rather than a still.
@@ -1400,6 +1534,9 @@ impl OutputFormat {
             | Self::Ani
             | Self::Pnm
             | Self::Pkm
+            | Self::Rgba
+            | Self::Apf
+            | Self::Otb
             | Self::Ps
             | Self::Epi
             | Self::Pcl
@@ -1445,6 +1582,7 @@ impl OutputFormat {
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
                     || is_image_input_extension(&extension)
+                    || matches!(extension.as_str(), "pgn" | "fen")
             }
             Self::Csv => {
                 is_data_extension(&extension)
@@ -1462,6 +1600,10 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
                     || is_rtf_extension(&extension)
+                    || matches!(
+                        extension.as_str(),
+                        "nbt" | "snbt" | "schematic" | "schem" | "litematic"
+                    )
             }
             Self::Xml => {
                 is_data_extension(&extension)
@@ -1492,7 +1634,7 @@ impl OutputFormat {
             | Self::Js
             | Self::Py
             | Self::Rs
-            | Self::Sh => extension == "txt",
+            | Self::Sh => extension == "txt" || (self == Self::Bat && extension == "exe"),
             Self::TextUtf8NoBom
             | Self::TextUtf8Bom
             | Self::TextUtf16Le
@@ -1515,7 +1657,9 @@ impl OutputFormat {
             | Self::Ogg
             | Self::M4a
             | Self::Aac
-            | Self::Ac3 => is_audio_extension(&extension),
+            | Self::Ac3 => {
+                is_audio_extension(&extension) || (self == Self::Wav && extension == "qoa")
+            }
             // A GIF's frames and an audio-only stream fill an MP4 as well, so
             // the container targets accept them; see
             // [`crate::video::video_container_source`].
@@ -1750,6 +1894,32 @@ impl OutputFormat {
                     || is_markup_extension(&extension)
                     || extension == "txt"
             }
+            Self::Nbt => matches!(
+                extension.as_str(),
+                "nbt" | "snbt" | "json" | "schematic" | "schem" | "litematic"
+            ),
+            Self::Snbt => matches!(extension.as_str(), "nbt" | "snbt" | "json"),
+            Self::Schematic | Self::Schem | Self::Litematic => matches!(
+                extension.as_str(),
+                "nbt" | "schematic" | "schem" | "litematic" | "json"
+            ),
+            Self::Mcmap => is_image_input_extension(&extension) || extension == "dat",
+            Self::Mid => matches!(
+                extension.as_str(),
+                "mid" | "rtttl" | "grub" | "musicxml" | "mxl" | "png"
+            ),
+            Self::Rtttl | Self::Grub => {
+                matches!(extension.as_str(), "mid" | "rtttl" | "grub" | "png")
+            }
+            Self::Pgn | Self::Fen => matches!(extension.as_str(), "pgn" | "fen"),
+            Self::Wasm | Self::Wat => matches!(extension.as_str(), "wasm" | "wat"),
+            Self::Gmd | Self::Gmd2 | Self::Gdlvl => {
+                matches!(extension.as_str(), "gmd" | "gmd2" | "gdlvl")
+            }
+            Self::Wad => extension == "wad",
+            Self::Ic => extension == "txt",
+            Self::Cgp | Self::Ics => extension == "png",
+            Self::Qoa => matches!(extension.as_str(), "qoa" | "wav"),
             Self::Ffmpeg(format) => match format.spec().kind {
                 FfmpegKind::Audio => is_audio_extension(&extension),
                 FfmpegKind::Video => {
@@ -2734,7 +2904,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 284);
+        assert_eq!(OutputFormat::ALL.len(), 308);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

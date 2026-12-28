@@ -8,7 +8,37 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
     "g3", "group4", "j2c", "j2k", "jp2", "jpc", "jpm", "jps", "jpt", "mpo", "pct", "pcx", "pdb",
     "pfm", "psb", "ptif", "ras", "rgb", "sf3", "sgi", "sti", "vst", "wbmp", "xbm", "xpm", "ani",
     "cur", "icns", "kra", "krz", "xcf", "eps", "ps", "epi", "xps", "pcl", "pfa", "pfb", "pkm",
-    "piskel", "jb2",
+    "piskel", "jb2", "vtf", "rgba", "apf", "otb",
+];
+
+/// Niche formats handled by the dedicated parsers in `src/niche/`: Minecraft
+/// NBT and schematics, MIDI and ringtone text, MusicXML, chess notation,
+/// WebAssembly, Geometry Dash levels, Doom WAD, QOA audio and Windows
+/// executables.
+pub const NICHE_INPUT_EXTENSIONS: &[&str] = &[
+    "nbt",
+    "snbt",
+    "schematic",
+    "schem",
+    "litematic",
+    "dat",
+    "mid",
+    "rtttl",
+    "nokring",
+    "grub",
+    "musicxml",
+    "mxl",
+    "pgn",
+    "fen",
+    "wasm",
+    "wat",
+    "gmd",
+    "gmd2",
+    "gdlvl",
+    "wad",
+    "qoa",
+    "exe",
+    "level",
 ];
 
 /// Text and data extensions accepted by the conversion engine. HAR is a JSON
@@ -801,6 +831,7 @@ pub fn supported_input_extensions() -> Vec<&'static str> {
         .chain(HTML_INPUT_EXTENSIONS)
         .chain(MARKDOWN_INPUT_EXTENSIONS)
         .chain(MARKUP_INPUT_EXTENSIONS)
+        .chain(NICHE_INPUT_EXTENSIONS)
     {
         // The video containers that carry audio appear in both lists, and the
         // file picker filter must not name an extension twice.

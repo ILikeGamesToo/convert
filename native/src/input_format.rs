@@ -192,10 +192,36 @@ pub enum InputFormat {
     Azw3,
     /// JBIG2 bi-level image (`.jb2`).
     Jb2,
+    Vtf,
+    Rgba,
+    Apf,
+    Otb,
+    Nbt,
+    Snbt,
+    Schematic,
+    Schem,
+    Litematic,
+    Mcmap,
+    Mid,
+    Rtttl,
+    Grub,
+    Musicxml,
+    Mxl,
+    Pgn,
+    Fen,
+    Wasm,
+    Wat,
+    Gmd,
+    Gmd2,
+    Gdlvl,
+    Wad,
+    Qoa,
+    Exe,
+    Level,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 149] = [
+    pub const SELECTABLE: [Self; 175] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -345,6 +371,32 @@ impl InputFormat {
         Self::Mobi,
         Self::Azw3,
         Self::Jb2,
+        Self::Vtf,
+        Self::Rgba,
+        Self::Apf,
+        Self::Otb,
+        Self::Nbt,
+        Self::Snbt,
+        Self::Schematic,
+        Self::Schem,
+        Self::Litematic,
+        Self::Mcmap,
+        Self::Mid,
+        Self::Rtttl,
+        Self::Grub,
+        Self::Musicxml,
+        Self::Mxl,
+        Self::Pgn,
+        Self::Fen,
+        Self::Wasm,
+        Self::Wat,
+        Self::Gmd,
+        Self::Gmd2,
+        Self::Gdlvl,
+        Self::Wad,
+        Self::Qoa,
+        Self::Exe,
+        Self::Level,
     ];
 
     pub fn label(self) -> &'static str {
@@ -497,6 +549,32 @@ impl InputFormat {
             Self::Mobi => "Mobipocket e-book",
             Self::Azw3 => "Amazon Kindle Format 8",
             Self::Jb2 => "JBIG2 image",
+            Self::Vtf => "Valve Texture Format image",
+            Self::Rgba => "Raw RGBA image",
+            Self::Apf => "Aperture Picture Format image",
+            Self::Otb => "Over The Air bitmap image",
+            Self::Nbt => "Minecraft NBT data",
+            Self::Snbt => "Minecraft SNBT data",
+            Self::Schematic => "Minecraft schematic",
+            Self::Schem => "Sponge schematic",
+            Self::Litematic => "Litematica schematic",
+            Self::Mcmap => "Minecraft map file",
+            Self::Mid => "MIDI audio",
+            Self::Rtttl => "RTTTL ringtone",
+            Self::Grub => "GRUB init tune",
+            Self::Musicxml => "MusicXML document",
+            Self::Mxl => "Compressed MusicXML",
+            Self::Pgn => "Portable Game Notation",
+            Self::Fen => "Forsyth-Edwards Notation",
+            Self::Wasm => "WebAssembly binary",
+            Self::Wat => "WebAssembly text",
+            Self::Gmd => "Geometry Dash level",
+            Self::Gmd2 => "Geometry Dash level archive",
+            Self::Gdlvl => "Geometry Dash compressed level",
+            Self::Wad => "Doom WAD archive",
+            Self::Qoa => "Quite OK Audio",
+            Self::Exe => "Windows executable",
+            Self::Level => "Pâquerette Down the Bunburrows level",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -654,6 +732,32 @@ impl InputFormat {
             Self::Mobi => "Mobipocket e-book (PalmDOC/MOBI 6)",
             Self::Azw3 => "Amazon Kindle Format 8 (KF8)",
             Self::Jb2 => "Joint Bi-level Image experts Group (JBIG2)",
+            Self::Vtf => "Valve Texture Format texture",
+            Self::Rgba => "Raw red, green, blue, and alpha samples",
+            Self::Apf => "Aperture Picture Format image",
+            Self::Otb => "Over The Air bitmap image",
+            Self::Nbt => "Minecraft Named Binary Tag",
+            Self::Snbt => "Minecraft String Named Binary Tag",
+            Self::Schematic => "Minecraft classic schematic",
+            Self::Schem => "Sponge schematic",
+            Self::Litematic => "Litematica schematic",
+            Self::Mcmap => "Minecraft map file",
+            Self::Mid => "Musical Instrument Digital Interface",
+            Self::Rtttl => "Nokia Ring Tone Text Transfer Language",
+            Self::Grub => "GRUB init tune",
+            Self::Musicxml => "MusicXML score",
+            Self::Mxl => "Compressed MusicXML score",
+            Self::Pgn => "Portable Game Notation",
+            Self::Fen => "Forsyth-Edwards Notation",
+            Self::Wasm => "WebAssembly binary",
+            Self::Wat => "WebAssembly text",
+            Self::Gmd => "Geometry Dash level",
+            Self::Gmd2 => "Geometry Dash level archive",
+            Self::Gdlvl => "Geometry Dash compressed level",
+            Self::Wad => "Doom WAD archive",
+            Self::Qoa => "Quite OK Audio",
+            Self::Exe => "Windows Portable Executable",
+            Self::Level => "Pâquerette Down the Bunburrows level",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -808,6 +912,32 @@ impl InputFormat {
             Self::Mobi => "MOBI",
             Self::Azw3 => "AZW3",
             Self::Jb2 => "JB2",
+            Self::Vtf => "VTF",
+            Self::Rgba => "RGBA",
+            Self::Apf => "APF",
+            Self::Otb => "OTB",
+            Self::Nbt => "NBT",
+            Self::Snbt => "SNBT",
+            Self::Schematic => "SCHEMATIC",
+            Self::Schem => "SCHEM",
+            Self::Litematic => "LITEMATIC",
+            Self::Mcmap => "DAT",
+            Self::Mid => "MID",
+            Self::Rtttl => "RTTTL",
+            Self::Grub => "GRUB",
+            Self::Musicxml => "MUSICXML",
+            Self::Mxl => "MXL",
+            Self::Pgn => "PGN",
+            Self::Fen => "FEN",
+            Self::Wasm => "WASM",
+            Self::Wat => "WAT",
+            Self::Gmd => "GMD",
+            Self::Gmd2 => "GMD2",
+            Self::Gdlvl => "GDLVL",
+            Self::Wad => "WAD",
+            Self::Qoa => "QOA",
+            Self::Exe => "EXE",
+            Self::Level => "LEVEL",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -963,6 +1093,32 @@ impl InputFormat {
             Self::Mobi => "mobi",
             Self::Azw3 => "azw3",
             Self::Jb2 => "jb2",
+            Self::Vtf => "vtf",
+            Self::Rgba => "rgba",
+            Self::Apf => "apf",
+            Self::Otb => "otb",
+            Self::Nbt => "nbt",
+            Self::Snbt => "snbt",
+            Self::Schematic => "schematic",
+            Self::Schem => "schem",
+            Self::Litematic => "litematic",
+            Self::Mcmap => "dat",
+            Self::Mid => "mid",
+            Self::Rtttl => "rtttl",
+            Self::Grub => "grub",
+            Self::Musicxml => "musicxml",
+            Self::Mxl => "mxl",
+            Self::Pgn => "pgn",
+            Self::Fen => "fen",
+            Self::Wasm => "wasm",
+            Self::Wat => "wat",
+            Self::Gmd => "gmd",
+            Self::Gmd2 => "gmd2",
+            Self::Gdlvl => "gdlvl",
+            Self::Wad => "wad",
+            Self::Qoa => "qoa",
+            Self::Exe => "exe",
+            Self::Level => "level",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -1039,6 +1195,10 @@ impl InputFormat {
                 | Self::Pkm
                 | Self::Piskel
                 | Self::Jb2
+                | Self::Vtf
+                | Self::Rgba
+                | Self::Apf
+                | Self::Otb
         )
     }
 
@@ -1193,6 +1353,7 @@ fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
                 return format;
             }
         }
+    }
     if crate::piskel::is_piskel(bytes) {
         return InputFormat::Piskel;
     }
@@ -1201,6 +1362,48 @@ fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
     }
     if let Some(format) = crate::mobi::kind(bytes) {
         return format;
+    }
+    if lower_name.ends_with(".nbt") {
+        return InputFormat::Nbt;
+    }
+    if lower_name.ends_with(".snbt") {
+        return InputFormat::Snbt;
+    }
+    if lower_name.ends_with(".schematic") {
+        return InputFormat::Schematic;
+    }
+    if lower_name.ends_with(".schem") {
+        return InputFormat::Schem;
+    }
+    if lower_name.ends_with(".litematic") {
+        return InputFormat::Litematic;
+    }
+    if lower_name.ends_with(".dat") {
+        return InputFormat::Mcmap;
+    }
+    if lower_name.ends_with(".gmd2") {
+        return InputFormat::Gmd2;
+    }
+    if lower_name.ends_with(".mxl") {
+        return InputFormat::Mxl;
+    }
+    if lower_name.ends_with(".apf") {
+        return InputFormat::Apf;
+    }
+    if lower_name.ends_with(".otb") || lower_name.ends_with(".ota") {
+        return InputFormat::Otb;
+    }
+    if lower_name.ends_with(".rgba") {
+        return InputFormat::Rgba;
+    }
+    if lower_name.ends_with(".vtf") {
+        return InputFormat::Vtf;
+    }
+    if lower_name.ends_with(".level") {
+        return InputFormat::Level;
+    }
+    if lower_name.ends_with(".exe") {
+        return InputFormat::Exe;
     }
     if let Some(format) = sniff(bytes) {
         return format;
@@ -1378,6 +1581,32 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "mobi" => InputFormat::Mobi,
         "azw3" => InputFormat::Azw3,
         "jb2" => InputFormat::Jb2,
+        "vtf" => InputFormat::Vtf,
+        "rgba" => InputFormat::Rgba,
+        "apf" => InputFormat::Apf,
+        "otb" | "ota" => InputFormat::Otb,
+        "nbt" => InputFormat::Nbt,
+        "snbt" => InputFormat::Snbt,
+        "schematic" => InputFormat::Schematic,
+        "schem" => InputFormat::Schem,
+        "litematic" => InputFormat::Litematic,
+        "dat" => InputFormat::Mcmap,
+        "mid" | "midi" => InputFormat::Mid,
+        "rtttl" | "nokring" => InputFormat::Rtttl,
+        "grub" => InputFormat::Grub,
+        "musicxml" => InputFormat::Musicxml,
+        "mxl" => InputFormat::Mxl,
+        "pgn" => InputFormat::Pgn,
+        "fen" => InputFormat::Fen,
+        "wasm" => InputFormat::Wasm,
+        "wat" => InputFormat::Wat,
+        "gmd" => InputFormat::Gmd,
+        "gmd2" => InputFormat::Gmd2,
+        "gdlvl" => InputFormat::Gdlvl,
+        "wad" => InputFormat::Wad,
+        "qoa" => InputFormat::Qoa,
+        "exe" => InputFormat::Exe,
+        "level" => InputFormat::Level,
         _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
         _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,
         _ => return None,
