@@ -320,7 +320,7 @@ fn parse_rtttl(text: &str) -> Result<(Vec<Event>, u32, f64), ConvertError> {
         }
         let pitch = match bytes.get(position).map(|byte| byte.to_ascii_lowercase()) {
             Some(b'p') => 'p',
-            Some(byte @ (b'a' | b'b' | b'c' | b'd' | b'e' | b'f' | b'g')) => byte as char,
+            Some(byte @ b'a'..=b'g') => byte as char,
             _ => continue,
         };
         position += 1;
