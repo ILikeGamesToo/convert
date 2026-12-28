@@ -600,7 +600,7 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Cbz
         | OutputFormat::Brarchive
         | OutputFormat::Cbt
-        | OutputFormat::Cb7 => FormatCategory::Archive,
+        | OutputFormat::Cb7
         | OutputFormat::SevenZip
         | OutputFormat::Bz2
         | OutputFormat::Xz => FormatCategory::Archive,
@@ -1272,8 +1272,6 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
         OutputFormat::Zip
         | OutputFormat::Cbz
         | OutputFormat::Cb7
-        | OutputFormat::TarGz
-        | OutputFormat::Gzip => options.archive_compression.is_some(),
         | OutputFormat::TarGz
         | OutputFormat::Gzip
         | OutputFormat::SevenZip
@@ -2389,8 +2387,6 @@ impl ConvertApp {
             OutputFormat::Zip
             | OutputFormat::Cbz
             | OutputFormat::Cb7
-            | OutputFormat::TarGz
-            | OutputFormat::Gzip => {
             | OutputFormat::TarGz
             | OutputFormat::Gzip
             | OutputFormat::SevenZip
@@ -5909,7 +5905,7 @@ fn main() {
             OutputFormat::Rgba,
             OutputFormat::Apf,
             OutputFormat::Otb,
-            OutputFormat::Mcmap
+            OutputFormat::Mcmap,
         ]);
         assert_eq!(available_targets(Some(InputFormat::Webp)), expected);
     }
@@ -6395,7 +6391,7 @@ fn main() {
             OutputFormat::Rgba,
             OutputFormat::Apf,
             OutputFormat::Otb,
-            OutputFormat::Mcmap
+            OutputFormat::Mcmap,
         ]);
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);

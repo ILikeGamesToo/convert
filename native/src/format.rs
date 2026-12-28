@@ -8,8 +8,8 @@ use crate::shared::{
     file_extension, is_archive_name, is_audio_extension, is_data_extension, is_database_extension,
     is_ebook_extension, is_epub_extension, is_font_extension, is_html_extension,
     is_image_input_extension, is_latex_extension, is_markdown_extension, is_markup_extension,
-    is_mobi_extension,
-    is_office_extension, is_pdf_extension, is_rtf_extension, is_video_input_extension,
+    is_mobi_extension, is_office_extension, is_pdf_extension, is_rtf_extension,
+    is_video_input_extension,
 };
 use crate::video::{native_video_routes, video_container_source, VideoRouteInfo};
 use serde::{Deserialize, Serialize};

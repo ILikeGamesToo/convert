@@ -1433,7 +1433,6 @@ pub fn convert_batch_with_video_config(
                 "converted.xz",
                 create_tar_xz(&entries, options.archive_compression)?,
             ),
-            ),
             _ => unreachable!("only archive targets reach this branch"),
         };
         return Ok(vec![ConvertedFile {

@@ -1224,6 +1224,7 @@ dependencies = [
  "failure",
  "nodrop",
  "rand 0.7.3",
+]
 
 [[package]]
 name = "chm-rs"
