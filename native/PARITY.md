@@ -835,15 +835,16 @@ type. `webm_chunk` (`chk`) is likewise a manifest muxer and stays excluded.
 `handoffs/CONV-43/count_parity_after.py` (fixed to replace the embedded
 `set({...})` literals and to read the FFmpeg output table) reports:
 
-- native input extensions: 381; native output extensions: 190
-- site real input extensions: 610, covered 355, uncovered 255
-- site real output extensions: 311, covered 183, uncovered 128
+- native input extensions: 396; native output extensions: 209
+- site real input extensions: 610, covered 370, uncovered 240
+- site real output extensions: 311, covered 202, uncovered 109
 - FFmpeg handler: 302/303 real inputs covered (only `webp_anim` excluded),
   142/143 real outputs covered (only `hds` excluded)
 
-Before this slice the same script reported 124/610 inputs and 97/311 outputs
-(with the old 150-input/104-output sets); the delta is +231 inputs and +86
-outputs.
+On the FFmpeg-only branch before rebasing onto `629225e` (the data/text
+formats), the same script reported 355/610 inputs and 183/311 outputs; the
+rebase adds the data/text formats from master. The FFmpeg slice's own delta
+over `9c1caca` is +231 inputs and +86 outputs.
 
 ## Known blockers
 
