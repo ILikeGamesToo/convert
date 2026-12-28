@@ -588,6 +588,25 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Py
         | OutputFormat::Rs
         | OutputFormat::Sh => FormatCategory::Text,
+        OutputFormat::Rgba | OutputFormat::Apf | OutputFormat::Otb => FormatCategory::Image,
+        OutputFormat::Mid | OutputFormat::Qoa => FormatCategory::Audio,
+        OutputFormat::Rtttl
+        | OutputFormat::Grub
+        | OutputFormat::Pgn
+        | OutputFormat::Fen
+        | OutputFormat::Wasm
+        | OutputFormat::Wat => FormatCategory::Text,
+        OutputFormat::Nbt
+        | OutputFormat::Snbt
+        | OutputFormat::Schematic
+        | OutputFormat::Schem
+        | OutputFormat::Litematic
+        | OutputFormat::Mcmap
+        | OutputFormat::Gmd
+        | OutputFormat::Gdlvl
+        | OutputFormat::Cgp
+        | OutputFormat::Ics => FormatCategory::Data,
+        OutputFormat::Wad | OutputFormat::Gmd2 | OutputFormat::Ic => FormatCategory::Archive,
         OutputFormat::Ffmpeg(format) => match format.spec().kind {
             FfmpegKind::Image => FormatCategory::Image,
             FfmpegKind::Audio => FormatCategory::Audio,
@@ -761,6 +780,30 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Docx => "DOCX",
         OutputFormat::Pptx => "PPTX",
         OutputFormat::Xlsx => "XLSX",
+        OutputFormat::Rgba => "RGBA",
+        OutputFormat::Apf => "APF",
+        OutputFormat::Otb => "OTB",
+        OutputFormat::Nbt => "NBT",
+        OutputFormat::Snbt => "SNBT",
+        OutputFormat::Schematic => "SCHEMATIC",
+        OutputFormat::Schem => "SCHEM",
+        OutputFormat::Litematic => "LITEMATIC",
+        OutputFormat::Mcmap => "DAT",
+        OutputFormat::Mid => "MID",
+        OutputFormat::Rtttl => "RTTTL",
+        OutputFormat::Grub => "GRUB",
+        OutputFormat::Pgn => "PGN",
+        OutputFormat::Fen => "FEN",
+        OutputFormat::Wasm => "WASM",
+        OutputFormat::Wat => "WAT",
+        OutputFormat::Gmd => "GMD",
+        OutputFormat::Gmd2 => "GMD2",
+        OutputFormat::Gdlvl => "GDLVL",
+        OutputFormat::Wad => "WAD",
+        OutputFormat::Ic => "IC",
+        OutputFormat::Cgp => "CGP",
+        OutputFormat::Ics => "ICS",
+        OutputFormat::Qoa => "QOA",
         OutputFormat::Ffmpeg(format) => format.spec().extension_upper,
     }
 }
@@ -930,6 +973,30 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Docx => "Word document",
         OutputFormat::Pptx => "PowerPoint presentation (page images)",
         OutputFormat::Xlsx => "Excel workbook",
+        OutputFormat::Rgba => "Raw RGBA image",
+        OutputFormat::Apf => "Aperture Picture Format image",
+        OutputFormat::Otb => "Over The Air bitmap image",
+        OutputFormat::Nbt => "Minecraft NBT data",
+        OutputFormat::Snbt => "Minecraft SNBT data",
+        OutputFormat::Schematic => "Minecraft schematic",
+        OutputFormat::Schem => "Sponge schematic",
+        OutputFormat::Litematic => "Litematica schematic",
+        OutputFormat::Mcmap => "Minecraft map file",
+        OutputFormat::Mid => "MIDI audio",
+        OutputFormat::Rtttl => "RTTTL ringtone",
+        OutputFormat::Grub => "GRUB init tune",
+        OutputFormat::Pgn => "Portable Game Notation",
+        OutputFormat::Fen => "Forsyth-Edwards Notation",
+        OutputFormat::Wasm => "WebAssembly binary",
+        OutputFormat::Wat => "WebAssembly text",
+        OutputFormat::Gmd => "Geometry Dash level",
+        OutputFormat::Gmd2 => "Geometry Dash level archive",
+        OutputFormat::Gdlvl => "Geometry Dash compressed level",
+        OutputFormat::Wad => "Doom WAD archive",
+        OutputFormat::Ic => "Infinite Craft save",
+        OutputFormat::Cgp => "ULTRAKILL CyberGrind pattern",
+        OutputFormat::Ics => "iCalendar file",
+        OutputFormat::Qoa => "Quite OK Audio",
         OutputFormat::Ffmpeg(format) => format.spec().label,
     }
 }
@@ -5687,6 +5754,10 @@ fn main() {
             OutputFormat::Fits,
             OutputFormat::Ani,
             OutputFormat::Pnm,
+            OutputFormat::Rgba,
+            OutputFormat::Apf,
+            OutputFormat::Otb,
+            OutputFormat::Mcmap,
         ]);
         assert_eq!(available_targets(Some(InputFormat::Webp)), expected);
     }
@@ -5805,7 +5876,11 @@ fn main() {
                 OutputFormat::Ase,
                 OutputFormat::Fits,
                 OutputFormat::Ani,
-                OutputFormat::Pnm
+                OutputFormat::Pnm,
+                OutputFormat::Rgba,
+                OutputFormat::Apf,
+                OutputFormat::Otb,
+                OutputFormat::Ic
             ]
         );
     }
@@ -5954,7 +6029,10 @@ fn main() {
                 OutputFormat::Ase,
                 OutputFormat::Fits,
                 OutputFormat::Ani,
-                OutputFormat::Pnm
+                OutputFormat::Pnm,
+                OutputFormat::Rgba,
+                OutputFormat::Apf,
+                OutputFormat::Otb
             ]
         );
     }
@@ -6052,6 +6130,10 @@ fn main() {
             OutputFormat::Fits,
             OutputFormat::Ani,
             OutputFormat::Pnm,
+            OutputFormat::Rgba,
+            OutputFormat::Apf,
+            OutputFormat::Otb,
+            OutputFormat::Mcmap,
         ]);
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);

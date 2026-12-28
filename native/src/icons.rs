@@ -120,13 +120,13 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "au" | "ac4" | "ace" | "alaw" | "alp" | "apm" | "aptx" | "aptx_hd" | "binka" | "bit"
         | "brstm" | "codec2" | "codec2raw" | "dfpwm" | "dts" | "dtshd" | "eac3" | "f32be"
         | "f32le" | "f64be" | "f64le" | "g722" | "latm" | "lbc" | "mulaw" | "oga" | "oma"
-        | "qoa" | "s16be" | "s16le" | "s24be" | "s24le" | "s32be" | "s32le" | "s8" | "sbc"
-        | "spx" | "tco" | "tta" | "u16be" | "u16le" | "u24be" | "u24le" | "u32be" | "u32le"
-        | "u8" | "vidc" => FormatIcon::Audio,
+        | "qoa" | "rtttl" | "s16be" | "s16le" | "s24be" | "s24le" | "s32be" | "s32le" | "s8"
+        | "sbc" | "spx" | "tco" | "tta" | "u16be" | "u16le" | "u24be" | "u24le" | "u32be"
+        | "u32le" | "u8" | "vidc" => FormatIcon::Audio,
         // application/vnd.comicbook+zip
         "cbz" => FormatIcon::Zip,
         // text/bbcode: the site's MIME fallback maps text/* to the document icon
-        "bbcode" => FormatIcon::Document,
+        "bbcode" | "grub" | "musicxml" => FormatIcon::Document,
         // application/x-rpgmvp is not a MIME family the site maps, so its
         // FileIcon falls through to the category default for Category.IMAGE
         "rpgmvp" => FormatIcon::Image,
@@ -138,7 +138,8 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // application/bson and application/protobuf are not in the theme's
         // extension table and fall through to the site's category default for
         // Category.DATA, which is the JSON icon.
-        "bson" | "pbf" => FormatIcon::Json,
+        "bson" | "pbf" | "nbt" | "snbt" | "schematic" | "schem" | "litematic" | "cgp" | "level"
+        | "gmd" | "gdlvl" => FormatIcon::Json,
         // application/vnd.sqlite3 is not in the theme's extension table; the
         // site's category default for Category.DATABASE is the database icon.
         "itdb" => FormatIcon::Database,
@@ -175,10 +176,9 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // it under Category.ARCHIVE, so its category default is the zip icon.
         "jp2" | "j2k" | "j2c" | "jpc" | "jpm" | "jpt" | "jps" | "pcx" | "xpm" | "xbm" | "wbmp"
         | "vst" | "sgi" | "sf3" | "rgb" | "ras" | "ptif" | "pfm" | "pct" | "g3" | "group4"
-        | "dpx" | "ani" | "dcm" | "sti" | "mpo" | "ps" | "epi" | "xps" | "pcl" | "pfa" | "pfb" => {
-            FormatIcon::Image
-        }
-        "krz" => FormatIcon::Zip,
+        | "dpx" | "ani" | "dcm" | "sti" | "mpo" | "ps" | "epi" | "xps" | "pcl" | "pfa" | "pfb"
+        | "vtf" | "rgba" | "apf" | "otb" => FormatIcon::Image,
+        "krz" | "wad" | "ic" | "gmd2" => FormatIcon::Zip,
         _ => return None,
     })
 }

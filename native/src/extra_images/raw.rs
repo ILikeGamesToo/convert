@@ -41,6 +41,9 @@ pub(super) fn decode(
     if extension == Some("rgb") {
         return decode_rgb(input).map(Some);
     }
+    if extension == Some("rgba") {
+        return decode_rgba(input).map(Some);
+    }
     Ok(None)
 }
 
@@ -53,6 +56,7 @@ pub(super) fn encode(
         OutputFormat::Sgi => encode_sgi(image).map(Some),
         OutputFormat::Ras => encode_ras(image).map(Some),
         OutputFormat::Rgb => encode_rgb(image).map(Some),
+        OutputFormat::Rgba => encode_rgba(image).map(Some),
         OutputFormat::Sf3 => encode_sf3(image).map(Some),
         OutputFormat::Pfm => encode_pfm(image).map(Some),
         OutputFormat::Pdb => encode_pdb(image).map(Some),
@@ -76,6 +80,33 @@ fn decode_rgb(input: &[u8]) -> Result<DynamicImage, ConvertError> {
 
 fn encode_rgb(image: &DynamicImage) -> Result<Vec<u8>, ConvertError> {
     Ok(image.to_rgb8().into_raw())
+}
+
+fn decode_rgba(input: &[u8]) -> Result<DynamicImage, ConvertError> {
+    let samples = input.len() / 4;
+    let mut side = 0usize;
+    while side * side < samples {
+        side += 1;
+    }
+    if side == 0 {
+        return Err(decode_error("rgba", "the raw RGBA data is too short"));
+    }
+    let side_u32 =
+        u32::try_from(side).map_err(|_| decode_error("rgba", "the image is too large"))?;
+    let mut rgba = vec![0u8; side * side * 4];
+    for index in 0..side * side {
+        let offset = index * 4;
+        if offset + 4 <= input.len() {
+            rgba[offset..offset + 4].copy_from_slice(&input[offset..offset + 4]);
+        } else {
+            rgba[offset..offset + 4].copy_from_slice(&[0, 0, 0, 255]);
+        }
+    }
+    rgba_image("rgba", side_u32, side_u32, rgba)
+}
+
+fn encode_rgba(image: &DynamicImage) -> Result<Vec<u8>, ConvertError> {
+    Ok(image.to_rgba8().into_raw())
 }
 
 fn decode_sgi(input: &[u8]) -> Result<DynamicImage, ConvertError> {

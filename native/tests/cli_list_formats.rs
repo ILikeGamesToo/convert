@@ -239,6 +239,67 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         .unwrap_or_else(|| panic!("the archive row is missing from\n{stdout}"));
     let archive_outputs: Vec<&str> = archive.split('\t').nth(2).unwrap().split(',').collect();
     assert!(!archive_outputs.contains(&"files"), "{archive}");
+    for (row, targets) in [
+        (
+            "Valve Texture Format image	vtf	",
+            &["png", "rgba", "apf", "otb"][..],
+        ),
+        ("Raw RGBA image	rgba	", &["png", "rgba"][..]),
+        ("Aperture Picture Format image	apf	", &["png", "apf"][..]),
+        ("Over The Air bitmap image	otb	", &["png", "otb"][..]),
+        (
+            "Minecraft NBT data	nbt	",
+            &["nbt", "snbt", "json", "schematic", "schem", "litematic"][..],
+        ),
+        ("Minecraft SNBT data	snbt	", &["nbt", "snbt", "json"][..]),
+        (
+            "Minecraft schematic	schematic	",
+            &["nbt", "json", "schematic", "schem", "litematic"][..],
+        ),
+        (
+            "Sponge schematic	schem	",
+            &["nbt", "json", "schematic", "schem", "litematic"][..],
+        ),
+        (
+            "Litematica schematic	litematic	",
+            &["nbt", "json", "schematic", "schem", "litematic"][..],
+        ),
+        ("Minecraft map file	dat	", &["dat", "png"][..]),
+        ("MIDI audio	mid	", &["mid", "rtttl", "grub", "png"][..]),
+        (
+            "RTTTL ringtone	rtttl	",
+            &["mid", "rtttl", "grub", "png"][..],
+        ),
+        ("GRUB init tune	grub	", &["mid", "rtttl", "grub", "png"][..]),
+        ("MusicXML document	musicxml	", &["mid"][..]),
+        ("Compressed MusicXML	mxl	", &["mid"][..]),
+        ("Portable Game Notation	pgn	", &["pgn", "fen", "txt"][..]),
+        ("Forsyth-Edwards Notation	fen	", &["pgn", "fen", "txt"][..]),
+        ("WebAssembly binary	wasm	", &["wasm", "wat"][..]),
+        ("WebAssembly text	wat	", &["wasm", "wat"][..]),
+        ("Geometry Dash level	gmd	", &["gmd", "gmd2", "gdlvl"][..]),
+        (
+            "Geometry Dash level archive	gmd2	",
+            &["gmd", "gmd2", "gdlvl"][..],
+        ),
+        (
+            "Geometry Dash compressed level	gdlvl	",
+            &["gmd", "gmd2", "gdlvl"][..],
+        ),
+        ("Doom WAD archive	wad	", &["wad"][..]),
+        ("Quite OK Audio	qoa	", &["qoa", "wav"][..]),
+        ("Windows executable	exe	", &["bat"][..]),
+        ("Pâquerette Down the Bunburrows level	level	", &["png"][..]),
+    ] {
+        let line = stdout
+            .lines()
+            .find(|line| line.starts_with(row))
+            .unwrap_or_else(|| panic!("{row} is missing from\n{stdout}"));
+        let outputs: Vec<&str> = line.split('\t').nth(2).unwrap().split(',').collect();
+        for target in targets {
+            assert!(outputs.contains(target), "{target} missing from {line}");
+        }
+    }
     // The registry rows stay three tab-separated fields, so tooling that reads
     // them keeps working; the metadata note is a separate paragraph.
     for line in stdout.lines() {

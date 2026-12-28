@@ -26,6 +26,7 @@ mod raw;
 #[cfg(test)]
 mod tests;
 mod text;
+mod vtf;
 mod xps;
 
 /// Decodes one of the extra formats, or returns `None` when the bytes are not
@@ -57,6 +58,9 @@ pub(crate) fn decode(
     }
     if extension == Some("pcl") || pcl::is_pcl(input) {
         return pcl::decode(input).map(Some);
+    }
+    if input.starts_with(b"VTF\0") {
+        return vtf::decode(input).map(Some);
     }
     Ok(None)
 }
@@ -128,6 +132,9 @@ pub(crate) fn is_extra_output(target: OutputFormat) -> bool {
             | OutputFormat::Fits
             | OutputFormat::Ani
             | OutputFormat::Pcl
+            | OutputFormat::Rgba
+            | OutputFormat::Apf
+            | OutputFormat::Otb
     )
 }
 
@@ -228,6 +235,12 @@ pub(crate) fn sniff(bytes: &[u8]) -> Option<InputFormat> {
     }
     if pcl::is_pcl(bytes) {
         return Some(InputFormat::Pcl);
+    }
+    if bytes.starts_with(b"VTF\0") {
+        return Some(InputFormat::Vtf);
+    }
+    if bytes.starts_with(b"APERTURE IMAGE FORMAT (c) 1985") {
+        return Some(InputFormat::Apf);
     }
     None
 }

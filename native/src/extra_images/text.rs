@@ -23,6 +23,12 @@ pub(super) fn decode(
     if extension == Some("wbmp") {
         return decode_wbmp(input).map(Some);
     }
+    if extension == Some("apf") || input.starts_with(b"APERTURE IMAGE FORMAT (c) 1985") {
+        return decode_apf(input).map(Some);
+    }
+    if extension == Some("otb") {
+        return decode_ota(input).map(Some);
+    }
     Ok(None)
 }
 
@@ -35,6 +41,8 @@ pub(super) fn encode(
         OutputFormat::Xpm => encode_xpm(image).map(Some),
         OutputFormat::Xbm => encode_xbm(image).map(Some),
         OutputFormat::Wbmp => encode_wbmp(image).map(Some),
+        OutputFormat::Apf => encode_apf(image).map(Some),
+        OutputFormat::Otb => encode_ota(image).map(Some),
         _ => Ok(None),
     }
 }
@@ -303,5 +311,170 @@ fn encode_wbmp(image: &DynamicImage) -> Result<Vec<u8>, ConvertError> {
     wbmp::Encoder::new(&mut output)
         .encode(luma.as_raw(), width, height, wbmp::ColorType::Luma8)
         .map_err(|error| encode_error("wbmp", error.to_string()))?;
+    Ok(output)
+}
+
+fn decode_apf(input: &[u8]) -> Result<DynamicImage, ConvertError> {
+    let text = String::from_utf8_lossy(input);
+    let mut lines = text.split(['\r', '\n']);
+    let magic = lines.next().unwrap_or_default();
+    if magic != "APERTURE IMAGE FORMAT (c) 1985" {
+        return Err(decode_error("apf", "the APF magic header is missing"));
+    }
+    let sk: i32 = lines
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .parse()
+        .map_err(|_| decode_error("apf", "the APF SK value is invalid"))?;
+    if sk <= 0 {
+        return Err(decode_error("apf", "the APF SK value must be positive"));
+    }
+    let data: String = lines.collect::<Vec<_>>().join("");
+    let width = 320usize;
+    let height = 200usize;
+    let mut bitmap = vec![0u8; width * height];
+    let mut x = 0i32;
+    let mut y = (height as i32) - 1;
+    let mut draw = true;
+    let mut sn = 0i32;
+    for character in data.chars() {
+        let mut run = character as i32 - 32;
+        draw = !draw;
+        while run > 0 {
+            if x >= width as i32 {
+                x = 0;
+                y -= sk;
+                if y < 0 {
+                    sn += 1;
+                    y = (height as i32) - 1 - sn;
+                }
+            }
+            if y < 0 || y >= height as i32 {
+                break;
+            }
+            let available = width as i32 - x;
+            let step = run.min(available);
+            if draw && step > 0 {
+                let start = (y as usize) * width + x as usize;
+                let end = start + step as usize;
+                if end <= bitmap.len() {
+                    bitmap[start..end].fill(1);
+                }
+            }
+            x += step;
+            run -= step;
+        }
+    }
+    let mut rgba = Vec::with_capacity(width * height * 4);
+    for value in bitmap {
+        let channel = if value != 0 { 255 } else { 0 };
+        rgba.extend_from_slice(&[channel, channel, channel, 255]);
+    }
+    rgba_image("apf", width as u32, height as u32, rgba)
+}
+
+fn encode_apf(image: &DynamicImage) -> Result<Vec<u8>, ConvertError> {
+    let width = 320u32;
+    let height = 200u32;
+    let flattened = crate::images::flatten_image(image.clone(), [255, 255, 255]);
+    let resized = image::imageops::resize(
+        &flattened.to_rgba8(),
+        width,
+        height,
+        image::imageops::FilterType::Triangle,
+    );
+    let mut data = Vec::with_capacity((width * height) as usize);
+    for pixel in resized.pixels() {
+        let brightness =
+            0.299 * f64::from(pixel[0]) + 0.587 * f64::from(pixel[1]) + 0.114 * f64::from(pixel[2]);
+        data.push(if brightness < 128.0 { 0u8 } else { 255u8 });
+    }
+    let rows = data.len() / width as usize;
+    let mut reversed = vec![0u8; rows * width as usize];
+    for row in 0..rows {
+        let start = row * width as usize;
+        let target = (rows - 1 - row) * width as usize;
+        reversed[target..target + width as usize]
+            .copy_from_slice(&data[start..start + width as usize]);
+    }
+    let mut output = String::from("APERTURE IMAGE FORMAT (c) 1985\n1\n");
+    let mut runlen = 0usize;
+    let mut current = 0u8;
+    for value in reversed {
+        if value == current {
+            runlen += 1;
+            if runlen == 94 {
+                runlen = 0;
+                output.push_str("~ ");
+            }
+        } else {
+            output.push(char::from_u32((runlen + 32) as u32).unwrap_or(' '));
+            current = value;
+            runlen = 1;
+        }
+    }
+    output.push(char::from_u32((runlen + 32) as u32).unwrap_or(' '));
+    Ok(output.into_bytes())
+}
+
+fn decode_ota(input: &[u8]) -> Result<DynamicImage, ConvertError> {
+    if input.len() < 4 {
+        return Err(decode_error("otb", "the OTA header is truncated"));
+    }
+    let width = u32::from(input[1]);
+    let height = u32::from(input[2]);
+    if width == 0 || height == 0 {
+        return Err(decode_error("otb", "the OTA dimensions are zero"));
+    }
+    let total = (width as usize) * (height as usize);
+    let mut rgba = Vec::with_capacity(total * 4);
+    let data = &input[4..];
+    'outer: for &byte in data {
+        for bit in (0..8).rev() {
+            if byte & (1 << bit) != 0 {
+                rgba.extend_from_slice(&[0, 0, 0, 255]);
+            } else {
+                rgba.extend_from_slice(&[255, 255, 255, 255]);
+            }
+            if rgba.len() >= total * 4 {
+                break 'outer;
+            }
+        }
+    }
+    while rgba.len() < total * 4 {
+        rgba.extend_from_slice(&[255, 255, 255, 255]);
+    }
+    rgba_image("otb", width, height, rgba)
+}
+
+fn encode_ota(image: &DynamicImage) -> Result<Vec<u8>, ConvertError> {
+    let width = image.width().clamp(1, 255);
+    let height = image.height().clamp(1, 255);
+    let flattened = crate::images::flatten_image(image.clone(), [255, 255, 255]);
+    let resized = image::imageops::resize(
+        &flattened.to_rgba8(),
+        width,
+        height,
+        image::imageops::FilterType::Triangle,
+    );
+    let mut bits = Vec::with_capacity((width * height) as usize);
+    for pixel in resized.pixels() {
+        let luminance = 0.2126 * f64::from(pixel[0])
+            + 0.7152 * f64::from(pixel[1])
+            + 0.0722 * f64::from(pixel[2]);
+        bits.push(u8::from(luminance <= 0.5 * 255.0));
+    }
+    while bits.len() % 8 != 0 {
+        bits.push(0);
+    }
+    let mut output = vec![0u8, width as u8, height as u8, 1];
+    for chunk in bits.chunks(8) {
+        let mut byte = 0u8;
+        for &bit in chunk {
+            byte = (byte << 1) | bit;
+        }
+        output.push(byte);
+    }
     Ok(output)
 }

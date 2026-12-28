@@ -218,6 +218,16 @@ webp-lossy = { version = "0.2", features = ["vp8l"] }
 wuff = "0.2"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 
+# Minecraft NBT and the schematic family (MIT OR Apache-2.0, pure Rust).
+fastnbt = "2.6"
+# MIDI parsing and writing (Unlicense, pure Rust).
+midly = { version = "0.5", default-features = false, features = ["std"] }
+# WebAssembly text/binary conversion (Apache-2.0 OR MIT, pure Rust).
+wat = "1"
+wasmprinter = "0.264"
+# Chess rules for PGN/FEN conversion (MIT, pure Rust).
+chess = "3.2"
+
 [dev-dependencies]
 # Builds the AVIF container the EXIF-orientation test reads, so that test does
 # not need a committed fixture with an orientation tag.

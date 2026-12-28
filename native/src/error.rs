@@ -68,6 +68,23 @@ pub enum ConvertError {
     Trace(String),
     #[error("could not decrypt the RPG Maker MV image: {0}")]
     Rpgmvp(String),
+    #[error("could not read or write the Minecraft NBT data: {0}")]
+    Nbt(String),
+    #[error("could not read or write the MIDI data: {0}")]
+    Midi(String),
+    #[error("could not read or write the chess notation: {0}")]
+    Chess(String),
+    #[error("could not read or write the WebAssembly module: {0}")]
+    Wasm(String),
+    #[error("could not read or write the Geometry Dash level: {0}")]
+    Gdlvl(String),
+    #[error("could not read or write the QOA audio: {0}")]
+    Qoa(String),
+    #[error("could not convert the {format} file: {message}")]
+    Niche {
+        format: &'static str,
+        message: String,
+    },
     #[error("could not read the RTF document: {0}")]
     Rtf(String),
     #[error("could not read or write the font: {0}")]

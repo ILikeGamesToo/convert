@@ -133,6 +133,9 @@ pub fn convert_bytes_with_video_control(
             control,
         );
     }
+    if let Some(files) = crate::niche::try_convert(input_name, input, target, options)? {
+        return Ok(files);
+    }
     if target == OutputFormat::Cbz && !is_archive_name(input_name) {
         let pdf = if is_pdf_extension(&extension) {
             input.to_vec()

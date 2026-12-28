@@ -31,6 +31,7 @@ pub mod input_format;
 mod latex;
 mod latex_write;
 mod markup_pdf;
+mod niche;
 mod office;
 mod office_pdf;
 mod office_write;
