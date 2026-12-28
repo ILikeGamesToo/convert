@@ -8,7 +8,9 @@
 //! The writers build the same entry list into 7z, bzip2-compressed TAR and
 //! XZ-compressed TAR containers.
 
-use crate::archive::{create_tar, extract_tar_entries, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRY_BYTES};
+use crate::archive::{
+    archive_entry_name, create_tar, extract_tar_entries, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRY_BYTES,
+};
 use crate::archive_readers::MemberSink;
 use crate::convert::ConvertedFile;
 use crate::error::ConvertError;
@@ -1382,7 +1384,7 @@ pub(crate) fn create_seven_zip(
     let options = sevenz_rust2::encoder_options::Lzma2Options::from_level(level);
     writer.set_content_methods(vec![options.into()]);
     for (name, bytes) in entries {
-        let name = name.to_string_lossy().replace('\\', "/");
+        let name = archive_entry_name(name);
         let entry = sevenz_rust2::ArchiveEntry::new_file(&name);
         writer
             .push_archive_entry(entry, Some(Cursor::new(bytes.as_slice())))
@@ -1419,7 +1421,7 @@ mod tests {
     fn names_and_bytes(files: &[ConvertedFile]) -> Vec<(String, Vec<u8>)> {
         files
             .iter()
-            .map(|file| (file.name.to_string_lossy().into_owned(), file.bytes.clone()))
+            .map(|file| (archive_entry_name(&file.name), file.bytes.clone()))
             .collect()
     }
 
