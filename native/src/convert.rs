@@ -259,6 +259,9 @@ pub fn convert_bytes_with_video_control(
             bytes: gzip_bytes(input, options.archive_compression)?,
         }]);
     }
+    if crate::shared::is_model_extension(&extension) || target.is_model_target() {
+        return crate::models::convert(input_name, input, &extension, target);
+    }
     if target == OutputFormat::Bbcode {
         let html = convert_bytes_with_video_control(
             input_name,

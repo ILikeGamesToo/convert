@@ -29,6 +29,7 @@ The same data is available from the library as `native_format_registry()`.
 | Fonts | TTF, OTF, WOFF, WOFF2, TTC/OTC | TTF, OTF, WOFF, WOFF2, SVG, SVGZ | Every font table is copied verbatim and only the container is rewritten, so outlines, advance widths, units-per-em, the cmap and the name table survive a conversion. TTF and OTF output relabel the container and keep the source outline format, so they differ only in file name; there is no `glyf`↔`CFF ` outline conversion (see Known gaps). A `.ttc`/`.otc` collection is converted from its first face. WOFF2 input reverses the `glyf`/`loca` transform; WOFF2 output uses the null transform the format allows. SVG output for a font is the web handler's font specimen (one `<glyph>` per mapped codepoint), not a rasterisable text document; SVGZ is the same specimen gzip-compressed. The one `svg` target also serves raster tracing and PDF pages by input kind. |
 
 | Niche formats | VTF, RGBA, APF, OTB, NBT, SNBT, schematic, schem, litematic, dat (Minecraft map), MID, RTTTL, GRUB, MusicXML, MXL, PGN, FEN, WASM, WAT, GMD, GMD2, GDLVL, WAD, QOA, EXE, LEVEL | RGBA, APF, OTB, NBT, SNBT, schematic, schem, litematic, dat (Minecraft map), MID, RTTTL, GRUB, PGN, FEN, WASM, WAT, GMD, GMD2, GDLVL, WAD, IC, CGP, ICS, QOA, BAT (from EXE), PNG (from LEVEL, MID/RTTTL/GRUB/MusicXML, dat) | VTF is decoded in pure Rust (uncompressed layouts and DXT1/DXT3/DXT5/ATI1N/ATI2N). RGBA, APF and OTB are pure-Rust image codecs. NBT, SNBT, schematics and maps use `fastnbt` plus a small SNBT parser; Litematica converts to Sponge Schematic V2 and back, and a Minecraft map becomes PNG and back. MIDI, RTTTL, GRUB and MusicXML/MXL use `midly` and small parsers; MIDI also converts to and from a piano-roll PNG. Chess notation uses the `chess` crate for legal moves and SAN, with PGN/FEN/TXT targets. WASM/WAT use `wat` and `wasmprinter`. Geometry Dash GMD/GMD2/GDLVL use zip, gzip and base64url. WAD is parsed and rebuilt (no extraction). QOA is a pure-Rust port of the MIT reference codec and converts to and from WAV. EXE becomes a base64 batch wrapper, and a Bunburrows LEVEL becomes a PNG. TXT becomes an Infinite Craft save, and PNG becomes a CyberGrind pattern or an iCalendar file. Not yet ported: MIDI↔WAV/MP3 synthesis, SB3↔HTML, FLO, C/C++/S source, BBMODEL, WLD/BSOR/DEM/ECMAP/CMAP/PUZZLE/MOLECULE, BAT→EXE and SH→ELF (need compiled stubs), MusicXML→HTML, and IC input. |
+| 3D models | 3MF, STL, GLB, glTF, OBJ, PLY, FBX, COLLADA (DAE) | STL, OBJ, GLB, PLY | Mesh-to-mesh conversions in pure Rust: STL uses `stl_io`, OBJ uses `tobj`, glTF/GLB uses `gltf`, PLY uses `ply-rs` for reading and a direct binary writer, 3MF is ZIP+XML, COLLADA is XML, and FBX is parsed in both ASCII and binary containers. STL and 3MF are Z-up and rotate into the Y-up frame the other formats use; COLLADA's `<up_axis>` and `<unit>` are applied. 3D models do not render to raster images (the site's three.js renderer is out of scope), and glTF files with external buffers, Draco-compressed meshes and FBX animation/skinning are not read. |
 
 ## Archives
 
@@ -48,9 +49,51 @@ squashfs, UDF, VDI, VHD, VHDX, VMDK, WIM, 001) are not implemented because they
 are projects of their own rather than archive containers; WIM output is also
 not implemented.
 
+## 3D models
+
+The 3D model readers and writers live in `src/models/`. Every conversion is one
+mesh format to another: `3mf`, `stl`, `glb`, `gltf`, `obj`, `ply`, `fbx` and
+`dae` are inputs, and `stl`, `obj`, `glb` and `ply` are outputs. The internal
+mesh is Y-up and triangle-indexed; STL and 3MF are Z-up and are rotated by
+-90 degrees about X on read and back on STL write, matching the website's
+three.js loaders and exporters. COLLADA's `<up_axis>` and `<unit meter>` are
+applied, and FBX's `UpAxis` is honoured. Normals are preserved where the source
+has them and computed as smooth vertex normals otherwise; PLY and glTF vertex
+colours are carried through to PLY and GLB.
+
+- **STL** is read as ASCII or binary by `stl_io` and written as binary STL with
+  recomputed face normals.
+- **OBJ** is read by `tobj` with triangulation and a single index; quads and
+  n-gons are fan-triangulated. Writing emits `v`, `vn` and `f v//vn` records.
+- **glTF/GLB** is read by `gltf` with embedded buffers (GLB or data URIs);
+  external `.bin` buffers, Draco compression and lines are not read. GLB output
+  is a single mesh with POSITION, NORMAL, optional COLOR_0 and indices, or a
+  POINTS primitive when the source has no faces.
+- **PLY** is read by `ply-rs` (ASCII, binary little-endian and binary
+  big-endian) and written as binary little-endian with positions, normals,
+  optional RGBA colours and triangle faces. `ply-rs`'s writer has a list-length
+  bug, so the writer is a direct binary encoder.
+- **3MF** is a ZIP package; the model part is found through `_rels/.rels` or
+  `3D/3dmodel.model`, and objects, meshes, components, build items and their
+  transforms are assembled. Production-extension external model parts are not
+  followed.
+- **COLLADA** is parsed as XML: geometry sources, `<vertices>`, triangles,
+  polylists, polygons, tristrips/trifans, visual-scene nodes, matrices,
+  translate/rotate/scale, `instance_geometry` and `instance_node`.
+- **FBX** is parsed in both the ASCII and binary containers: geometry
+  (`Vertices`, `PolygonVertexIndex`), model transforms (`Lcl Translation`,
+  `Lcl Rotation`, `Lcl Scaling`, `PreRotation`, `RotationOrder`), the `OO`
+  connection graph, and `GlobalSettings` `UpAxis`. Animation, skinning,
+  materials and textures are ignored.
+
+3D models do not render to PNG, JPEG or WebP: the website uses three.js and
+WebGL for that, which is a renderer rather than a format conversion. The
+website's `gltf` input is also read here even though the site itself only
+exports GLB.
+
 ## Web-only handlers not yet ported
 
-Typst/Pandoc, 3D models,
+Typst/Pandoc,
 the comic packer that builds a CBZ/CBT/CBR/CB7 from loose images, and the
 remaining game and music handlers (see the Niche formats row for what is now
 native). Those handlers depend on JavaScript/WASM libraries or external tools
@@ -1009,3 +1052,11 @@ over `9c1caca` is +231 inputs and +86 outputs.
 - **Packaging/auto-update:** the release workflow builds binaries, but installer
   signing and an updater are infrastructure work that needs certificates and a
   release channel.
+- **3D models:** mesh-to-mesh only. 3D → PNG/JPEG/WebP needs a renderer (the
+  website uses three.js and WebGL) and is not implemented. glTF files with
+  external `.bin` buffers, Draco-compressed meshes and lines are not read; 3MF
+  production-extension external model parts are not followed; FBX animation,
+  skinning, materials and textures are ignored, and the FBX transform path
+  covers `Lcl Translation`/`Lcl Rotation`/`Lcl Scaling`/`PreRotation` rather
+  than the full pivot/rotation-offset formula. STL vertex colours and OBJ/MTL
+  materials are not carried into the output.

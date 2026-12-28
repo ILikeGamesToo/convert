@@ -742,6 +742,10 @@ pub const FFMPEG_AUDIO_INPUT_EXTENSIONS: &[&str] = &[
 /// because their first face is converted.
 pub const FONT_INPUT_EXTENSIONS: &[&str] = &["ttf", "otf", "woff", "woff2", "ttc", "otc"];
 
+/// 3D model extensions handled by the mesh readers in `src/models/`.
+pub const MODEL_INPUT_EXTENSIONS: &[&str] =
+    &["3mf", "stl", "glb", "obj", "fbx", "gltf", "dae", "ply"];
+
 /// EPUB containers. An EPUB is a ZIP, so the container is what tells it apart
 /// from an archive: the extension only decides when the bytes cannot.
 pub const EPUB_INPUT_EXTENSIONS: &[&str] = &["epub"];
@@ -868,6 +872,7 @@ pub fn supported_input_extensions() -> Vec<&'static str> {
         .chain(MARKDOWN_INPUT_EXTENSIONS)
         .chain(MARKUP_INPUT_EXTENSIONS)
         .chain(NICHE_INPUT_EXTENSIONS)
+        .chain(MODEL_INPUT_EXTENSIONS)
     {
         // The video containers that carry audio appear in both lists, and the
         // file picker filter must not name an extension twice.

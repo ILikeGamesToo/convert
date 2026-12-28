@@ -238,6 +238,14 @@ fn print_format_registry() {
         max_side = MAX_TRACE_DIMENSION,
         max_megapixels = MAX_TRACE_PIXELS / 1_000_000,
     );
+    println!();
+    println!(
+        "Models: 3mf, stl, glb, gltf, obj, ply, fbx and dae convert between each other's mesh \
+         targets stl, obj, glb and ply. STL and 3MF are Z-up and are rotated into the Y-up frame \
+         the other formats use; 3MF is a ZIP+XML package, COLLADA is XML, FBX is read in both \
+         its ASCII and binary containers, and glTF/GLB buffers must be embedded (GLB or data \
+         URIs). 3D models do not render to images."
+    );
 }
 
 /// The name a target is asked for on the command line.

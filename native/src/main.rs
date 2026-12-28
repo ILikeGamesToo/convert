@@ -399,10 +399,11 @@ enum FormatCategory {
     Video,
     Archive,
     Font,
+    Model,
 }
 
 impl FormatCategory {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Image,
         Self::Document,
         Self::Text,
@@ -411,6 +412,7 @@ impl FormatCategory {
         Self::Video,
         Self::Archive,
         Self::Font,
+        Self::Model,
     ];
 
     fn label(self) -> &'static str {
@@ -423,6 +425,7 @@ impl FormatCategory {
             Self::Video => "Video",
             Self::Archive => "Archive",
             Self::Font => "Font",
+            Self::Model => "3D Model",
         }
     }
 }
@@ -645,6 +648,9 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Cgp
         | OutputFormat::Ics => FormatCategory::Data,
         OutputFormat::Wad | OutputFormat::Gmd2 | OutputFormat::Ic => FormatCategory::Archive,
+        OutputFormat::Stl | OutputFormat::Obj | OutputFormat::Glb | OutputFormat::Ply => {
+            FormatCategory::Model
+        }
         OutputFormat::Ffmpeg(format) => match format.spec().kind {
             FfmpegKind::Image => FormatCategory::Image,
             FfmpegKind::Audio => FormatCategory::Audio,
@@ -831,6 +837,14 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Woff2
         | InputFormat::Pfa
         | InputFormat::Pfb => FormatCategory::Font,
+        InputFormat::ThreeMf
+        | InputFormat::Stl
+        | InputFormat::Glb
+        | InputFormat::Obj
+        | InputFormat::Fbx
+        | InputFormat::Gltf
+        | InputFormat::Dae
+        | InputFormat::Ply => FormatCategory::Model,
     }
 }
 
@@ -1091,6 +1105,10 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Cgp => "CGP",
         OutputFormat::Ics => "ICS",
         OutputFormat::Qoa => "QOA",
+        OutputFormat::Stl => "STL",
+        OutputFormat::Obj => "OBJ",
+        OutputFormat::Glb => "GLB",
+        OutputFormat::Ply => "PLY",
         OutputFormat::Ffmpeg(format) => format.spec().extension_upper,
     }
 }
@@ -1319,6 +1337,10 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Cgp => "ULTRAKILL CyberGrind pattern",
         OutputFormat::Ics => "iCalendar file",
         OutputFormat::Qoa => "Quite OK Audio",
+        OutputFormat::Stl => "Stereolithography",
+        OutputFormat::Obj => "Wavefront OBJ",
+        OutputFormat::Glb => "GL Transmission Format Binary",
+        OutputFormat::Ply => "Polygon File Format",
         OutputFormat::Ffmpeg(format) => format.spec().label,
     }
 }
@@ -4809,6 +4831,27 @@ fn paint_category_icon(
         FormatCategory::Video => paint_image_icon(painter, rect, color),
         FormatCategory::Archive => paint_archive_icon(painter, rect, color),
         FormatCategory::Font => paint_text_category_icon(painter, rect, color),
+        FormatCategory::Model => paint_model_icon(painter, rect, color),
+    }
+}
+
+fn paint_model_icon(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
+    let scale = rect.width() / 24.0;
+    let point = |x: f32, y: f32| egui::pos2(rect.left() + x * scale, rect.top() + y * scale);
+    let stroke = Stroke::new(1.4 * scale, color);
+    let segments = [
+        (12.0, 3.0, 20.0, 7.5),
+        (20.0, 7.5, 20.0, 16.5),
+        (20.0, 16.5, 12.0, 21.0),
+        (12.0, 21.0, 4.0, 16.5),
+        (4.0, 16.5, 4.0, 7.5),
+        (4.0, 7.5, 12.0, 3.0),
+        (12.0, 3.0, 12.0, 12.0),
+        (12.0, 12.0, 4.0, 7.5),
+        (12.0, 12.0, 20.0, 7.5),
+    ];
+    for (x1, y1, x2, y2) in segments {
+        painter.line_segment([point(x1, y1), point(x2, y2)], stroke);
     }
 }
 
@@ -5671,7 +5714,7 @@ mod tests {
         );
         let output = render(&mut app, Vec::new());
         let (last_pos, last_size, last_clip) =
-            dialog_item(&output, ".LEVEL").expect("the last input format should be reachable");
+            dialog_item(&output, ".PLY").expect("the last input format should be reachable");
         assert!(
             last_pos.y >= last_clip.top() - 0.5
                 && last_pos.y + last_size.y <= last_clip.bottom() + 0.5,
@@ -5840,6 +5883,11 @@ mod tests {
             input_format_category(InputFormat::Text),
             FormatCategory::Text
         );
+        assert_eq!(
+            input_format_category(InputFormat::Stl),
+            FormatCategory::Model
+        );
+        assert_eq!(format_category(OutputFormat::Glb), FormatCategory::Model);
     }
 
     #[test]

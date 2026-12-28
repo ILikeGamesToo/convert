@@ -98,6 +98,10 @@ pub(crate) fn is_font_extension(extension: &str) -> bool {
     input_extensions::FONT_INPUT_EXTENSIONS.contains(&extension)
 }
 
+pub(crate) fn is_model_extension(extension: &str) -> bool {
+    input_extensions::MODEL_INPUT_EXTENSIONS.contains(&extension)
+}
+
 pub(crate) fn is_office_extension(extension: &str) -> bool {
     input_extensions::OFFICE_INPUT_EXTENSIONS.contains(&extension)
 }

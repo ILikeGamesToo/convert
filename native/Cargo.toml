@@ -123,6 +123,15 @@ image = { version = "0.25", default-features = false, features = [
 ] }
 # ISO 9660 disc images (`.iso` input), pure Rust (MIT).
 iso9660_simple = "0.3"
+# 3D model formats: STL read/write (`stl_io`, MIT), OBJ read (`tobj`, MIT),
+# glTF/GLB read (`gltf`, MIT OR Apache-2.0) and PLY read (`ply-rs`, MIT; its
+# writer has a list-length bug, so PLY output is a direct binary encoder).
+# All are pure Rust with no C library; 3MF, COLLADA and FBX are parsed directly
+# on the existing `zip`, `quick-xml` and `flate2` crates.
+stl_io = "0.11"
+tobj = { version = "4", default-features = false }
+gltf = { version = "1.4", default-features = false, features = ["import", "utils"] }
+ply-rs = "0.1"
 # LZMA/LZMA2/XZ streams for `.lzma`, `.lzma86`, `.xz` and `.tar.xz` input and
 # output. Already in the tree through `sevenz-rust2`.
 lzma-rust2 = "0.25"

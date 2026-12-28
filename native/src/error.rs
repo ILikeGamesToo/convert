@@ -85,6 +85,8 @@ pub enum ConvertError {
         format: &'static str,
         message: String,
     },
+    #[error("could not read or write the 3D model: {0}")]
+    Model(String),
     #[error("could not read the RTF document: {0}")]
     Rtf(String),
     #[error("could not read or write the font: {0}")]

@@ -398,10 +398,18 @@ pub enum OutputFormat {
     Ics,
     /// Quite OK Audio.
     Qoa,
+    /// Stereolithography triangle mesh.
+    Stl,
+    /// Wavefront OBJ mesh.
+    Obj,
+    /// Binary glTF 2.0 scene.
+    Glb,
+    /// Polygon File Format mesh.
+    Ply,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 308] = [
+    pub const ALL: [Self; 312] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -710,6 +718,10 @@ impl OutputFormat {
         Self::Cgp,
         Self::Ics,
         Self::Qoa,
+        Self::Stl,
+        Self::Obj,
+        Self::Glb,
+        Self::Ply,
     ];
 
     pub fn label(self) -> &'static str {
@@ -937,6 +949,10 @@ impl OutputFormat {
             Self::Cgp => "ULTRAKILL CyberGrind pattern",
             Self::Ics => "iCalendar file",
             Self::Qoa => "Quite OK Audio",
+            Self::Stl => "Stereolithography",
+            Self::Obj => "Wavefront OBJ",
+            Self::Glb => "GL Transmission Format Binary",
+            Self::Ply => "Polygon File Format",
         }
     }
 
@@ -1023,6 +1039,11 @@ impl OutputFormat {
     /// reaches the specimen through that route.
     pub fn is_font_target(self) -> bool {
         matches!(self, Self::Ttf | Self::Otf | Self::Woff | Self::Woff2)
+    }
+
+    /// Whether this target is a 3D mesh format.
+    pub fn is_model_target(self) -> bool {
+        matches!(self, Self::Stl | Self::Obj | Self::Glb | Self::Ply)
     }
 
     /// Whether this target is an audio format.
@@ -1311,6 +1332,10 @@ impl OutputFormat {
             Self::Cgp => "cgp",
             Self::Ics => "ics",
             Self::Qoa => "qoa",
+            Self::Stl => "stl",
+            Self::Obj => "obj",
+            Self::Glb => "glb",
+            Self::Ply => "ply",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -1920,6 +1945,9 @@ impl OutputFormat {
             Self::Ic => extension == "txt",
             Self::Cgp | Self::Ics => extension == "png",
             Self::Qoa => matches!(extension.as_str(), "qoa" | "wav"),
+            Self::Stl | Self::Obj | Self::Glb | Self::Ply => {
+                crate::shared::is_model_extension(&extension)
+            }
             Self::Ffmpeg(format) => match format.spec().kind {
                 FfmpegKind::Audio => is_audio_extension(&extension),
                 FfmpegKind::Video => {
@@ -2904,7 +2932,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 308);
+        assert_eq!(OutputFormat::ALL.len(), 312);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

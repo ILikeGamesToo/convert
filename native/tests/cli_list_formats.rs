@@ -299,6 +299,26 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         ("Quite OK Audio	qoa	", &["qoa", "wav"][..]),
         ("Windows executable	exe	", &["bat"][..]),
         ("Pâquerette Down the Bunburrows level	level	", &["png"][..]),
+        (
+            "3D Manufacturing Format	3mf	",
+            &["stl", "obj", "glb", "ply"][..],
+        ),
+        ("Stereolithography	stl	", &["stl", "obj", "glb", "ply"][..]),
+        (
+            "GL Transmission Format Binary	glb	",
+            &["stl", "obj", "glb", "ply"][..],
+        ),
+        ("Wavefront OBJ	obj	", &["stl", "obj", "glb", "ply"][..]),
+        ("Autodesk FBX	fbx	", &["stl", "obj", "glb", "ply"][..]),
+        (
+            "GL Transmission Format	gltf	",
+            &["stl", "obj", "glb", "ply"][..],
+        ),
+        ("COLLADA	dae	", &["stl", "obj", "glb", "ply"][..]),
+        (
+            "Polygon File Format	ply	",
+            &["stl", "obj", "glb", "ply"][..],
+        ),
     ] {
         let line = stdout
             .lines()
@@ -318,6 +338,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
             || line.starts_with("Office:")
             || line.starts_with("Ebooks:")
             || line.starts_with("SVG:")
+            || line.starts_with("Models:")
             || line.is_empty()
         {
             continue;

@@ -218,10 +218,26 @@ pub enum InputFormat {
     Qoa,
     Exe,
     Level,
+    /// 3D Manufacturing Format package.
+    ThreeMf,
+    /// Stereolithography triangle mesh.
+    Stl,
+    /// Binary glTF 2.0 scene.
+    Glb,
+    /// Wavefront OBJ mesh.
+    Obj,
+    /// Autodesk FBX scene, ASCII or binary.
+    Fbx,
+    /// glTF 2.0 JSON scene.
+    Gltf,
+    /// COLLADA XML scene.
+    Dae,
+    /// Polygon File Format mesh.
+    Ply,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 175] = [
+    pub const SELECTABLE: [Self; 183] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -397,6 +413,14 @@ impl InputFormat {
         Self::Qoa,
         Self::Exe,
         Self::Level,
+        Self::ThreeMf,
+        Self::Stl,
+        Self::Glb,
+        Self::Obj,
+        Self::Fbx,
+        Self::Gltf,
+        Self::Dae,
+        Self::Ply,
     ];
 
     pub fn label(self) -> &'static str {
@@ -575,6 +599,14 @@ impl InputFormat {
             Self::Qoa => "Quite OK Audio",
             Self::Exe => "Windows executable",
             Self::Level => "Pâquerette Down the Bunburrows level",
+            Self::ThreeMf => "3D Manufacturing Format",
+            Self::Stl => "Stereolithography",
+            Self::Glb => "GL Transmission Format Binary",
+            Self::Obj => "Wavefront OBJ",
+            Self::Fbx => "Autodesk FBX",
+            Self::Gltf => "GL Transmission Format",
+            Self::Dae => "COLLADA",
+            Self::Ply => "Polygon File Format",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -758,6 +790,14 @@ impl InputFormat {
             Self::Qoa => "Quite OK Audio",
             Self::Exe => "Windows Portable Executable",
             Self::Level => "Pâquerette Down the Bunburrows level",
+            Self::ThreeMf => "3D Manufacturing Format (3MF) mesh package",
+            Self::Stl => "Stereolithography (STL) triangle mesh",
+            Self::Glb => "GL Transmission Format Binary (GLB)",
+            Self::Obj => "Wavefront OBJ mesh",
+            Self::Fbx => "Autodesk FBX scene, ASCII or binary",
+            Self::Gltf => "GL Transmission Format (glTF)",
+            Self::Dae => "COLLADA (DAE) XML scene",
+            Self::Ply => "Polygon File Format (PLY) mesh",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -938,6 +978,14 @@ impl InputFormat {
             Self::Qoa => "QOA",
             Self::Exe => "EXE",
             Self::Level => "LEVEL",
+            Self::ThreeMf => "3MF",
+            Self::Stl => "STL",
+            Self::Glb => "GLB",
+            Self::Obj => "OBJ",
+            Self::Fbx => "FBX",
+            Self::Gltf => "GLTF",
+            Self::Dae => "DAE",
+            Self::Ply => "PLY",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -1119,6 +1167,14 @@ impl InputFormat {
             Self::Qoa => "qoa",
             Self::Exe => "exe",
             Self::Level => "level",
+            Self::ThreeMf => "3mf",
+            Self::Stl => "stl",
+            Self::Glb => "glb",
+            Self::Obj => "obj",
+            Self::Fbx => "fbx",
+            Self::Gltf => "gltf",
+            Self::Dae => "dae",
+            Self::Ply => "ply",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -1238,6 +1294,20 @@ pub fn detect(path: &Path) -> InputFormat {
 
 fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
     let lower_name = name.to_ascii_lowercase();
+    for (suffix, format) in [
+        (".3mf", InputFormat::ThreeMf),
+        (".stl", InputFormat::Stl),
+        (".glb", InputFormat::Glb),
+        (".obj", InputFormat::Obj),
+        (".fbx", InputFormat::Fbx),
+        (".gltf", InputFormat::Gltf),
+        (".dae", InputFormat::Dae),
+        (".ply", InputFormat::Ply),
+    ] {
+        if lower_name.ends_with(suffix) {
+            return format;
+        }
+    }
     // A `.svgz` is gzip-compressed SVG, so the gzip magic would otherwise be
     // claimed by the archive fallback before the extension is read.
     if lower_name.ends_with(".svgz") && bytes.starts_with(&[0x1f, 0x8b]) {
@@ -1607,6 +1677,14 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "qoa" => InputFormat::Qoa,
         "exe" => InputFormat::Exe,
         "level" => InputFormat::Level,
+        "3mf" => InputFormat::ThreeMf,
+        "stl" => InputFormat::Stl,
+        "glb" => InputFormat::Glb,
+        "obj" => InputFormat::Obj,
+        "fbx" => InputFormat::Fbx,
+        "gltf" => InputFormat::Gltf,
+        "dae" => InputFormat::Dae,
+        "ply" => InputFormat::Ply,
         _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
         _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,
         _ => return None,
@@ -1618,6 +1696,9 @@ fn is_ogg_opus(bytes: &[u8]) -> bool {
 }
 
 fn sniff(bytes: &[u8]) -> Option<InputFormat> {
+    if bytes.starts_with(b"glTF") {
+        return Some(InputFormat::Glb);
+    }
     if bytes.starts_with(b"SQLite format 3\0") {
         return Some(InputFormat::Sqlite);
     }
