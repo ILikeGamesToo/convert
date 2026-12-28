@@ -64,6 +64,11 @@ gamut-core = "3.0.0"
 # licensed substitutes for the 14 standard fonts and the predefined CMaps,
 # so a PDF that embeds nothing still draws real glyphs.
 hayro = "0.9.0"
+# Standalone JBIG2 (`.jb2`) bi-level images. `hayro-jbig2` is the same
+# project's pure-Rust decoder that `hayro` already uses for JBIG2 inside PDFs;
+# it is built without its optional `image` integration because this crate
+# drives the pixel callback directly.
+hayro-jbig2 = { version = "0.4.0", default-features = false, features = ["std"] }
 # PDF page vectorisation. `hayro-svg` is the same project's SVG backend
 # (Apache-2.0 OR MIT): it walks the interpreted page and writes an SVG document
 # instead of a bitmap. Its `embed-fonts`/`embed-cmaps` defaults mirror `hayro`'s,
@@ -83,6 +88,7 @@ rbook = { version = "0.7.13", default-features = false, features = ["write"] }
 # which is fine for reading a tree, and is the only published DOM for this
 # parser.
 html5ever = "0.40"
+markup5ever = "0.40"
 markup5ever_rcdom = "0.40"
 image = { version = "0.25", default-features = false, features = [
     "bmp",
@@ -172,6 +178,7 @@ sevenz-rust2 = { version = "0.25", default-features = false, features = [
     "aes256",
     "brotli",
     "bzip2",
+    "compress",
     "deflate",
     "lz4",
     "ppmd",

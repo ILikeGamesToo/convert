@@ -98,39 +98,6 @@ pub(crate) fn is_epub_container(bytes: &[u8]) -> bool {
         && &bytes[content_start..content_end] == MIMETYPE_BYTES
 }
 
-/// Whether `bytes` are a PalmDOC container, which is what MOBI and AZW3 are:
-/// the Palm database header names `BOOKMOBI` in its type/creator fields, or
-/// `TEXtREAd` for a plain PalmDOC.
-///
-/// The bookmark is read from the container rather than the extension so a
-/// Kindle file named `book.epub` is still reported as what it is.
-pub(crate) fn is_mobi_container(bytes: &[u8]) -> bool {
-    bytes.len() >= 68 && (&bytes[60..68] == b"BOOKMOBI" || &bytes[60..68] == b"TEXtREAd")
-}
-
-/// The PalmDOC encryption type: 0 for none, 1 for the old Mobipocket scheme and
-/// 2 for Mobipocket DRM. It lives at offset 12 of record 0, which starts after
-/// the 78-byte Palm database header.
-fn palmdoc_encryption(bytes: &[u8]) -> Option<u16> {
-    let offset = 78 + 12;
-    bytes
-        .get(offset..offset + 2)
-        .map(|field| u16::from_be_bytes([field[0], field[1]]))
-}
-
-/// Refuses a MOBI or AZW3 input with an error that names what was found, so a
-/// user is not told the file is unsupported when the format is recognised.
-pub(crate) fn refuse_mobi(input: &[u8]) -> ConvertError {
-    match palmdoc_encryption(input) {
-        Some(1 | 2) => ConvertError::EbookDrm {
-            scheme: "Mobipocket".to_owned(),
-        },
-        _ => ConvertError::EbookFormatDeferred {
-            format: "MOBI and AZW3",
-        },
-    }
-}
-
 /// Converts an EPUB to text, a text encoding, Markdown or a single HTML file.
 pub(crate) fn convert_epub(
     input_name: &str,
@@ -1955,32 +1922,6 @@ mod tests {
         .unwrap();
         assert!(back.contains("<h1>Heading</h1>"), "{back}");
         assert!(back.contains("Text &amp; more"), "{back}");
-    }
-
-    #[test]
-    fn refuses_mobi_and_azw3_containers_by_name() {
-        let mut mobi = vec![0_u8; 128];
-        mobi[60..68].copy_from_slice(b"BOOKMOBI");
-        assert!(is_mobi_container(&mobi));
-        let error = convert_bytes("book.mobi", &mobi, OutputFormat::Text).unwrap_err();
-        assert!(
-            matches!(error, ConvertError::EbookFormatDeferred { format } if format.contains("MOBI")),
-            "{error}"
-        );
-
-        let mut drm = mobi.clone();
-        drm[90..92].copy_from_slice(&2_u16.to_be_bytes());
-        let error = convert_bytes("book.azw3", &drm, OutputFormat::Text).unwrap_err();
-        assert!(
-            matches!(error, ConvertError::EbookDrm { ref scheme } if scheme == "Mobipocket"),
-            "{error}"
-        );
-
-        let error = convert_bytes("book.mobi", &mobi, OutputFormat::Epub).unwrap_err();
-        assert!(
-            matches!(error, ConvertError::EbookFormatDeferred { .. }),
-            "{error}"
-        );
     }
 
     #[test]

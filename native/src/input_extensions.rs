@@ -7,7 +7,8 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
     "gif87", "jng", "psd", "rpgmvp", "ase", "aseprite", "dcm", "dcr", "dng", "dpx", "exr", "fits",
     "g3", "group4", "j2c", "j2k", "jp2", "jpc", "jpm", "jps", "jpt", "mpo", "pct", "pcx", "pdb",
     "pfm", "psb", "ptif", "ras", "rgb", "sf3", "sgi", "sti", "vst", "wbmp", "xbm", "xpm", "ani",
-    "cur", "icns", "kra", "krz", "xcf", "eps", "ps", "epi", "xps", "pcl", "pfa", "pfb",
+    "cur", "icns", "kra", "krz", "xcf", "eps", "ps", "epi", "xps", "pcl", "pfa", "pfb", "pkm",
+    "piskel", "jb2",
 ];
 
 /// Text and data extensions accepted by the conversion engine. HAR is a JSON
@@ -27,7 +28,7 @@ pub const DATABASE_INPUT_EXTENSIONS: &[&str] = &["db", "itdb"];
 
 /// PDF documents. Their text is extracted for the text targets, and their pages
 /// are rasterised in-process for the image targets.
-pub const PDF_INPUT_EXTENSIONS: &[&str] = &["pdf"];
+pub const PDF_INPUT_EXTENSIONS: &[&str] = &["pdf", "pclm"];
 
 /// Video container extensions. The first five are parsed in process for their
 /// codecs, so a target that already takes them is stream-copied; the rest are
@@ -715,6 +716,10 @@ pub const FONT_INPUT_EXTENSIONS: &[&str] = &["ttf", "otf", "woff", "woff2", "ttc
 /// from an archive: the extension only decides when the bytes cannot.
 pub const EPUB_INPUT_EXTENSIONS: &[&str] = &["epub"];
 
+/// Mobipocket and Kindle Format 8 e-books. Both are PalmDOC containers, so the
+/// container is what tells them apart from other Palm databases.
+pub const MOBI_INPUT_EXTENSIONS: &[&str] = &["mobi", "azw3"];
+
 /// Rich Text Format documents.
 pub const RTF_INPUT_EXTENSIONS: &[&str] = &["rtf"];
 
@@ -762,7 +767,17 @@ pub const MARKUP_INPUT_EXTENSIONS: &[&str] = &[
 /// extensions name the same four containers: CBR is a RAR, CBZ a ZIP, CBT a
 /// TAR and CB7 a 7z.
 pub const ARCHIVE_INPUT_EXTENSIONS: &[&str] = &[
-    "zip", "tar", "gz", "tgz", "rar", "cbr", "7z", "cb7", "cbz", "cbt",
+    "zip",
+    "tar",
+    "gz",
+    "tgz",
+    "rar",
+    "cbr",
+    "7z",
+    "cb7",
+    "cbz",
+    "cbt",
+    "brarchive",
 ];
 
 /// Office documents. DOCX, XLSX and PPTX are ZIP packages of XML parts, XLS is
@@ -788,6 +803,7 @@ pub fn supported_input_extensions() -> Vec<&'static str> {
         .chain(FONT_INPUT_EXTENSIONS)
         .chain(OFFICE_INPUT_EXTENSIONS)
         .chain(EPUB_INPUT_EXTENSIONS)
+        .chain(MOBI_INPUT_EXTENSIONS)
         .chain(RTF_INPUT_EXTENSIONS)
         .chain(LATEX_INPUT_EXTENSIONS)
         .chain(HTML_INPUT_EXTENSIONS)

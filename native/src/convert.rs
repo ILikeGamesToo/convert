@@ -27,8 +27,9 @@ use crate::shared::{
     file_extension, is_archive_name, is_audio_extension, is_data_extension, is_database_extension,
     is_document_video_source, is_ebook_extension, is_epub_extension, is_ffmpeg_audio_extension,
     is_font_extension, is_html_extension, is_image_input_extension, is_latex_extension,
-    is_markdown_extension, is_pdf_extension, is_rtf_extension, is_style_extension,
-    is_video_input_extension, output_name, page_output_name, safe_file_name, unsupported,
+    is_markdown_extension, is_mobi_extension, is_pdf_extension, is_rtf_extension,
+    is_style_extension, is_video_input_extension, output_name, page_output_name, safe_file_name,
+    unsupported,
 };
 use crate::text::{convert_text, encode_text};
 use crate::trace;
@@ -117,6 +118,14 @@ pub fn convert_bytes_with_video_control(
     mut control: Option<&mut VideoControl<'_>>,
 ) -> Result<Vec<ConvertedFile>, ConvertError> {
     let extension = file_extension(input_name);
+    if crate::mobi::is_mobi_container(input) || is_mobi_extension(&extension) {
+        if !crate::mobi::is_mobi_container(input) {
+            return Err(ConvertError::EbookCorrupt {
+                message: "the file is not a PalmDOC/MOBI container".to_owned(),
+            });
+        }
+        return crate::mobi::convert_mobi(input_name, input, target, options, video, control);
+    }
     if extension == "rpgmvp" {
         let decrypted = crate::rpgmvp::decrypt(input)?;
         let stem = Path::new(input_name)
@@ -133,7 +142,28 @@ pub fn convert_bytes_with_video_control(
             control,
         );
     }
-    if target == OutputFormat::Cbz && !is_archive_name(input_name) {
+    if extension == "piskel" && target == OutputFormat::Zip {
+        let (_, _, frames) = crate::piskel::frame_pngs(input)?;
+        let stem = Path::new(input_name)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "sprite".to_owned());
+        let entries: Vec<(PathBuf, Vec<u8>)> = frames
+            .into_iter()
+            .enumerate()
+            .map(|(index, bytes)| (PathBuf::from(format!("{stem}_Frame{index}.png")), bytes))
+            .collect();
+        let bytes = create_zip(&entries, options.archive_compression)?;
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
+    if matches!(
+        target,
+        OutputFormat::Cbz | OutputFormat::Cbt | OutputFormat::Cb7
+    ) && !is_archive_name(input_name)
+    {
         let pdf = if is_pdf_extension(&extension) {
             input.to_vec()
         } else {
@@ -159,7 +189,22 @@ pub fn convert_bytes_with_video_control(
                 )
             })
             .collect();
-        let bytes = create_zip(&entries, options.archive_compression)?;
+        let bytes = match target {
+            OutputFormat::Cbz => create_zip(&entries, options.archive_compression)?,
+            OutputFormat::Cbt => create_tar(&entries, false, options.archive_compression)?,
+            OutputFormat::Cb7 => {
+                crate::archive::create_seven_zip(&entries, options.archive_compression)?
+            }
+            _ => unreachable!("only comic archive targets reach this branch"),
+        };
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
+    if target == OutputFormat::Brarchive {
+        let entries = archive_entries(input_name, input)?;
+        let bytes = crate::brarchive::pack(&entries)?;
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),
             bytes,
@@ -173,10 +218,21 @@ pub fn convert_bytes_with_video_control(
             bytes,
         }]);
     }
-    if target == OutputFormat::Tar || target == OutputFormat::TarGz {
+    if matches!(
+        target,
+        OutputFormat::Tar | OutputFormat::TarGz | OutputFormat::Cbt
+    ) {
         let entries = archive_entries(input_name, input)?;
         let gzip = target == OutputFormat::TarGz;
         let bytes = create_tar(&entries, gzip, options.archive_compression)?;
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
+    if target == OutputFormat::Cb7 {
+        let entries = archive_entries(input_name, input)?;
+        let bytes = crate::archive::create_seven_zip(&entries, options.archive_compression)?;
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),
             bytes,
@@ -233,14 +289,10 @@ pub fn convert_bytes_with_video_control(
     // Ebooks are containers whose own formats are text and markup, so they are
     // routed before the text handler: the container decides what is inside, and
     // the extension decides whether bytes that are not a container are HTML or
-    // Markdown. A MOBI or AZW3 is refused by name rather than reported as
-    // unsupported, because the container is recognised and the format is not.
+    // Markdown. MOBI and AZW3 were routed to their EPUB builder at the top.
     if crate::ebook::is_ebook_target(target) {
         if is_epub_extension(&extension) || crate::ebook::is_epub_container(input) {
             return crate::ebook::convert_epub(input_name, input, target);
-        }
-        if crate::ebook::is_mobi_container(input) {
-            return Err(crate::ebook::refuse_mobi(input));
         }
         if target == OutputFormat::Epub && (extension == "txt" || is_ebook_extension(&extension)) {
             return crate::ebook::convert_to_epub(input_name, input, &extension, options);
@@ -397,6 +449,12 @@ pub fn convert_bytes_with_video_control(
                 bytes: crate::office_write::pdf_to_pptx(input)?,
             }]);
         }
+        if target == OutputFormat::Pclm {
+            return Ok(vec![ConvertedFile {
+                name: output_name(input_name, target.extension()),
+                bytes: crate::pclm::from_pdf(input)?,
+            }]);
+        }
         let text = extract_pdf_text(input)?;
         let bytes = match target {
             OutputFormat::Text
@@ -537,6 +595,39 @@ pub fn convert_bytes_with_video_control(
             image_to_pdf(input, &extension, options)?
         } else {
             return Err(unsupported(&extension, target));
+        };
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
+
+    if target == OutputFormat::Pclm {
+        let bytes = if is_image_input_extension(&extension)
+            && !matches!(extension.as_str(), "eps" | "ps" | "epi")
+        {
+            let image = if extension == "svg" || extension == "svgz" {
+                rasterize_svg(input)?
+            } else {
+                load_image_with_extension(input, Some(&extension), options)?
+            };
+            crate::pclm::from_image(&image, options)?
+        } else {
+            let pdf = if is_pdf_extension(&extension) {
+                input.to_vec()
+            } else {
+                convert_bytes_with_video_control(
+                    input_name,
+                    input,
+                    OutputFormat::Pdf,
+                    options,
+                    video,
+                    control.as_deref_mut(),
+                )?[0]
+                    .bytes
+                    .clone()
+            };
+            crate::pclm::from_pdf(&pdf)?
         };
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),
@@ -979,6 +1070,8 @@ fn image_mime(extension: &str) -> &'static str {
         "hdr" => "image/vnd.radiance",
         "jng" => "image/x-jng",
         "pnm" | "pbm" | "pgm" | "ppm" | "pam" => "image/x-portable-anymap",
+        "pkm" => "image/x-portable-arbitrarymap",
+        "piskel" => "image/png+json",
         "ff" => "image/x-farbfeld",
         "rpgmvp" => "image/png",
         "exr" => "image/x-exr",
@@ -1251,7 +1344,13 @@ pub fn convert_batch_with_video_config(
 
     if matches!(
         target,
-        OutputFormat::Zip | OutputFormat::Tar | OutputFormat::TarGz | OutputFormat::Cbz
+        OutputFormat::Zip
+            | OutputFormat::Tar
+            | OutputFormat::TarGz
+            | OutputFormat::Cbz
+            | OutputFormat::Brarchive
+            | OutputFormat::Cbt
+            | OutputFormat::Cb7
     ) {
         if inputs.len() > MAX_ARCHIVE_ENTRIES {
             return Err(ConvertError::ArchiveTooManyEntries {
@@ -1294,6 +1393,15 @@ pub fn convert_batch_with_video_config(
             OutputFormat::TarGz => (
                 "converted.tar.gz",
                 create_tar(&entries, true, options.archive_compression)?,
+            ),
+            OutputFormat::Brarchive => ("converted.brarchive", crate::brarchive::pack(&entries)?),
+            OutputFormat::Cbt => (
+                "converted.cbt",
+                create_tar(&entries, false, options.archive_compression)?,
+            ),
+            OutputFormat::Cb7 => (
+                "converted.cb7",
+                crate::archive::create_seven_zip(&entries, options.archive_compression)?,
             ),
             _ => unreachable!("only archive targets reach this branch"),
         };
@@ -1368,5 +1476,44 @@ mod tests {
         assert_eq!(html[0].name, PathBuf::from("note.cbz"));
         let archive = zip::ZipArchive::new(std::io::Cursor::new(&html[0].bytes)).unwrap();
         assert_eq!(archive.len(), 1);
+    }
+
+    #[test]
+    fn writes_cbt_and_cb7_comic_archives() {
+        for target in [OutputFormat::Cbt, OutputFormat::Cb7] {
+            let archive = convert_bytes("note.txt", b"hello comic", target).unwrap();
+            assert_eq!(
+                archive[0].name,
+                PathBuf::from(format!("note.{}", target.extension()))
+            );
+            let entries =
+                extract_archive(&archive[0].name.to_string_lossy(), &archive[0].bytes).unwrap();
+            assert_eq!(entries.len(), 1, "{}", target.label());
+            assert_eq!(entries[0].name, PathBuf::from("page_001.png"));
+            assert!(entries[0].bytes.starts_with(b"\x89PNG"));
+        }
+    }
+
+    #[test]
+    fn repacks_archives_into_cbt_and_cb7() {
+        let inputs = vec![
+            (PathBuf::from("one.txt"), b"one".to_vec()),
+            (PathBuf::from("two.txt"), b"two".to_vec()),
+        ];
+        let zip = convert_batch(&inputs, OutputFormat::Zip).unwrap();
+        for target in [OutputFormat::Cbt, OutputFormat::Cb7] {
+            let archive = convert_bytes("bundle.zip", &zip[0].bytes, target).unwrap();
+            assert_eq!(
+                archive[0].name,
+                PathBuf::from(format!("bundle.{}", target.extension()))
+            );
+            let entries =
+                extract_archive(&archive[0].name.to_string_lossy(), &archive[0].bytes).unwrap();
+            assert_eq!(entries.len(), 2, "{}", target.label());
+            assert_eq!(entries[0].name, PathBuf::from("one.txt"));
+            assert_eq!(entries[0].bytes, b"one");
+            assert_eq!(entries[1].name, PathBuf::from("two.txt"));
+            assert_eq!(entries[1].bytes, b"two");
+        }
     }
 }

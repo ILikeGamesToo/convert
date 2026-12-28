@@ -486,8 +486,10 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Ase
         | OutputFormat::Fits
         | OutputFormat::Ani
-        | OutputFormat::Pnm => FormatCategory::Image,
+        | OutputFormat::Pnm
+        | OutputFormat::Pkm => FormatCategory::Image,
         OutputFormat::Pdf
+        | OutputFormat::Pclm
         | OutputFormat::Ai
         | OutputFormat::Latex
         | OutputFormat::Rtf
@@ -595,7 +597,10 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Tar
         | OutputFormat::TarGz
         | OutputFormat::Gzip
-        | OutputFormat::Cbz => FormatCategory::Archive,
+        | OutputFormat::Cbz
+        | OutputFormat::Brarchive
+        | OutputFormat::Cbt
+        | OutputFormat::Cb7 => FormatCategory::Archive,
         OutputFormat::Ttf | OutputFormat::Otf | OutputFormat::Woff | OutputFormat::Woff2 => {
             FormatCategory::Font
         }
@@ -679,7 +684,9 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Fits => "FITS",
         OutputFormat::Ani => "ANI",
         OutputFormat::Pnm => "PNM",
+        OutputFormat::Pkm => "PKM",
         OutputFormat::Pdf => "PDF",
+        OutputFormat::Pclm => "PCLM",
         OutputFormat::Ai => "AI",
         OutputFormat::Latex => "TEX",
         OutputFormat::Rtf => "RTF",
@@ -730,6 +737,9 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::TarGz => "TAR.GZ",
         OutputFormat::Gzip => "GZ",
         OutputFormat::Cbz => "CBZ",
+        OutputFormat::Brarchive => "BRARCHIVE",
+        OutputFormat::Cbt => "CBT",
+        OutputFormat::Cb7 => "CB7",
         OutputFormat::Mp4 => "MP4",
         OutputFormat::Webm => "WEBM",
         OutputFormat::Mov => "MOV",
@@ -875,7 +885,9 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Fits => "FITS image",
         OutputFormat::Ani => "Windows animated cursor",
         OutputFormat::Pnm => "Portable anymap image",
+        OutputFormat::Pkm => "Portable arbitrary map (CMYK)",
         OutputFormat::Pdf => "Portable Document Format",
+        OutputFormat::Pclm => "PCLm printer raster document",
         OutputFormat::Ai => "Adobe Illustrator (PDF-compatible)",
         OutputFormat::Latex => "LaTeX document",
         OutputFormat::Rtf => "Rich Text Format document",
@@ -926,6 +938,9 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::TarGz => "Gzipped TAR archive",
         OutputFormat::Gzip => "GZIP compressed file",
         OutputFormat::Cbz => "Comic book archive (CBZ)",
+        OutputFormat::Brarchive => "Minecraft Bedrock archive",
+        OutputFormat::Cbt => "Comic book archive (CBT)",
+        OutputFormat::Cb7 => "Comic book archive (CB7)",
         OutputFormat::Mp4 => "MP4 video (copied when possible)",
         OutputFormat::Webm => "WebM video (copied when possible)",
         OutputFormat::Mov => "MOV video (copied when possible)",
@@ -1175,9 +1190,11 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
                 || options.video_frame_time_ms > 0
                 || options.video_thumbnail_width > 0
         }
-        OutputFormat::Zip | OutputFormat::Cbz | OutputFormat::TarGz | OutputFormat::Gzip => {
-            options.archive_compression.is_some()
-        }
+        OutputFormat::Zip
+        | OutputFormat::Cbz
+        | OutputFormat::Cb7
+        | OutputFormat::TarGz
+        | OutputFormat::Gzip => options.archive_compression.is_some(),
         OutputFormat::Mp4 => options.audio_container_codec != AudioContainerCodec::Auto,
         OutputFormat::Webm
         | OutputFormat::Mov
@@ -1241,7 +1258,7 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
                 || options.audio_track.is_some()
                 || options.mp3_bitrate != ConversionOptions::DEFAULT_MP3_BITRATE
         }
-        OutputFormat::Pdf => {
+        OutputFormat::Pdf | OutputFormat::Pclm => {
             options.pdf_page_size != ConversionOptions::DEFAULT_PDF_PAGE_SIZE
                 || options.pdf_orientation != ConversionOptions::DEFAULT_PDF_ORIENTATION
                 || options.pdf_image_fit != ConversionOptions::DEFAULT_PDF_IMAGE_FIT
@@ -2285,7 +2302,11 @@ impl ConvertApp {
                     );
                 }
             }
-            OutputFormat::Zip | OutputFormat::Cbz | OutputFormat::TarGz | OutputFormat::Gzip => {
+            OutputFormat::Zip
+            | OutputFormat::Cbz
+            | OutputFormat::Cb7
+            | OutputFormat::TarGz
+            | OutputFormat::Gzip => {
                 settings_section_heading(ui, "Other", None);
                 ui.add_space(10.0);
                 optional_setting(
@@ -2332,7 +2353,7 @@ impl ConvertApp {
                     .is_some_and(|extension| audio_container_setting_applies(target, extension));
                 video_settings(ui, &mut self.conversion_options, target, audio_container);
             }
-            OutputFormat::Pdf => {
+            OutputFormat::Pdf | OutputFormat::Pclm => {
                 let input_format = self.effective_input_format();
                 if matches!(input_format, Some(InputFormat::Pptx)) {
                     settings_section_heading(ui, "Page", Some("Slides keep their own page size."));
@@ -4495,7 +4516,13 @@ enum ConversionFailure {
 fn planned_step_total(inputs: &[PathBuf], target: OutputFormat) -> usize {
     if matches!(
         target,
-        OutputFormat::Zip | OutputFormat::Cbz | OutputFormat::Tar | OutputFormat::TarGz
+        OutputFormat::Zip
+            | OutputFormat::Cbz
+            | OutputFormat::Tar
+            | OutputFormat::TarGz
+            | OutputFormat::Cbt
+            | OutputFormat::Cb7
+            | OutputFormat::Brarchive
     ) {
         return inputs.len().saturating_add(2);
     }
@@ -4529,7 +4556,13 @@ fn convert_to_directory(
     let video = VideoToolConfig::default();
     if matches!(
         target,
-        OutputFormat::Zip | OutputFormat::Cbz | OutputFormat::Tar | OutputFormat::TarGz
+        OutputFormat::Zip
+            | OutputFormat::Cbz
+            | OutputFormat::Tar
+            | OutputFormat::TarGz
+            | OutputFormat::Cbt
+            | OutputFormat::Cb7
+            | OutputFormat::Brarchive
     ) {
         let mut files = Vec::with_capacity(inputs.len());
         for path in inputs {
@@ -5704,6 +5737,7 @@ fn main() {
             OutputFormat::Hdr,
             OutputFormat::Farbfeld,
             OutputFormat::Pdf,
+            OutputFormat::Pclm,
             OutputFormat::Text,
             OutputFormat::Mp4,
             OutputFormat::Webm,
@@ -5768,6 +5802,8 @@ fn main() {
             OutputFormat::Fits,
             OutputFormat::Ani,
             OutputFormat::Pnm,
+            OutputFormat::Pkm,
+            OutputFormat::Brarchive,
         ]);
         assert_eq!(available_targets(Some(InputFormat::Webp)), expected);
     }
@@ -5793,6 +5829,7 @@ fn main() {
                 OutputFormat::Hdr,
                 OutputFormat::Farbfeld,
                 OutputFormat::Pdf,
+                OutputFormat::Pclm,
                 OutputFormat::Text,
                 OutputFormat::TextUtf8NoBom,
                 OutputFormat::TextUtf8Bom,
@@ -5913,7 +5950,11 @@ fn main() {
                 OutputFormat::Ase,
                 OutputFormat::Fits,
                 OutputFormat::Ani,
-                OutputFormat::Pnm
+                OutputFormat::Pnm,
+                OutputFormat::Pkm,
+                OutputFormat::Brarchive,
+                OutputFormat::Cbt,
+                OutputFormat::Cb7
             ]
         );
     }
@@ -5940,6 +5981,7 @@ fn main() {
             available_targets(Some(InputFormat::Epub)),
             [
                 OutputFormat::Pdf,
+                OutputFormat::Pclm,
                 OutputFormat::Text,
                 OutputFormat::TextUtf8NoBom,
                 OutputFormat::TextUtf8Bom,
@@ -5991,6 +6033,9 @@ fn main() {
                 OutputFormat::Wiki,
                 OutputFormat::Xwiki,
                 OutputFormat::Zimwiki,
+                OutputFormat::Brarchive,
+                OutputFormat::Cbt,
+                OutputFormat::Cb7,
             ]
         );
     }
@@ -6015,6 +6060,7 @@ fn main() {
                 OutputFormat::Qoi,
                 OutputFormat::Hdr,
                 OutputFormat::Farbfeld,
+                OutputFormat::Pclm,
                 OutputFormat::Text,
                 OutputFormat::TextUtf8NoBom,
                 OutputFormat::TextUtf8Bom,
@@ -6116,7 +6162,11 @@ fn main() {
                 OutputFormat::Ase,
                 OutputFormat::Fits,
                 OutputFormat::Ani,
-                OutputFormat::Pnm
+                OutputFormat::Pnm,
+                OutputFormat::Pkm,
+                OutputFormat::Brarchive,
+                OutputFormat::Cbt,
+                OutputFormat::Cb7
             ]
         );
     }
@@ -6150,6 +6200,7 @@ fn main() {
             OutputFormat::Hdr,
             OutputFormat::Farbfeld,
             OutputFormat::Pdf,
+            OutputFormat::Pclm,
             OutputFormat::Text,
             OutputFormat::Mp4,
             OutputFormat::Webm,
@@ -6214,6 +6265,8 @@ fn main() {
             OutputFormat::Fits,
             OutputFormat::Ani,
             OutputFormat::Pnm,
+            OutputFormat::Pkm,
+            OutputFormat::Brarchive,
         ]);
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);
@@ -6260,7 +6313,10 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
-                OutputFormat::Cbz
+                OutputFormat::Cbz,
+                OutputFormat::Brarchive,
+                OutputFormat::Cbt,
+                OutputFormat::Cb7
             ]
         );
     }
@@ -6274,7 +6330,10 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
-                OutputFormat::Cbz
+                OutputFormat::Cbz,
+                OutputFormat::Brarchive,
+                OutputFormat::Cbt,
+                OutputFormat::Cb7
             ]
         );
     }
@@ -6289,7 +6348,10 @@ fn main() {
                     OutputFormat::Tar,
                     OutputFormat::TarGz,
                     OutputFormat::Gzip,
-                    OutputFormat::Cbz
+                    OutputFormat::Cbz,
+                    OutputFormat::Brarchive,
+                    OutputFormat::Cbt,
+                    OutputFormat::Cb7
                 ]
             );
         }
@@ -6720,6 +6782,7 @@ fn main() {
                 OutputFormat::Html,
             ]);
             expected.extend(ffmpeg_audio_targets());
+            expected.push(OutputFormat::Brarchive);
             assert_eq!(available_targets(Some(input)), expected, "{input:?}");
         }
         for input in [
@@ -6737,6 +6800,7 @@ fn main() {
                 OutputFormat::Html,
             ]);
             expected.extend(ffmpeg_audio_targets());
+            expected.push(OutputFormat::Brarchive);
             assert_eq!(available_targets(Some(input)), expected, "{input:?}");
         }
     }
@@ -6749,6 +6813,7 @@ fn main() {
             OutputFormat::Webp,
             OutputFormat::Gif,
             OutputFormat::Pdf,
+            OutputFormat::Pclm,
             OutputFormat::Wav,
             OutputFormat::Flac,
             OutputFormat::Aiff,
@@ -6810,6 +6875,7 @@ fn main() {
             OutputFormat::Amv,
         ];
         expected.extend(ffmpeg_targets());
+        expected.push(OutputFormat::Brarchive);
         assert_eq!(available_targets(Some(InputFormat::Video)), expected);
     }
 
@@ -7044,6 +7110,7 @@ fn main() {
             OutputFormat::Webp,
             OutputFormat::Gif,
             OutputFormat::Pdf,
+            OutputFormat::Pclm,
             OutputFormat::Text,
             OutputFormat::Csv,
             OutputFormat::Json,
@@ -7110,6 +7177,7 @@ fn main() {
             OutputFormat::Toon,
             OutputFormat::Pbf,
             OutputFormat::Lang,
+            OutputFormat::Brarchive,
         ];
         for input in [InputFormat::Yaml, InputFormat::Toml] {
             assert_eq!(available_targets(Some(input)), expected);
@@ -7147,6 +7215,7 @@ fn main() {
             OutputFormat::Html,
         ];
         expected.extend(ffmpeg_audio_targets());
+        expected.push(OutputFormat::Brarchive);
         assert_eq!(available_targets(app.effective_input_format()), expected);
     }
 

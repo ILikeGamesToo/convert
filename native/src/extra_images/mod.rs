@@ -19,6 +19,7 @@ use image::DynamicImage;
 
 mod containers;
 mod crates;
+mod jbig2;
 mod mpc;
 mod pcl;
 mod postscript;
@@ -34,6 +35,12 @@ pub(crate) fn decode(
     input: &[u8],
     extension: Option<&str>,
 ) -> Result<Option<DynamicImage>, ConvertError> {
+    if extension == Some("piskel") || crate::piskel::is_piskel(input) {
+        return crate::piskel::decode(input).map(Some);
+    }
+    if let Some(image) = jbig2::decode(input, extension)? {
+        return Ok(Some(image));
+    }
     if let Some(image) = crates::decode(input, extension)? {
         return Ok(Some(image));
     }
@@ -128,6 +135,7 @@ pub(crate) fn is_extra_output(target: OutputFormat) -> bool {
             | OutputFormat::Fits
             | OutputFormat::Ani
             | OutputFormat::Pcl
+            | OutputFormat::Pkm
     )
 }
 
@@ -228,6 +236,15 @@ pub(crate) fn sniff(bytes: &[u8]) -> Option<InputFormat> {
     }
     if pcl::is_pcl(bytes) {
         return Some(InputFormat::Pcl);
+    }
+    if raw::is_pkm(bytes) {
+        return Some(InputFormat::Pkm);
+    }
+    if crate::piskel::is_piskel(bytes) {
+        return Some(InputFormat::Piskel);
+    }
+    if jbig2::is_jbig2(bytes) {
+        return Some(InputFormat::Jb2);
     }
     None
 }

@@ -183,10 +183,19 @@ pub enum InputFormat {
     Twiki,
     Vimwiki,
     Wiki,
+    Pkm,
+    Piskel,
+    Brarchive,
+    /// Mobipocket e-book (PalmDOC container, MOBI 6 text).
+    Mobi,
+    /// Amazon Kindle Format 8 (KF8) e-book, including combo MOBI/KF8 files.
+    Azw3,
+    /// JBIG2 bi-level image (`.jb2`).
+    Jb2,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 143] = [
+    pub const SELECTABLE: [Self; 149] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -330,6 +339,12 @@ impl InputFormat {
         Self::Twiki,
         Self::Vimwiki,
         Self::Wiki,
+        Self::Pkm,
+        Self::Piskel,
+        Self::Brarchive,
+        Self::Mobi,
+        Self::Azw3,
+        Self::Jb2,
     ];
 
     pub fn label(self) -> &'static str {
@@ -476,6 +491,12 @@ impl InputFormat {
             Self::Twiki => "TWiki markup",
             Self::Vimwiki => "Vimwiki markup",
             Self::Wiki => "MediaWiki markup",
+            Self::Pkm => "Portable arbitrary map (CMYK)",
+            Self::Piskel => "Piskel sprite",
+            Self::Brarchive => "Minecraft Bedrock archive",
+            Self::Mobi => "Mobipocket e-book",
+            Self::Azw3 => "Amazon Kindle Format 8",
+            Self::Jb2 => "JBIG2 image",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -627,6 +648,12 @@ impl InputFormat {
             Self::Twiki => "TWiki markup",
             Self::Vimwiki => "Vimwiki markup",
             Self::Wiki => "MediaWiki markup",
+            Self::Pkm => "Portable arbitrary map (CMYK)",
+            Self::Piskel => "Piskel sprite save file (PNG+JSON)",
+            Self::Brarchive => "Minecraft Bedrock archive",
+            Self::Mobi => "Mobipocket e-book (PalmDOC/MOBI 6)",
+            Self::Azw3 => "Amazon Kindle Format 8 (KF8)",
+            Self::Jb2 => "Joint Bi-level Image experts Group (JBIG2)",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -775,6 +802,12 @@ impl InputFormat {
             Self::Twiki => "TWIKI",
             Self::Vimwiki => "VIMWIKI",
             Self::Wiki => "WIKI",
+            Self::Pkm => "PKM",
+            Self::Piskel => "PISKEL",
+            Self::Brarchive => "BRARCHIVE",
+            Self::Mobi => "MOBI",
+            Self::Azw3 => "AZW3",
+            Self::Jb2 => "JB2",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -924,6 +957,12 @@ impl InputFormat {
             Self::Twiki => "twiki",
             Self::Vimwiki => "vimwiki",
             Self::Wiki => "wiki",
+            Self::Pkm => "pkm",
+            Self::Piskel => "piskel",
+            Self::Brarchive => "brarchive",
+            Self::Mobi => "mobi",
+            Self::Azw3 => "azw3",
+            Self::Jb2 => "jb2",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -997,6 +1036,9 @@ impl InputFormat {
                 | Self::Pcl
                 | Self::Pfa
                 | Self::Pfb
+                | Self::Pkm
+                | Self::Piskel
+                | Self::Jb2
         )
     }
 
@@ -1151,6 +1193,14 @@ fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
                 return format;
             }
         }
+    if crate::piskel::is_piskel(bytes) {
+        return InputFormat::Piskel;
+    }
+    if crate::brarchive::is_brarchive(bytes) {
+        return InputFormat::Brarchive;
+    }
+    if let Some(format) = crate::mobi::kind(bytes) {
+        return format;
     }
     if let Some(format) = sniff(bytes) {
         return format;
@@ -1197,7 +1247,7 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "xml" => InputFormat::Xml,
         "yaml" | "yml" => InputFormat::Yaml,
         "toml" => InputFormat::Toml,
-        "pdf" => InputFormat::Pdf,
+        "pdf" | "pclm" => InputFormat::Pdf,
         "wav" => InputFormat::Wav,
         "mp3" => InputFormat::Mp3,
         "flac" => InputFormat::Flac,
@@ -1319,6 +1369,12 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "twiki" => InputFormat::Twiki,
         "vimwiki" => InputFormat::Vimwiki,
         "wiki" => InputFormat::Wiki,
+        "pkm" => InputFormat::Pkm,
+        "piskel" => InputFormat::Piskel,
+        "brarchive" => InputFormat::Brarchive,
+        "mobi" => InputFormat::Mobi,
+        "azw3" => InputFormat::Azw3,
+        "jb2" => InputFormat::Jb2,
         _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
         _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,
         _ => return None,
@@ -1618,6 +1674,9 @@ mod tests {
             ("comic.cbz", InputFormat::Archive),
             ("comic.cbt", InputFormat::Archive),
             ("book.epub", InputFormat::Epub),
+            ("book.mobi", InputFormat::Mobi),
+            ("book.azw3", InputFormat::Azw3),
+            ("scan.jb2", InputFormat::Jb2),
             ("page.html", InputFormat::Html),
             ("page.htm", InputFormat::Html),
             ("page.xhtml", InputFormat::Html),
