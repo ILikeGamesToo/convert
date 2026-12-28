@@ -3460,7 +3460,8 @@ impl ConvertApp {
                                             Vec2::new(cell_width, 54.0),
                                             egui::Sense::click(),
                                         );
-                                        let response = pointing(response);
+                                        let response = pointing(response)
+                                            .on_hover_text(format_description(*format));
                                         let selected = self.target == Some(*format);
                                         response.widget_info(|| {
                                             egui::WidgetInfo::selected(
@@ -3514,11 +3515,25 @@ impl ConvertApp {
                                             bold_font(14.0),
                                             if hovered { Color32::WHITE } else { TEXT },
                                         );
-                                        ui.painter().text(
-                                            egui::pos2(rect.left() + 40.0, rect.center().y + 11.0),
-                                            egui::Align2::LEFT_CENTER,
-                                            format_description(*format),
+                                        let description_width =
+                                            (rect.width() - 40.0 - 12.0).max(0.0);
+                                        let mut description_job = egui::text::LayoutJob::simple(
+                                            format_description(*format).to_owned(),
                                             FontId::proportional(11.0),
+                                            if hovered { MUTED } else { FOOTER_TEXT },
+                                            description_width,
+                                        );
+                                        description_job.wrap =
+                                            egui::text::TextWrapping::truncate_at_width(
+                                                description_width,
+                                            );
+                                        let description = ui.painter().layout_job(description_job);
+                                        ui.painter().galley(
+                                            egui::pos2(
+                                                rect.left() + 40.0,
+                                                rect.center().y + 11.0 - description.size().y / 2.0,
+                                            ),
+                                            description,
                                             if hovered { MUTED } else { FOOTER_TEXT },
                                         );
                                         if response.clicked() {
@@ -5335,6 +5350,65 @@ mod tests {
             .expect("the hovered standard button should use the shared hover fill and border");
         assert_eq!(button_hover.1, HOVER_BG);
         assert_eq!(button_hover.2.color, PRIMARY);
+    }
+
+    #[test]
+    fn format_card_descriptions_are_truncated_to_fit() {
+        for (filter, extension, description_start) in [
+            ("aac", ".AAC", "raw ADTS AAC"),
+            ("pbm", ".PBM", "Portable bitmap format"),
+        ] {
+            let context = egui::Context::default();
+            apply_theme(&context);
+            let mut app = ConvertApp {
+                page: AppPage::Conversion,
+                search_filter: filter.to_owned(),
+                ..Default::default()
+            };
+            let output = conversion_frame(&mut app, &context, None);
+            let shapes = text_shapes(&output);
+            let (_, extension_pos) = shapes
+                .iter()
+                .find(|(text, _)| text == extension)
+                .unwrap_or_else(|| panic!("missing {extension} card"));
+            let card = rect_shapes(&output)
+                .into_iter()
+                .find(|(rect, _, _)| {
+                    (rect.height() - 54.0).abs() < 1.0 && rect.contains(*extension_pos)
+                })
+                .map(|(rect, _, _)| rect)
+                .unwrap_or_else(|| panic!("missing {extension} card rect"));
+            let (description, elided, description_pos, description_size) = output
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text)
+                        if text.galley.text().starts_with(description_start)
+                            && card.contains(text.pos) =>
+                    {
+                        Some((
+                            text.galley
+                                .rows
+                                .iter()
+                                .map(|row| row.text())
+                                .collect::<String>(),
+                            text.galley.elided,
+                            text.pos,
+                            text.galley.size(),
+                        ))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {extension} description"));
+            assert!(
+                elided && description.ends_with('…'),
+                "{extension} description should be elided: {description:?}"
+            );
+            assert!(
+                description_pos.x + description_size.x <= card.right() - 12.0 + 0.5,
+                "{extension} description should fit inside the card: {description_pos:?} {description_size:?} {card:?}"
+            );
+        }
     }
 
     fn ffmpeg_stub() -> &'static Path {
