@@ -6,6 +6,7 @@ use crate::archive::{
     create_tar, create_zip, extract_archive, gunzip_bytes, gzip_bytes, is_archive_bytes,
     MAX_ARCHIVE_ENTRIES,
 };
+use crate::archive_formats::{create_seven_zip, create_tar_bz2, create_tar_xz};
 use crate::audio::{
     apply_audio_options, decode_audio, encode_aiff, encode_au, encode_flac, encode_mp3,
     encode_opus, encode_wav, mp3_sample_rate, opus_sample_rate, preserve_flac_tags,
@@ -177,6 +178,22 @@ pub fn convert_bytes_with_video_control(
         let entries = archive_entries(input_name, input)?;
         let gzip = target == OutputFormat::TarGz;
         let bytes = create_tar(&entries, gzip, options.archive_compression)?;
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
+    if matches!(
+        target,
+        OutputFormat::SevenZip | OutputFormat::Bz2 | OutputFormat::Xz
+    ) {
+        let entries = archive_entries(input_name, input)?;
+        let bytes = match target {
+            OutputFormat::SevenZip => create_seven_zip(&entries, options.archive_compression)?,
+            OutputFormat::Bz2 => create_tar_bz2(&entries, options.archive_compression)?,
+            OutputFormat::Xz => create_tar_xz(&entries, options.archive_compression)?,
+            _ => unreachable!("only the new archive targets reach this branch"),
+        };
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),
             bytes,
@@ -1237,7 +1254,13 @@ pub fn convert_batch_with_video_config(
 
     if matches!(
         target,
-        OutputFormat::Zip | OutputFormat::Tar | OutputFormat::TarGz | OutputFormat::Cbz
+        OutputFormat::Zip
+            | OutputFormat::Tar
+            | OutputFormat::TarGz
+            | OutputFormat::Cbz
+            | OutputFormat::SevenZip
+            | OutputFormat::Bz2
+            | OutputFormat::Xz
     ) {
         if inputs.len() > MAX_ARCHIVE_ENTRIES {
             return Err(ConvertError::ArchiveTooManyEntries {
@@ -1280,6 +1303,18 @@ pub fn convert_batch_with_video_config(
             OutputFormat::TarGz => (
                 "converted.tar.gz",
                 create_tar(&entries, true, options.archive_compression)?,
+            ),
+            OutputFormat::SevenZip => (
+                "converted.7z",
+                create_seven_zip(&entries, options.archive_compression)?,
+            ),
+            OutputFormat::Bz2 => (
+                "converted.bz2",
+                create_tar_bz2(&entries, options.archive_compression)?,
+            ),
+            OutputFormat::Xz => (
+                "converted.xz",
+                create_tar_xz(&entries, options.archive_compression)?,
             ),
             _ => unreachable!("only archive targets reach this branch"),
         };

@@ -8,10 +8,22 @@ description = "Native Rust desktop app for Convert to it!"
 [dependencies]
 # Aseprite sprite files (`.ase`/`.aseprite`), read and written in pure Rust.
 aseprite-io = "0.2"
+# Base64 decoding for the `.b64` archive input (MIT OR Apache-2.0).
+base64 = "0.23"
 # Brotli is the WOFF2 compressed-data codec; it is pure Rust.
 brotli = "9"
 # BSON encoding and decoding for the JSON <-> BSON data path (MIT, pure Rust).
 bson = "3.1"
+# bzip2 streams for `.bz2`/`.tar.bz2` input and output. The default backend is
+# `libbz2-rs-sys`, a pure-Rust port, so no C toolchain is needed.
+bzip2 = "0.6"
+# Windows cabinet archives (`.cab` input), read in pure Rust (MIT).
+cab = "0.6"
+# Compound File Binary containers (`.msi` input), read in pure Rust (MIT).
+cfb = "0.17"
+# Compiled HTML Help archives (`.chm` input), pure Rust with LZX decoding
+# (Apache-2.0 OR LGPL-2.1-or-later; Apache-2.0 is used here).
+chm-rs = "0.3"
 # Excel and OpenDocument workbooks. `calamine` (MIT, pure Rust, no build script)
 # reads xlsx, the legacy BIFF8 xls and ods with one reader: shared strings are
 # resolved, cells keep their type and a date arrives as its serial plus the
@@ -20,6 +32,8 @@ bson = "3.1"
 calamine = "0.38"
 claxon = "0.4"
 csv = "1.3"
+# LHA/LZH archives (`.lzh`/`.lha` input), pure Rust (MIT OR Apache-2.0).
+delharc = "0.8"
 # DICOM medical images. `dicom-object` and `dicom-pixeldata` are pure Rust
 # (MIT OR Apache-2.0); the `image` feature adds the pixel-data decoder that
 # turns a data set into an image. They are used directly instead of the
@@ -76,6 +90,8 @@ heifer = { version = "0.5.1", default-features = false }
 # features because neither is used here, and with `write` because building an
 # EPUB needs the writer.
 rbook = { version = "0.7.13", default-features = false, features = ["write"] }
+# Zstandard decoding for `.zst`/`.tar.zst` input, pure Rust (MIT).
+ruzstd = "0.9"
 # HTML and XHTML parsing for the text, Markdown and EPUB paths. `html5ever` is
 # the browser-grade parser: it applies the implied end tags, entity decoding and
 # table fix-ups a tolerant reader needs. `markup5ever_rcdom` supplies the tree
@@ -99,7 +115,14 @@ image = { version = "0.25", default-features = false, features = [
     "tiff",
     "webp",
 ] }
+# ISO 9660 disc images (`.iso` input), pure Rust (MIT).
+iso9660_simple = "0.3"
+# LZMA/LZMA2/XZ streams for `.lzma`, `.lzma86`, `.xz` and `.tar.xz` input and
+# output. Already in the tree through `sevenz-rust2`.
+lzma-rust2 = "0.25"
 mp3lame-encoder = "0.3"
+# Unix `compress` (`.Z`/`.tar.Z`) streams, pure Rust (MIT OR Apache-2.0).
+newtua-lzw-z = "0.1"
 # JPEG 2000 (JP2/J2K/J2C/JPC/JPM/JPT) and Apple PICT (PCT) codecs, both pure
 # Rust (MIT) with no default framework feature so they add no extra crates.
 oxideav-jpeg2000 = { version = "0.0.22", default-features = false }
@@ -127,6 +150,8 @@ printpdf = { version = "0.14", default-features = false, features = ["html", "pn
 # APNG encoding writes the `acTL`/`fcTL`/`fdAT` chunks itself; the `png` crate
 # is already in the tree through `image`, so this adds no crate to the lock.
 png = "0.18"
+# PPMd models for `.pmd` input. Already in the tree through `sevenz-rust2`.
+ppmd-rust = "1.5"
 # JPEG XL decoding, still and animated, in pure Rust (MIT OR Apache-2.0). The
 # default `rayon` feature is off because the app decodes one image at a time.
 jxl-oxide = { version = "0.12", default-features = false }
@@ -166,6 +191,7 @@ sevenz-rust2 = { version = "0.25", default-features = false, features = [
     "aes256",
     "brotli",
     "bzip2",
+    "compress",
     "deflate",
     "lz4",
     "ppmd",
@@ -184,6 +210,8 @@ thiserror = "2"
 toon-format = { version = "0.7", default-features = false }
 # LESS and SCSS compilation to CSS (MIT, pure Rust, no Node runtime).
 undercoat = "0.13"
+# ARJ archives (`.arj` input), pure Rust (MIT).
+unarj-rs = "0.2"
 # TIFF output writes its EXIF tags and ICC profile itself. `image`'s TIFF
 # encoder can attach an ICC profile but writes no EXIF tags at all, while the
 # `tiff` writer it is built on (already in the tree through `image`, pure Rust,
@@ -209,6 +237,9 @@ webbrowser = "1.2"
 xcf-rs = "0.5"
 # X BitMap (XBM) encoder and decoder (Apache-2.0 OR MIT).
 xbm = { version = "0.3", default-features = false }
+# XAR archives (`.xar` input), pure Rust (MIT). The `extract` feature is off
+# because the app reads entries into memory itself.
+xara = { version = "0.5", default-features = false }
 # Lossy WebP output (VP8) with alpha, metadata and animation. `image`'s WebP
 # encoder is lossless-only; `webp-lossy` is pure safe Rust (MIT OR Apache-2.0)
 # with no C library. Its `vp8l` feature compresses the alpha channel through

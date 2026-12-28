@@ -239,6 +239,9 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         .unwrap_or_else(|| panic!("the archive row is missing from\n{stdout}"));
     let archive_outputs: Vec<&str> = archive.split('\t').nth(2).unwrap().split(',').collect();
     assert!(!archive_outputs.contains(&"files"), "{archive}");
+    for target in ["7z", "bz2", "xz"] {
+        assert!(archive_outputs.contains(&target), "{archive}");
+    }
     // The registry rows stay three tab-separated fields, so tooling that reads
     // them keeps working; the metadata note is a separate paragraph.
     for line in stdout.lines() {

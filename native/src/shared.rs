@@ -24,17 +24,9 @@ pub(crate) fn file_extension(name: &str) -> String {
 
 pub(crate) fn is_archive_name(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    name.ends_with(".zip")
-        || name.ends_with(".tar")
-        || name.ends_with(".tar.gz")
-        || name.ends_with(".tgz")
-        || name.ends_with(".gz")
-        || name.ends_with(".rar")
-        || name.ends_with(".7z")
-        || name.ends_with(".cbr")
-        || name.ends_with(".cbz")
-        || name.ends_with(".cbt")
-        || name.ends_with(".cb7")
+    input_extensions::ARCHIVE_INPUT_EXTENSIONS
+        .iter()
+        .any(|extension| name.ends_with(&format!(".{extension}")))
 }
 
 fn output_stem(input_name: &str) -> &std::ffi::OsStr {

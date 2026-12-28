@@ -102,6 +102,7 @@ fn starts_with_zip_magic(bytes: &[u8]) -> bool {
 /// files instead of wrapping the archive in a second container.
 pub(crate) fn is_archive_bytes(bytes: &[u8]) -> bool {
     archive_readers::is_archive(bytes)
+        || crate::archive_formats::is_archive_bytes(bytes)
         || bytes.starts_with(b"PK\x03\x04")
         || bytes.starts_with(b"PK\x05\x06")
         || bytes.starts_with(b"PK\x07\x08")
@@ -153,6 +154,8 @@ pub fn extract_archive(input_name: &str, input: &[u8]) -> Result<Vec<ConvertedFi
         let mut decoder = flate2::read::GzDecoder::new(Cursor::new(input));
         let data = read_archive_entry(&mut decoder, MAX_ARCHIVE_ENTRY_BYTES)?;
         push_archive_entry(&mut outputs, &mut names, &mut total_bytes, name, data)?;
+    } else if let Some(result) = crate::archive_formats::extract_known(input_name, input) {
+        return result;
     } else {
         return Err(unsupported_archive(&file_extension(input_name)));
     }

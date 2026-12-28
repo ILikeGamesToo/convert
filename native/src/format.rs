@@ -77,6 +77,12 @@ pub enum OutputFormat {
     /// extension every comic reader opens, so a CBR or CB7 can be re-packed
     /// into a CBZ.
     Cbz,
+    /// 7z archive written with LZMA2 compression.
+    SevenZip,
+    /// A TAR archive compressed with bzip2, written as `.bz2`.
+    Bz2,
+    /// A TAR archive compressed with XZ, written as `.xz`.
+    Xz,
     Ttf,
     Otf,
     Woff,
@@ -282,7 +288,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 249] = [
+    pub const ALL: [Self; 252] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -331,6 +337,9 @@ impl OutputFormat {
         Self::TarGz,
         Self::Gzip,
         Self::Cbz,
+        Self::SevenZip,
+        Self::Bz2,
+        Self::Xz,
         Self::Ttf,
         Self::Otf,
         Self::Woff,
@@ -584,6 +593,9 @@ impl OutputFormat {
             Self::TarGz => "TAR.GZ archive",
             Self::Gzip => "GZIP compressed file",
             Self::Cbz => "Comic book archive (CBZ)",
+            Self::SevenZip => "7z archive",
+            Self::Bz2 => "Bzip2-compressed TAR archive",
+            Self::Xz => "XZ-compressed TAR archive",
             Self::Ttf => "TrueType font",
             Self::Otf => "OpenType font",
             Self::Woff => "WOFF font",
@@ -932,6 +944,9 @@ impl OutputFormat {
             Self::TarGz => "tar.gz",
             Self::Gzip => "gz",
             Self::Cbz => "cbz",
+            Self::SevenZip => "7z",
+            Self::Bz2 => "bz2",
+            Self::Xz => "xz",
             Self::Ttf => "ttf",
             Self::Otf => "otf",
             Self::Woff => "woff",
@@ -1073,6 +1088,8 @@ impl OutputFormat {
             "yml" => "yaml",
             "tgz" => "tar.gz",
             "gzip" => "gz",
+            "tbz2" => "bz2",
+            "txz" => "xz",
             "text" => "txt",
             "htm" | "xhtml" => "html",
             "markdown" => "md",
@@ -1359,7 +1376,13 @@ impl OutputFormat {
             | Self::Gxf
             | Self::MxfD10
             | Self::Amv => is_video_input_extension(&extension),
-            Self::Zip | Self::Tar | Self::TarGz | Self::Gzip => true,
+            Self::Zip
+            | Self::Tar
+            | Self::TarGz
+            | Self::Gzip
+            | Self::SevenZip
+            | Self::Bz2
+            | Self::Xz => true,
             Self::Cbz => {
                 is_archive_name(file_name)
                     || is_pdf_extension(&extension)
@@ -1549,6 +1572,9 @@ pub fn native_format_registry() -> Vec<FormatHandler> {
                     OutputFormat::Tar,
                     OutputFormat::TarGz,
                     OutputFormat::Gzip,
+                    OutputFormat::SevenZip,
+                    OutputFormat::Bz2,
+                    OutputFormat::Xz,
                 ]
             } else {
                 let sample = canonical_extension
@@ -2431,7 +2457,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 249);
+        assert_eq!(OutputFormat::ALL.len(), 252);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));
