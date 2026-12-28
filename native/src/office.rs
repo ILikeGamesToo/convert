@@ -63,6 +63,7 @@ pub(crate) enum OfficeKind {
     Pptx,
     Odt,
     Ods,
+    Odp,
 }
 
 impl OfficeKind {
@@ -74,6 +75,7 @@ impl OfficeKind {
             Self::Pptx => "PPTX",
             Self::Odt => "ODT",
             Self::Ods => "ODS",
+            Self::Odp => "ODP",
         }
     }
 }
@@ -87,6 +89,7 @@ pub(crate) fn kind_for_extension(extension: &str) -> Option<OfficeKind> {
         "pptx" => OfficeKind::Pptx,
         "odt" => OfficeKind::Odt,
         "ods" => OfficeKind::Ods,
+        "odp" => OfficeKind::Odp,
         _ => return None,
     })
 }
@@ -176,12 +179,16 @@ fn odf_kind(
         Some(OfficeKind::Odt)
     } else if mimetype.contains("vnd.oasis.opendocument.spreadsheet") {
         Some(OfficeKind::Ods)
+    } else if mimetype.contains("vnd.oasis.opendocument.presentation") {
+        Some(OfficeKind::Odp)
     } else if archive.index_for_name("content.xml").is_some() {
         // A package may carry no `mimetype` entry at all; the extension is the
-        // only remaining clue, and a text document and a workbook differ by it.
+        // only remaining clue, and a text document, a workbook and a
+        // presentation differ by it.
         match extension {
             "odt" => Some(OfficeKind::Odt),
             "ods" => Some(OfficeKind::Ods),
+            "odp" => Some(OfficeKind::Odp),
             _ => None,
         }
     } else {
@@ -226,6 +233,10 @@ pub(crate) fn sniff_prefix(bytes: &[u8]) -> Option<OfficeKind> {
             b"application/vnd.oasis.opendocument.spreadsheet".as_slice(),
             OfficeKind::Ods,
         ),
+        (
+            b"application/vnd.oasis.opendocument.presentation".as_slice(),
+            OfficeKind::Odp,
+        ),
         (b"word/document.xml".as_slice(), OfficeKind::Docx),
         (b"xl/workbook.xml".as_slice(), OfficeKind::Xlsx),
         (b"ppt/presentation.xml".as_slice(), OfficeKind::Pptx),
@@ -250,6 +261,7 @@ pub(crate) fn convert(
         OfficeKind::Docx => document_output(input_name, docx_text(input)?, target),
         OfficeKind::Odt => document_output(input_name, odt_text(input)?, target),
         OfficeKind::Pptx => document_output(input_name, pptx_text(input)?, target),
+        OfficeKind::Odp => document_output(input_name, odp_text(input)?, target),
         OfficeKind::Xlsx | OfficeKind::Xls | OfficeKind::Ods => {
             workbook_output(input_name, &read_workbook(kind, input)?, target)
         }
@@ -1098,6 +1110,137 @@ fn odt_text(input: &[u8]) -> Result<String, ConvertError> {
     Ok(text)
 }
 
+// ---- OpenDocument presentations -------------------------------------------
+
+fn odp_text(input: &[u8]) -> Result<String, ConvertError> {
+    let pages = odp_pages_of(input)?;
+    let mut rendered = String::new();
+    for (position, blocks) in pages.iter().enumerate() {
+        if blocks.is_empty() {
+            continue;
+        }
+        if !rendered.is_empty() {
+            rendered.push('\n');
+        }
+        rendered.push_str(&format!("# Slide {}\n\n", position + 1));
+        rendered.push_str(&render_blocks(blocks));
+    }
+    if rendered.is_empty() {
+        return Err(ConvertError::OfficeEmptyBody { format: "ODP" });
+    }
+    Ok(rendered)
+}
+
+fn odp_pages_of(input: &[u8]) -> Result<Vec<Vec<Block>>, ConvertError> {
+    let mut archive = package_of(input, "ODP")?;
+    let part = read_required_part(&mut archive, "content.xml", "ODP")?;
+    let content = decode_part(&part, "ODP")?;
+    let mut reader = XmlReader::from_str(&content);
+    loop {
+        match reader
+            .read_event()
+            .map_err(|error| xml_error("ODP", error))?
+        {
+            Event::Start(element) if local_name(&element.name()) == "presentation" => break,
+            Event::Eof => {
+                return Err(ConvertError::OfficeCorrupt {
+                    format: "ODP",
+                    message: "the content part has no office:presentation".to_owned(),
+                })
+            }
+            _ => {}
+        }
+    }
+    let mut pages = Vec::new();
+    loop {
+        match reader
+            .read_event()
+            .map_err(|error| xml_error("ODP", error))?
+        {
+            Event::Eof => break,
+            Event::End(element) if local_name(&element.name()) == "presentation" => break,
+            Event::Start(element) if local_name(&element.name()) == "page" => {
+                let mut blocks = Vec::new();
+                odp_page_blocks(&mut reader, "page", None, 0, &mut blocks)?;
+                pages.push(blocks);
+            }
+            _ => {}
+        }
+    }
+    Ok(pages)
+}
+
+fn odp_page_blocks(
+    reader: &mut XmlReader<&[u8]>,
+    end: &str,
+    list_level: Option<u8>,
+    depth: usize,
+    blocks: &mut Vec<Block>,
+) -> Result<(), ConvertError> {
+    loop {
+        match reader
+            .read_event()
+            .map_err(|error| xml_error("ODP", error))?
+        {
+            Event::Eof => return Ok(()),
+            Event::End(element) if local_name(&element.name()) == end => return Ok(()),
+            Event::Start(element) => {
+                let name = local_name(&element.name()).to_owned();
+                match name.as_str() {
+                    "h" => {
+                        let level = attribute(&element, "outline-level")
+                            .and_then(|value| value.parse::<u8>().ok())
+                            .unwrap_or(1)
+                            .clamp(1, 9);
+                        let text = odt_inline(reader, "h")?.trim().to_owned();
+                        if !text.is_empty() {
+                            blocks.push(Block::Heading { level, text });
+                        }
+                    }
+                    "p" => {
+                        let text = odt_inline(reader, "p")?.trim().to_owned();
+                        if !text.is_empty() {
+                            blocks.push(match list_level {
+                                Some(level) => Block::ListItem { level, text },
+                                None => Block::Paragraph(text),
+                            });
+                        }
+                    }
+                    "list" => {
+                        let level = list_level.unwrap_or(0).saturating_add(1).min(9);
+                        if depth < MAX_XML_DEPTH {
+                            odp_page_blocks(reader, &name, Some(level), depth + 1, blocks)?;
+                        } else {
+                            skip_element(reader, "ODP")?;
+                        }
+                    }
+                    "list-item" | "section" | "list-header" | "frame" | "text-box"
+                    | "custom-shape" | "g" | "page" => {
+                        if depth < MAX_XML_DEPTH {
+                            odp_page_blocks(reader, &name, list_level, depth + 1, blocks)?;
+                        } else {
+                            skip_element(reader, "ODP")?;
+                        }
+                    }
+                    "table" => blocks.push(Block::Table(odt_table(reader)?)),
+                    "notes"
+                    | "annotation"
+                    | "tracked-changes"
+                    | "sequence-decls"
+                    | "user-field-decls"
+                    | "variable-decls"
+                    | "forms"
+                    | "event-listeners"
+                    | "header-footer-properties"
+                    | "style" => skip_element(reader, "ODP")?,
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn odt_blocks_of(input: &[u8]) -> Result<Vec<Block>, ConvertError> {
     let mut archive = package_of(input, "ODT")?;
     let part = read_required_part(&mut archive, "content.xml", "ODT")?;
@@ -1157,7 +1300,26 @@ pub(crate) fn document_tables(
 }
 
 /// The tables in a presentation, in slide order.
-pub(crate) fn presentation_tables(input: &[u8]) -> Result<Vec<Vec<Vec<String>>>, ConvertError> {
+pub(crate) fn presentation_tables(
+    kind: OfficeKind,
+    input: &[u8],
+) -> Result<Vec<Vec<Vec<String>>>, ConvertError> {
+    match kind {
+        OfficeKind::Pptx => pptx_presentation_tables(input),
+        OfficeKind::Odp => Ok(odp_pages_of(input)?
+            .into_iter()
+            .flat_map(|blocks| {
+                blocks.into_iter().filter_map(|block| match block {
+                    Block::Table(rows) => Some(rows),
+                    _ => None,
+                })
+            })
+            .collect()),
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn pptx_presentation_tables(input: &[u8]) -> Result<Vec<Vec<Vec<String>>>, ConvertError> {
     let mut archive = package_of(input, "PPTX")?;
     let presentation = read_required_part(&mut archive, "ppt/presentation.xml", "PPTX")?;
     let relationships = read_part(&mut archive, "ppt/_rels/presentation.xml.rels", "PPTX")?;
@@ -2212,5 +2374,53 @@ A paragraph with   three spaces and a tab\there.
         assert_eq!(date_time_text(&time), "6:00:00");
         let duration = ExcelDateTime::new(1.5, calamine::ExcelDateTimeType::TimeDelta, false);
         assert_eq!(date_time_text(&duration), "36:00:00");
+    }
+
+    fn odp_fixture() -> Vec<u8> {
+        let content = r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0">
+  <office:body>
+    <office:presentation>
+      <draw:page draw:name="page1">
+        <draw:frame><draw:text-box><text:p>First slide</text:p><text:p>Second line</text:p></draw:text-box></draw:frame>
+      </draw:page>
+      <draw:page draw:name="page2">
+        <draw:frame><draw:text-box><text:p>Second slide</text:p></draw:text-box></draw:frame>
+        <draw:frame><table:table><table:table-row><table:table-cell><text:p>A</text:p></table:table-cell><table:table-cell><text:p>B</text:p></table:table-cell></table:table-row></table:table></draw:frame>
+      </draw:page>
+    </office:presentation>
+  </office:body>
+</office:document-content>"#;
+        crate::test_support::zip_with_entries(&[
+            (
+                "mimetype".to_owned(),
+                b"application/vnd.oasis.opendocument.presentation".to_vec(),
+            ),
+            ("content.xml".to_owned(), content.as_bytes().to_vec()),
+        ])
+    }
+
+    #[test]
+    fn odp_presentation_becomes_text_and_data() {
+        let input = odp_fixture();
+        assert_eq!(detect("deck.odp", &input).unwrap(), Some(OfficeKind::Odp));
+        assert_eq!(detect("deck.bin", &input).unwrap(), Some(OfficeKind::Odp));
+        assert_eq!(sniff_prefix(&input), Some(OfficeKind::Odp));
+
+        let text = convert_bytes("deck.odp", &input, OutputFormat::Text).unwrap();
+        let text = String::from_utf8(text[0].bytes.clone()).unwrap();
+        assert!(text.contains("# Slide 1"), "{text}");
+        assert!(text.contains("First slide"), "{text}");
+        assert!(text.contains("# Slide 2"), "{text}");
+        assert!(text.contains("Second slide"), "{text}");
+        assert!(text.contains("| A | B |"), "{text}");
+
+        let markdown = convert_bytes("deck.odp", &input, OutputFormat::Markdown).unwrap();
+        let markdown = String::from_utf8(markdown[0].bytes.clone()).unwrap();
+        assert!(markdown.contains("# Slide 1"), "{markdown}");
+
+        let html = convert_bytes("deck.odp", &input, OutputFormat::Html).unwrap();
+        let html = String::from_utf8(html[0].bytes.clone()).unwrap();
+        assert!(html.contains("First slide"), "{html}");
     }
 }

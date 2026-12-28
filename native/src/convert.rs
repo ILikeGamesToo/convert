@@ -24,8 +24,8 @@ use crate::shared::{
     file_extension, is_archive_name, is_audio_extension, is_data_extension,
     is_document_video_source, is_ebook_extension, is_epub_extension, is_ffmpeg_audio_extension,
     is_font_extension, is_html_extension, is_image_input_extension, is_latex_extension,
-    is_markdown_extension, is_pdf_extension, is_rtf_extension, is_video_input_extension,
-    output_name, page_output_name, safe_file_name, unsupported,
+    is_markdown_extension, is_pdf_extension, is_rtf_extension, is_style_extension,
+    is_video_input_extension, output_name, page_output_name, safe_file_name, unsupported,
 };
 use crate::text::{convert_text, encode_text};
 use crate::trace;
@@ -779,6 +779,10 @@ pub fn convert_bytes_with_video_control(
     ) && (is_html_extension(&extension) || is_markdown_extension(&extension))
     {
         return crate::xlsx_write::html_to_data(input_name, input, &extension, target);
+    }
+
+    if target == OutputFormat::Css || is_style_extension(&extension) {
+        return crate::style::convert(input_name, input, target);
     }
 
     convert_text(input_name, input, target)

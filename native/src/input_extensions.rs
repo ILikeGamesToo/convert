@@ -8,8 +8,13 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
 ];
 
 /// Text and data extensions accepted by the conversion engine.
-pub const DATA_INPUT_EXTENSIONS: &[&str] =
-    &["txt", "csv", "tsv", "json", "xml", "yaml", "yml", "toml"];
+pub const DATA_INPUT_EXTENSIONS: &[&str] = &[
+    "txt", "csv", "tsv", "json", "json5", "jsonc", "jsonl", "ini", "xml", "yaml", "yml", "toml",
+    "bson", "toon", "pbf", "lang",
+];
+
+/// Stylesheet extensions. CSS passes through; LESS and SCSS compile to CSS.
+pub const STYLE_INPUT_EXTENSIONS: &[&str] = &["css", "less", "scss"];
 
 /// PDF documents. Their text is extracted for the text targets, and their pages
 /// are rasterised in-process for the image targets.
@@ -73,9 +78,10 @@ pub const ARCHIVE_INPUT_EXTENSIONS: &[&str] = &[
 ];
 
 /// Office documents. DOCX, XLSX and PPTX are ZIP packages of XML parts, XLS is
-/// the legacy OLE2 workbook, and ODT and ODS are OpenDocument packages. Their
-/// content is extracted into the text and data targets; nothing is rendered.
-pub const OFFICE_INPUT_EXTENSIONS: &[&str] = &["docx", "xlsx", "xls", "pptx", "odt", "ods"];
+/// the legacy OLE2 workbook, and ODT, ODS and ODP are OpenDocument packages.
+/// Their content is extracted into the text and data targets; nothing is
+/// rendered.
+pub const OFFICE_INPUT_EXTENSIONS: &[&str] = &["docx", "xlsx", "xls", "pptx", "odt", "ods", "odp"];
 
 /// Every extension accepted by the conversion engine, for the default
 /// "Supported files" filter. Archive inputs are included so archives can be
@@ -85,6 +91,7 @@ pub fn supported_input_extensions() -> Vec<&'static str> {
     for extension in IMAGE_INPUT_EXTENSIONS
         .iter()
         .chain(DATA_INPUT_EXTENSIONS)
+        .chain(STYLE_INPUT_EXTENSIONS)
         .chain(PDF_INPUT_EXTENSIONS)
         .chain(AUDIO_INPUT_EXTENSIONS)
         .chain(VIDEO_INPUT_EXTENSIONS)

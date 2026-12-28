@@ -8,6 +8,8 @@ description = "Native Rust desktop app for Convert to it!"
 [dependencies]
 # Brotli is the WOFF2 compressed-data codec; it is pure Rust.
 brotli = "9"
+# BSON encoding and decoding for the JSON <-> BSON data path (MIT, pure Rust).
+bson = "3.1"
 # Excel and OpenDocument workbooks. `calamine` (MIT, pure Rust, no build script)
 # reads xlsx, the legacy BIFF8 xls and ods with one reader: shared strings are
 # resolved, cells keep their type and a date arrives as its serial plus the
@@ -98,6 +100,8 @@ jxl-oxide = { version = "0.12", default-features = false }
 # of its own. It writes lossless modular codestreams; animated JXL output is not
 # supported by this encoder.
 jxlite = "0.4"
+# JSON5 parsing and writing (MIT, pure Rust).
+json5 = "1.3"
 # WordprocessingML, PresentationML and OpenDocument text are read directly on
 # `quick-xml` (MIT, pure Rust) over the ZIP package the archive path already
 # opens. The parts this app needs are a handful of elements each, so a format
@@ -138,6 +142,11 @@ serde_yaml_ng = "0.10"
 symphonia = { version = "0.5", features = ["aac", "aiff", "alac", "isomp4", "mp3"] }
 tar = "0.4"
 thiserror = "2"
+# TOON encoding and decoding, spec v4.4 (MIT, pure Rust). The default `cli`
+# feature pulls in a terminal UI and tokenizer; only the library is used.
+toon-format = { version = "0.7", default-features = false }
+# LESS and SCSS compilation to CSS (MIT, pure Rust, no Node runtime).
+undercoat = "0.13"
 # TIFF output writes its EXIF tags and ICC profile itself. `image`'s TIFF
 # encoder can attach an ICC profile but writes no EXIF tags at all, while the
 # `tiff` writer it is built on (already in the tree through `image`, pure Rust,

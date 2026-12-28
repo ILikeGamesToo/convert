@@ -40,6 +40,7 @@ mod rtf;
 mod rtf_write;
 mod shared;
 mod streaming;
+mod style;
 #[cfg(test)]
 mod test_support;
 mod text;

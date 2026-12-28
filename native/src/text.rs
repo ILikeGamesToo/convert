@@ -4,7 +4,9 @@
 
 use crate::convert::ConvertedFile;
 use crate::data::{
-    json_to_csv, json_to_toml, json_to_xml, parse_data_to_json, text_to_csv, xml_to_rows,
+    json_to_bson, json_to_csv, json_to_ini, json_to_json5, json_to_jsonc, json_to_jsonl,
+    json_to_lang, json_to_pbf, json_to_toml, json_to_toon, json_to_xml, parse_data_bytes_to_json,
+    text_to_csv, xml_to_rows,
 };
 use crate::error::ConvertError;
 use crate::format::OutputFormat;
@@ -39,57 +41,100 @@ pub(crate) fn convert_text(
         }]);
     }
 
-    let text = if extension == "txt" {
-        decode_text(input)?
-    } else {
-        String::from_utf8(input.to_vec())?
-    };
     let output = match target {
         OutputFormat::Text => match extension.as_str() {
             "json" => {
-                let value: serde_json::Value = serde_json::from_str(&text)?;
+                let value = parse_data_bytes_to_json(&extension, input)?;
                 match value {
                     serde_json::Value::String(value) => value.into_bytes(),
                     value => serde_json::to_vec_pretty(&value)?,
                 }
             }
-            "xml" => serde_json::to_vec_pretty(&parse_data_to_json(&extension, &text)?)?,
-            "yaml" | "yml" | "toml" | "txt" => text.into_bytes(),
+            "xml" => serde_json::to_vec_pretty(&parse_data_bytes_to_json(&extension, input)?)?,
+            "yaml" | "yml" | "toml" | "txt" | "json5" | "jsonc" | "ini" | "jsonl" | "toon"
+            | "lang" => {
+                if extension == "txt" {
+                    decode_text(input)?.into_bytes()
+                } else {
+                    decode_data_text(input)?.into_bytes()
+                }
+            }
+            "bson" | "pbf" => {
+                serde_json::to_vec_pretty(&parse_data_bytes_to_json(&extension, input)?)?
+            }
             _ => input.to_vec(),
         },
         OutputFormat::Json => {
-            let value = parse_data_to_json(&extension, &text)?;
+            let value = parse_data_bytes_to_json(&extension, input)?;
             serde_json::to_vec_pretty(&value)?
+        }
+        OutputFormat::Json5 => {
+            let value = parse_data_bytes_to_json(&extension, input)?;
+            json_to_json5(&value)?.into_bytes()
+        }
+        OutputFormat::Jsonc => {
+            let value = parse_data_bytes_to_json(&extension, input)?;
+            json_to_jsonc(&value)?.into_bytes()
+        }
+        OutputFormat::Ini => {
+            let value = parse_data_bytes_to_json(&extension, input)?;
+            json_to_ini(&value)?.into_bytes()
+        }
+        OutputFormat::Jsonl => {
+            let value = parse_data_bytes_to_json(&extension, input)?;
+            json_to_jsonl(&value)?.into_bytes()
+        }
+        OutputFormat::Bson => {
+            let value = parse_data_bytes_to_json(&extension, input)?;
+            json_to_bson(&value)?
+        }
+        OutputFormat::Toon => {
+            let value = parse_data_bytes_to_json(&extension, input)?;
+            json_to_toon(&value)?.into_bytes()
+        }
+        OutputFormat::Pbf => {
+            let value = parse_data_bytes_to_json(&extension, input)?;
+            json_to_pbf(&value)?
+        }
+        OutputFormat::Lang => {
+            let value = parse_data_bytes_to_json(&extension, input)?;
+            json_to_lang(&value)?.into_bytes()
         }
         OutputFormat::Csv => match extension.as_str() {
             "csv" => input.to_vec(),
             "tsv" => {
-                let value = parse_data_to_json(&extension, &text)?;
+                let value = parse_data_bytes_to_json(&extension, input)?;
                 json_to_csv(&value)?
             }
-            "txt" => text_to_csv(&text)?,
+            "txt" => text_to_csv(&decode_text(input)?)?,
             "xml" => {
-                let value = parse_data_to_json(&extension, &text)?;
+                let value = parse_data_bytes_to_json(&extension, input)?;
                 json_to_csv(&xml_to_rows(&value))?
             }
             _ => {
-                let value = parse_data_to_json(&extension, &text)?;
+                let value = parse_data_bytes_to_json(&extension, input)?;
                 json_to_csv(&value)?
             }
         },
         OutputFormat::Yaml => {
-            let value = parse_data_to_json(&extension, &text)?;
+            let value = parse_data_bytes_to_json(&extension, input)?;
             serde_yaml_ng::to_string(&value)?.into_bytes()
         }
         OutputFormat::Toml => {
-            let value = parse_data_to_json(&extension, &text)?;
+            let value = parse_data_bytes_to_json(&extension, input)?;
             json_to_toml(&value)?.into_bytes()
         }
         OutputFormat::Xml => {
-            let value = parse_data_to_json(&extension, &text)?;
+            let value = parse_data_bytes_to_json(&extension, input)?;
             json_to_xml(&value).into_bytes()
         }
-        OutputFormat::Markdown => text.into_bytes(),
+        OutputFormat::Markdown => match extension.as_str() {
+            "bson" | "pbf" => {
+                serde_json::to_vec_pretty(&parse_data_bytes_to_json(&extension, input)?)?
+            }
+            "txt" => decode_text(input)?.into_bytes(),
+            _ => decode_data_text(input)?.into_bytes(),
+        },
         _ => return Err(unsupported(&extension, target)),
     };
 
@@ -98,6 +143,13 @@ pub(crate) fn convert_text(
         name: output_name(input_name, output_extension),
         bytes: output,
     }])
+}
+
+/// Decodes a UTF-8 data file, stripping a leading UTF-8 BOM. Unlike
+/// [`decode_text`], invalid UTF-8 is an error rather than being replaced.
+pub(crate) fn decode_data_text(input: &[u8]) -> Result<String, ConvertError> {
+    let bytes = input.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(input);
+    Ok(String::from_utf8(bytes.to_vec())?)
 }
 
 pub(crate) fn decode_text(input: &[u8]) -> Result<String, ConvertError> {

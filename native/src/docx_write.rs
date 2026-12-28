@@ -210,7 +210,7 @@ fn blocks_from_office(kind: OfficeKind, input: &[u8]) -> Result<Vec<Block>, Conv
             }
             Ok(blocks)
         }
-        OfficeKind::Docx | OfficeKind::Pptx | OfficeKind::Odt => {
+        OfficeKind::Docx | OfficeKind::Pptx | OfficeKind::Odt | OfficeKind::Odp => {
             let markdown = office::convert("document", input, kind, OutputFormat::Markdown)?;
             Ok(blocks_from_html(&markdown_to_html(
                 &String::from_utf8_lossy(&markdown[0].bytes),

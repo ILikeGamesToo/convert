@@ -130,6 +130,10 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // image/vnd.radiance, image/qoi, image/x-portable-arbitrarymap,
         // image/x-farbfeld, image/png (APNG)
         "apng" | "ff" | "gif87" | "hdr" | "pam" | "qoi" => FormatIcon::Image,
+        // application/bson and application/protobuf are not in the theme's
+        // extension table and fall through to the site's category default for
+        // Category.DATA, which is the JSON icon.
+        "bson" | "pbf" => FormatIcon::Json,
         _ => return None,
     })
 }

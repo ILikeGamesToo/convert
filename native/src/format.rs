@@ -127,10 +127,28 @@ pub enum OutputFormat {
     Rtf,
     /// BBCode markup.
     Bbcode,
+    /// JSON5 data.
+    Json5,
+    /// JSON with comments.
+    Jsonc,
+    /// Initialization file.
+    Ini,
+    /// JSON Lines.
+    Jsonl,
+    /// Binary JSON.
+    Bson,
+    /// Token-Oriented Object Notation.
+    Toon,
+    /// Protobuf binary format.
+    Pbf,
+    /// Minecraft language localisation file.
+    Lang,
+    /// CSS stylesheet.
+    Css,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 74] = [
+    pub const ALL: [Self; 83] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -205,6 +223,15 @@ impl OutputFormat {
         Self::Latex,
         Self::Rtf,
         Self::Bbcode,
+        Self::Json5,
+        Self::Jsonc,
+        Self::Ini,
+        Self::Jsonl,
+        Self::Bson,
+        Self::Toon,
+        Self::Pbf,
+        Self::Lang,
+        Self::Css,
     ];
 
     pub fn label(self) -> &'static str {
@@ -283,6 +310,15 @@ impl OutputFormat {
             Self::Latex => "LaTeX document",
             Self::Rtf => "Rich Text Format document",
             Self::Bbcode => "BBCode markup",
+            Self::Json5 => "JSON5",
+            Self::Jsonc => "JSON with comments",
+            Self::Ini => "INI configuration",
+            Self::Jsonl => "JSON Lines",
+            Self::Bson => "BSON",
+            Self::Toon => "TOON",
+            Self::Pbf => "Protobuf binary",
+            Self::Lang => "Minecraft language file",
+            Self::Css => "CSS stylesheet",
         }
     }
 
@@ -446,6 +482,15 @@ impl OutputFormat {
             Self::Latex => "tex",
             Self::Rtf => "rtf",
             Self::Bbcode => "bbcode",
+            Self::Json5 => "json5",
+            Self::Jsonc => "jsonc",
+            Self::Ini => "ini",
+            Self::Jsonl => "jsonl",
+            Self::Bson => "bson",
+            Self::Toon => "toon",
+            Self::Pbf => "pbf",
+            Self::Lang => "lang",
+            Self::Css => "css",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -596,6 +641,15 @@ impl OutputFormat {
                     || is_rtf_extension(&extension)
             }
             Self::Yaml | Self::Toml => is_data_extension(&extension),
+            Self::Json5
+            | Self::Jsonc
+            | Self::Ini
+            | Self::Jsonl
+            | Self::Bson
+            | Self::Toon
+            | Self::Pbf
+            | Self::Lang => is_data_extension(&extension),
+            Self::Css => crate::shared::is_style_extension(&extension),
             Self::TextUtf8NoBom
             | Self::TextUtf8Bom
             | Self::TextUtf16Le

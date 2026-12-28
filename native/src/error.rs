@@ -21,6 +21,22 @@ pub enum ConvertError {
     DuplicateCsvHeader,
     #[error("could not read the XML: {0}")]
     Xml(String),
+    #[error("could not read the JSON5: {0}")]
+    Json5(String),
+    #[error("could not read the JSON Lines: {0}")]
+    Jsonl(String),
+    #[error("could not read the INI file: {0}")]
+    Ini(String),
+    #[error("could not read the BSON: {0}")]
+    Bson(String),
+    #[error("could not read the TOON: {0}")]
+    Toon(String),
+    #[error("could not read the protobuf: {0}")]
+    Pbf(String),
+    #[error("could not read the Minecraft language file: {0}")]
+    Lang(String),
+    #[error("could not compile the stylesheet: {0}")]
+    Style(String),
     #[error("multiple input files are named {0:?}")]
     DuplicateArchiveEntryName(String),
     #[error("no input files were provided")]

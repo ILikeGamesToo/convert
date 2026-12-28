@@ -469,7 +469,15 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Json
         | OutputFormat::Xml
         | OutputFormat::Yaml
-        | OutputFormat::Toml => FormatCategory::Data,
+        | OutputFormat::Toml
+        | OutputFormat::Json5
+        | OutputFormat::Jsonc
+        | OutputFormat::Ini
+        | OutputFormat::Jsonl
+        | OutputFormat::Bson
+        | OutputFormat::Toon
+        | OutputFormat::Pbf
+        | OutputFormat::Lang => FormatCategory::Data,
         OutputFormat::Wav
         | OutputFormat::Flac
         | OutputFormat::Aiff
@@ -498,7 +506,7 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Docx
         | OutputFormat::Pptx
         | OutputFormat::Xlsx => FormatCategory::Document,
-        OutputFormat::Markdown => FormatCategory::Text,
+        OutputFormat::Markdown | OutputFormat::Css => FormatCategory::Text,
     }
 }
 
@@ -545,6 +553,15 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Xml => "XML",
         OutputFormat::Yaml => "YAML",
         OutputFormat::Toml => "TOML",
+        OutputFormat::Json5 => "JSON5",
+        OutputFormat::Jsonc => "JSONC",
+        OutputFormat::Ini => "INI",
+        OutputFormat::Jsonl => "JSONL",
+        OutputFormat::Bson => "BSON",
+        OutputFormat::Toon => "TOON",
+        OutputFormat::Pbf => "PBF",
+        OutputFormat::Lang => "LANG",
+        OutputFormat::Css => "CSS",
         OutputFormat::Wav => "WAV",
         OutputFormat::Flac => "FLAC",
         OutputFormat::Aiff => "AIFF",
@@ -624,6 +641,15 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Xml => "XML document",
         OutputFormat::Yaml => "YAML data",
         OutputFormat::Toml => "TOML data",
+        OutputFormat::Json5 => "JSON5 data",
+        OutputFormat::Jsonc => "JSON with comments",
+        OutputFormat::Ini => "Initialization file",
+        OutputFormat::Jsonl => "JSON Lines",
+        OutputFormat::Bson => "Binary JSON",
+        OutputFormat::Toon => "Token-Oriented Object Notation",
+        OutputFormat::Pbf => "Protobuf binary format",
+        OutputFormat::Lang => "Minecraft language localisation file",
+        OutputFormat::Css => "CSS stylesheet",
         OutputFormat::Wav => "WAV audio",
         OutputFormat::Flac => "FLAC audio",
         OutputFormat::Aiff => "AIFF audio",
@@ -5377,7 +5403,15 @@ fn main() {
                 OutputFormat::Eps,
                 OutputFormat::Latex,
                 OutputFormat::Rtf,
-                OutputFormat::Bbcode
+                OutputFormat::Bbcode,
+                OutputFormat::Json5,
+                OutputFormat::Jsonc,
+                OutputFormat::Ini,
+                OutputFormat::Jsonl,
+                OutputFormat::Bson,
+                OutputFormat::Toon,
+                OutputFormat::Pbf,
+                OutputFormat::Lang
             ]
         );
     }
@@ -6377,6 +6411,14 @@ fn main() {
             OutputFormat::Docx,
             OutputFormat::Xlsx,
             OutputFormat::Latex,
+            OutputFormat::Json5,
+            OutputFormat::Jsonc,
+            OutputFormat::Ini,
+            OutputFormat::Jsonl,
+            OutputFormat::Bson,
+            OutputFormat::Toon,
+            OutputFormat::Pbf,
+            OutputFormat::Lang,
         ];
         for input in [InputFormat::Yaml, InputFormat::Toml] {
             assert_eq!(available_targets(Some(input)), expected);

@@ -83,12 +83,32 @@ pub enum InputFormat {
     Html,
     /// CommonMark or GitHub-flavoured Markdown.
     Markdown,
+    /// JSON5 data.
+    Json5,
+    /// JSON with comments.
+    Jsonc,
+    /// Initialization file.
+    Ini,
+    /// JSON Lines.
+    Jsonl,
+    /// Binary JSON.
+    Bson,
+    /// Token-Oriented Object Notation.
+    Toon,
+    /// Protobuf binary format.
+    Pbf,
+    /// Minecraft language localisation file.
+    Lang,
+    /// CSS, LESS or SCSS stylesheet.
+    Css,
+    /// OpenDocument presentation.
+    Odp,
     Any,
     Mixed,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 58] = [
+    pub const SELECTABLE: [Self; 68] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -147,6 +167,16 @@ impl InputFormat {
         Self::Latex,
         Self::Html,
         Self::Markdown,
+        Self::Json5,
+        Self::Jsonc,
+        Self::Ini,
+        Self::Jsonl,
+        Self::Bson,
+        Self::Toon,
+        Self::Pbf,
+        Self::Lang,
+        Self::Css,
+        Self::Odp,
     ];
 
     pub fn label(self) -> &'static str {
@@ -208,6 +238,16 @@ impl InputFormat {
             Self::Latex => "LaTeX document",
             Self::Html => "HTML document",
             Self::Markdown => "Markdown document",
+            Self::Json5 => "JSON5 data",
+            Self::Jsonc => "JSON with comments",
+            Self::Ini => "INI configuration",
+            Self::Jsonl => "JSON Lines",
+            Self::Bson => "BSON data",
+            Self::Toon => "TOON data",
+            Self::Pbf => "Protobuf binary",
+            Self::Lang => "Minecraft language file",
+            Self::Css => "CSS stylesheet",
+            Self::Odp => "OpenDocument presentation",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -272,6 +312,16 @@ impl InputFormat {
             Self::Latex => "LaTeX source document",
             Self::Html => "Hypertext Markup Language",
             Self::Markdown => "CommonMark or GitHub-flavoured Markdown",
+            Self::Json5 => "JSON5 data",
+            Self::Jsonc => "JSON with comments",
+            Self::Ini => "Initialization file",
+            Self::Jsonl => "JSON Lines",
+            Self::Bson => "Binary JSON",
+            Self::Toon => "Token-Oriented Object Notation",
+            Self::Pbf => "Protobuf binary format",
+            Self::Lang => "Minecraft language localisation file",
+            Self::Css => "CSS, LESS, or SCSS stylesheet",
+            Self::Odp => "OpenDocument presentation",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -335,6 +385,16 @@ impl InputFormat {
             Self::Latex => "TEX",
             Self::Html => "HTML",
             Self::Markdown => "MD",
+            Self::Json5 => "JSON5",
+            Self::Jsonc => "JSONC",
+            Self::Ini => "INI",
+            Self::Jsonl => "JSONL",
+            Self::Bson => "BSON",
+            Self::Toon => "TOON",
+            Self::Pbf => "PBF",
+            Self::Lang => "LANG",
+            Self::Css => "CSS",
+            Self::Odp => "ODP",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -399,6 +459,16 @@ impl InputFormat {
             Self::Latex => "tex",
             Self::Html => "html",
             Self::Markdown => "md",
+            Self::Json5 => "json5",
+            Self::Jsonc => "jsonc",
+            Self::Ini => "ini",
+            Self::Jsonl => "jsonl",
+            Self::Bson => "bson",
+            Self::Toon => "toon",
+            Self::Pbf => "pbf",
+            Self::Lang => "lang",
+            Self::Css => "css",
+            Self::Odp => "odp",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -549,6 +619,16 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "tex" | "latex" | "ltx" => InputFormat::Latex,
         "html" | "htm" | "xhtml" => InputFormat::Html,
         "md" | "markdown" => InputFormat::Markdown,
+        "json5" => InputFormat::Json5,
+        "jsonc" => InputFormat::Jsonc,
+        "ini" => InputFormat::Ini,
+        "jsonl" => InputFormat::Jsonl,
+        "bson" => InputFormat::Bson,
+        "toon" => InputFormat::Toon,
+        "pbf" => InputFormat::Pbf,
+        "lang" => InputFormat::Lang,
+        "css" | "less" | "scss" => InputFormat::Css,
+        "odp" => InputFormat::Odp,
         _ => return None,
     })
 }
@@ -684,6 +764,7 @@ fn sniff(bytes: &[u8]) -> Option<InputFormat> {
                 crate::office::OfficeKind::Pptx => InputFormat::Pptx,
                 crate::office::OfficeKind::Odt => InputFormat::Odt,
                 crate::office::OfficeKind::Ods => InputFormat::Ods,
+                crate::office::OfficeKind::Odp => InputFormat::Odp,
             });
         }
         return Some(InputFormat::Archive);
@@ -789,6 +870,18 @@ mod tests {
             ("data.yaml", InputFormat::Yaml),
             ("data.yml", InputFormat::Yaml),
             ("data.toml", InputFormat::Toml),
+            ("config.json5", InputFormat::Json5),
+            ("config.jsonc", InputFormat::Jsonc),
+            ("config.ini", InputFormat::Ini),
+            ("data.jsonl", InputFormat::Jsonl),
+            ("data.bson", InputFormat::Bson),
+            ("data.toon", InputFormat::Toon),
+            ("data.pbf", InputFormat::Pbf),
+            ("en_us.lang", InputFormat::Lang),
+            ("style.css", InputFormat::Css),
+            ("style.less", InputFormat::Css),
+            ("style.scss", InputFormat::Css),
+            ("deck.odp", InputFormat::Odp),
             ("document.pdf", InputFormat::Pdf),
             ("song.wav", InputFormat::Wav),
             ("song.mp3", InputFormat::Mp3),

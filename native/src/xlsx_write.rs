@@ -8,17 +8,18 @@
 //! `zip` and inline strings. Nothing here needs an office suite.
 
 use crate::convert::ConvertedFile;
-use crate::data::{parse_data_to_json, xml_to_json, xml_to_rows};
+use crate::data::{parse_data_bytes_to_json, xml_to_json, xml_to_rows};
 use crate::error::ConvertError;
 use crate::format::OutputFormat;
 use crate::office::{self, OfficeKind};
 use crate::shared::{
     is_data_extension, is_html_extension, is_markdown_extension, output_name, unsupported,
 };
-use crate::text::decode_text;
+use crate::text::{decode_data_text, decode_text};
 use calamine::Data;
 use html5ever::{parse_document, tendril::TendrilSink, ParseOpts};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
+use std::collections::BTreeSet;
 use std::io::{Cursor, Write};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -266,16 +267,13 @@ fn rows_from_json(value: &serde_json::Value) -> Vec<Vec<Cell>> {
     match value {
         serde_json::Value::Array(items) => {
             if items.iter().all(|item| item.is_object()) && !items.is_empty() {
-                let mut headers: Vec<String> = Vec::new();
+                let mut headers = BTreeSet::new();
                 for item in items {
                     if let Some(object) = item.as_object() {
-                        for key in object.keys() {
-                            if !headers.contains(key) {
-                                headers.push(key.clone());
-                            }
-                        }
+                        headers.extend(object.keys().cloned());
                     }
                 }
+                let headers: Vec<String> = headers.into_iter().collect();
                 let mut rows = Vec::with_capacity(items.len() + 1);
                 rows.push(headers.iter().cloned().map(Cell::Text).collect());
                 for item in items {
@@ -486,8 +484,8 @@ fn sheets_from_office(kind: OfficeKind, input: &[u8]) -> Result<Vec<Sheet>, Conv
                     .collect(),
             ))
         }
-        OfficeKind::Pptx => {
-            let tables = office::presentation_tables(input)?;
+        OfficeKind::Pptx | OfficeKind::Odp => {
+            let tables = office::presentation_tables(kind, input)?;
             Ok(sheets_from_tables(
                 tables
                     .into_iter()
@@ -504,21 +502,16 @@ fn sheets_from_office(kind: OfficeKind, input: &[u8]) -> Result<Vec<Sheet>, Conv
 }
 
 fn rows_for_data(extension: &str, input: &[u8]) -> Result<Vec<Vec<Cell>>, ConvertError> {
-    let text = if extension == "txt" {
-        decode_text(input)?
-    } else {
-        String::from_utf8(input.to_vec())?
-    };
     Ok(match extension {
-        "csv" => rows_from_csv(&text, b',')?,
-        "tsv" => rows_from_csv(&text, b'\t')?,
-        "txt" => rows_from_text(&text),
+        "csv" => rows_from_csv(&decode_data_text(input)?, b',')?,
+        "tsv" => rows_from_csv(&decode_data_text(input)?, b'\t')?,
+        "txt" => rows_from_text(&decode_text(input)?),
         "xml" => {
-            let value = xml_to_json(&text)?;
+            let value = xml_to_json(&decode_data_text(input)?)?;
             rows_from_json(&xml_to_rows(&value))
         }
         _ => {
-            let value = parse_data_to_json(extension, &text)?;
+            let value = parse_data_bytes_to_json(extension, input)?;
             rows_from_json(&value)
         }
     })
