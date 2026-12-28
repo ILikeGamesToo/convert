@@ -379,7 +379,7 @@ struct ConversionJob {
     target_label: String,
 }
 
-#[derive(Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 enum AppPage {
     #[default]
     Upload,
@@ -647,6 +647,160 @@ fn format_category(format: OutputFormat) -> FormatCategory {
             FfmpegKind::Audio => FormatCategory::Audio,
             FfmpegKind::Video | FfmpegKind::Subtitle => FormatCategory::Video,
         },
+    }
+}
+
+fn input_format_category(format: InputFormat) -> FormatCategory {
+    match format {
+        InputFormat::Png
+        | InputFormat::Jpeg
+        | InputFormat::Webp
+        | InputFormat::Gif
+        | InputFormat::Bmp
+        | InputFormat::Tiff
+        | InputFormat::Ico
+        | InputFormat::Pnm
+        | InputFormat::Tga
+        | InputFormat::Qoi
+        | InputFormat::Hdr
+        | InputFormat::Farbfeld
+        | InputFormat::Dds
+        | InputFormat::Svg
+        | InputFormat::Avif
+        | InputFormat::Heic
+        | InputFormat::Apng
+        | InputFormat::Jxl
+        | InputFormat::Jng
+        | InputFormat::Psd
+        | InputFormat::Rpgmvp
+        | InputFormat::Ase
+        | InputFormat::Aseprite
+        | InputFormat::Dcm
+        | InputFormat::Dcr
+        | InputFormat::Dng
+        | InputFormat::Dpx
+        | InputFormat::Exr
+        | InputFormat::Fits
+        | InputFormat::G3
+        | InputFormat::Group4
+        | InputFormat::J2c
+        | InputFormat::J2k
+        | InputFormat::Jp2
+        | InputFormat::Jpc
+        | InputFormat::Jpm
+        | InputFormat::Jps
+        | InputFormat::Jpt
+        | InputFormat::Mpo
+        | InputFormat::Pct
+        | InputFormat::Pcx
+        | InputFormat::Pdb
+        | InputFormat::Pfm
+        | InputFormat::Psb
+        | InputFormat::Ptif
+        | InputFormat::Ras
+        | InputFormat::Rgb
+        | InputFormat::Sf3
+        | InputFormat::Sgi
+        | InputFormat::Sti
+        | InputFormat::Vst
+        | InputFormat::Wbmp
+        | InputFormat::Xbm
+        | InputFormat::Xpm
+        | InputFormat::Ani
+        | InputFormat::Cur
+        | InputFormat::Icns
+        | InputFormat::Xcf
+        | InputFormat::Eps
+        | InputFormat::Ps
+        | InputFormat::Epi
+        | InputFormat::Xps
+        | InputFormat::Pcl => FormatCategory::Image,
+        InputFormat::Pdf
+        | InputFormat::Docx
+        | InputFormat::Xlsx
+        | InputFormat::Xls
+        | InputFormat::Pptx
+        | InputFormat::Odt
+        | InputFormat::Ods
+        | InputFormat::Odp
+        | InputFormat::Epub
+        | InputFormat::Rtf
+        | InputFormat::Latex
+        | InputFormat::Html => FormatCategory::Document,
+        InputFormat::Text | InputFormat::Markdown | InputFormat::Css => FormatCategory::Text,
+        InputFormat::Csv
+        | InputFormat::Json
+        | InputFormat::Xml
+        | InputFormat::Yaml
+        | InputFormat::Toml
+        | InputFormat::Json5
+        | InputFormat::Jsonc
+        | InputFormat::Ini
+        | InputFormat::Jsonl
+        | InputFormat::Bson
+        | InputFormat::Toon
+        | InputFormat::Pbf
+        | InputFormat::Lang
+        | InputFormat::Har
+        | InputFormat::Sqlite
+        | InputFormat::Itdb => FormatCategory::Data,
+        InputFormat::Wav
+        | InputFormat::Mp3
+        | InputFormat::Flac
+        | InputFormat::Ogg
+        | InputFormat::Opus
+        | InputFormat::M4a
+        | InputFormat::Aac
+        | InputFormat::Aiff
+        | InputFormat::Ac3
+        | InputFormat::Audio => FormatCategory::Audio,
+        InputFormat::Video => FormatCategory::Video,
+        InputFormat::Archive
+        | InputFormat::Rar
+        | InputFormat::SevenZip
+        | InputFormat::Kra
+        | InputFormat::Krz
+        | InputFormat::Any
+        | InputFormat::Mixed => FormatCategory::Archive,
+        InputFormat::Ttf
+        | InputFormat::Otf
+        | InputFormat::Woff
+        | InputFormat::Woff2
+        | InputFormat::Pfa
+        | InputFormat::Pfb => FormatCategory::Font,
+    }
+}
+
+#[derive(Clone, Copy)]
+enum FormatCell {
+    Input(InputFormat),
+    Output(OutputFormat),
+}
+
+impl FormatCell {
+    fn icon(self) -> FormatIcon {
+        match self {
+            Self::Input(format) => icons::for_input(format),
+            Self::Output(format) => icons::for_output(format),
+        }
+    }
+
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Input(format) => format.extension_label(),
+            Self::Output(format) => format_extension(format),
+        }
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Input(format) => format.label(),
+            Self::Output(format) => format_description(format),
+        }
+    }
+
+    fn accessible_label(self) -> String {
+        format!(".{}, {}", self.extension(), self.description())
     }
 }
 
@@ -1151,11 +1305,14 @@ fn checkbox(
     pointing(ui.checkbox(checked, text))
 }
 
-fn input_format_count() -> usize {
+fn selectable_input_formats() -> impl Iterator<Item = InputFormat> {
     InputFormat::SELECTABLE
         .into_iter()
         .filter(|format| !matches!(format, InputFormat::Any | InputFormat::Mixed))
-        .count()
+}
+
+fn input_format_count() -> usize {
+    selectable_input_formats().count()
 }
 
 fn close_icon_button(ui: &mut egui::Ui) -> egui::Response {
@@ -2705,7 +2862,7 @@ impl ConvertApp {
 
     fn effective_input_format(&self) -> Option<InputFormat> {
         if self.inputs.is_empty() {
-            return None;
+            return self.input_format_override;
         }
         Some(
             self.input_format_override
@@ -3117,6 +3274,7 @@ impl ConvertApp {
                 let input_format = self.effective_input_format();
                 let targets = available_targets(input_format);
                 let any_file = self.inputs.is_empty();
+                let choosing_input = any_file && self.input_format_override.is_none();
                 ui.add_space(20.0);
 
                 let source_format = input_format.unwrap_or(InputFormat::Any);
@@ -3138,7 +3296,7 @@ impl ConvertApp {
                     Vec2::new(output_width, row_height),
                 );
                 let painter = ui.painter();
-                if any_file {
+                if choosing_input {
                     painter.rect_filled(source, egui::CornerRadius::same(8), SOFT);
                     paint_dashed_border_with_radius(painter, source, BORDER, 8.0);
                     painter.text(
@@ -3210,7 +3368,12 @@ impl ConvertApp {
                             )
                         });
                         if source_response.clicked() {
-                            self.open_input_format_picker();
+                            if self.inputs.is_empty() {
+                                self.input_format_override = None;
+                                self.target = None;
+                            } else {
+                                self.open_input_format_picker();
+                            }
                         }
                         let _ = source_response.on_hover_text("Change input format");
                     }
@@ -3392,22 +3555,35 @@ impl ConvertApp {
                 ui.add_space(20.0);
 
                 let search = self.search_filter.trim().to_ascii_lowercase();
-                let filtered: Vec<_> = targets
-                    .into_iter()
-                    .filter(|format| {
-                        self.selected_category
-                            .map(|category| format_category(*format) == category)
-                            .unwrap_or(true)
-                            && (search.is_empty()
-                                || format_extension(*format)
-                                    .to_ascii_lowercase()
-                                    .contains(&search)
-                                || format.label().to_ascii_lowercase().contains(&search)
-                                || format_description(*format)
-                                    .to_ascii_lowercase()
-                                    .contains(&search))
-                    })
-                    .collect();
+                let cells: Vec<FormatCell> = if choosing_input {
+                    selectable_input_formats()
+                        .filter(|format| {
+                            self.selected_category
+                                .map(|category| input_format_category(*format) == category)
+                                .unwrap_or(true)
+                                && format.matches_search(&search)
+                        })
+                        .map(FormatCell::Input)
+                        .collect()
+                } else {
+                    targets
+                        .into_iter()
+                        .filter(|format| {
+                            self.selected_category
+                                .map(|category| format_category(*format) == category)
+                                .unwrap_or(true)
+                                && (search.is_empty()
+                                    || format_extension(*format)
+                                        .to_ascii_lowercase()
+                                        .contains(&search)
+                                    || format.label().to_ascii_lowercase().contains(&search)
+                                    || format_description(*format)
+                                        .to_ascii_lowercase()
+                                        .contains(&search))
+                        })
+                        .map(FormatCell::Output)
+                        .collect()
+                };
                 if let Some((message, is_error)) = &self.status {
                     let color = if *is_error { RED } else { GREEN };
                     ui.add_space(6.0);
@@ -3416,10 +3592,16 @@ impl ConvertApp {
                         ui.label(RichText::new(message).size(12.0).color(color));
                     });
                 }
+                let count = cells.len();
+                let heading = if choosing_input {
+                    format!("{count} INPUT FORMATS")
+                } else {
+                    format!("{count} OUTPUT FORMATS")
+                };
                 ui.horizontal(|ui| {
                     ui.add_space(20.0);
                     ui.label(
-                        RichText::new(format!("{} OUTPUT FORMATS", filtered.len()))
+                        RichText::new(heading)
                             .size(11.0)
                             .strong()
                             .color(FOOTER_TEXT),
@@ -3432,7 +3614,7 @@ impl ConvertApp {
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing = Vec2::ZERO;
                         ui.add_space(10.4);
-                        if filtered.is_empty() {
+                        if count == 0 {
                             ui.add_space(36.0);
                             ui.vertical_centered(|ui| {
                                 ui.label(RichText::new("No matching formats found").color(MUTED));
@@ -3446,13 +3628,13 @@ impl ConvertApp {
                                 - gap * (columns - 1) as f32)
                                 / columns as f32)
                                 .max(120.0);
-                            for (row_index, row) in filtered.chunks(columns).enumerate() {
+                            for (row_index, row) in cells.chunks(columns).enumerate() {
                                 if row_index > 0 {
                                     ui.add_space(gap);
                                 }
                                 ui.horizontal(|ui| {
                                     ui.add_space(20.0);
-                                    for (index, format) in row.iter().enumerate() {
+                                    for (index, cell) in row.iter().enumerate() {
                                         if index > 0 {
                                             ui.add_space(gap);
                                         }
@@ -3460,84 +3642,38 @@ impl ConvertApp {
                                             Vec2::new(cell_width, 54.0),
                                             egui::Sense::click(),
                                         );
-                                        let response = pointing(response)
-                                            .on_hover_text(format_description(*format));
-                                        let selected = self.target == Some(*format);
+                                        let response =
+                                            pointing(response).on_hover_text(cell.description());
+                                        let selected = match cell {
+                                            FormatCell::Input(format) => {
+                                                self.input_format_override == Some(*format)
+                                            }
+                                            FormatCell::Output(format) => {
+                                                self.target == Some(*format)
+                                            }
+                                        };
+                                        let label = cell.accessible_label();
                                         response.widget_info(|| {
                                             egui::WidgetInfo::selected(
                                                 egui::WidgetType::RadioButton,
                                                 true,
                                                 selected,
-                                                format!(
-                                                    ".{}, {}",
-                                                    format_extension(*format),
-                                                    format_description(*format)
-                                                ),
+                                                label.as_str(),
                                             )
                                         });
-                                        let hovered = response.hovered();
-                                        ui.painter().rect_filled(
-                                            rect,
-                                            egui::CornerRadius::same(10),
-                                            if selected {
-                                                Color32::from_rgb(38, 55, 70)
-                                            } else if hovered {
-                                                HOVER_BG
-                                            } else {
-                                                CARD
-                                            },
-                                        );
-                                        ui.painter().rect_stroke(
-                                            rect,
-                                            egui::CornerRadius::same(10),
-                                            Stroke::new(
-                                                1.5_f32,
-                                                if selected || hovered { PRIMARY } else { BORDER },
-                                            ),
-                                            egui::StrokeKind::Inside,
-                                        );
-                                        self.format_icons.paint(
-                                            ui.ctx(),
-                                            ui.painter(),
-                                            egui::Rect::from_min_size(
-                                                egui::pos2(
-                                                    rect.left() + 12.0,
-                                                    rect.center().y - 8.0,
-                                                ),
-                                                Vec2::splat(18.0),
-                                            ),
-                                            icons::for_output(*format),
-                                        );
-                                        ui.painter().text(
-                                            egui::pos2(rect.left() + 40.0, rect.center().y - 7.0),
-                                            egui::Align2::LEFT_CENTER,
-                                            format!(".{}", format_extension(*format)),
-                                            bold_font(14.0),
-                                            if hovered { Color32::WHITE } else { TEXT },
-                                        );
-                                        let description_width =
-                                            (rect.width() - 40.0 - 12.0).max(0.0);
-                                        let mut description_job = egui::text::LayoutJob::simple(
-                                            format_description(*format).to_owned(),
-                                            FontId::proportional(11.0),
-                                            if hovered { MUTED } else { FOOTER_TEXT },
-                                            description_width,
-                                        );
-                                        description_job.wrap =
-                                            egui::text::TextWrapping::truncate_at_width(
-                                                description_width,
-                                            );
-                                        let description = ui.painter().layout_job(description_job);
-                                        ui.painter().galley(
-                                            egui::pos2(
-                                                rect.left() + 40.0,
-                                                rect.center().y + 11.0 - description.size().y / 2.0,
-                                            ),
-                                            description,
-                                            if hovered { MUTED } else { FOOTER_TEXT },
+                                        self.paint_format_cell(
+                                            ui, rect, &response, *cell, selected,
                                         );
                                         if response.clicked() {
-                                            self.target = Some(*format);
+                                            match cell {
+                                                FormatCell::Input(format) => {
+                                                    self.input_format_override = Some(*format);
+                                                    self.target = None;
+                                                }
+                                                FormatCell::Output(format) => {
+                                                    self.target = Some(*format);
+                                                }
+                                            }
                                             self.status = None;
                                         }
                                     }
@@ -3547,6 +3683,67 @@ impl ConvertApp {
                         ui.add_space(20.0);
                     });
             },
+        );
+    }
+
+    fn paint_format_cell(
+        &self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        response: &egui::Response,
+        cell: FormatCell,
+        selected: bool,
+    ) {
+        let hovered = response.hovered();
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius::same(10),
+            if selected {
+                Color32::from_rgb(38, 55, 70)
+            } else if hovered {
+                HOVER_BG
+            } else {
+                CARD
+            },
+        );
+        ui.painter().rect_stroke(
+            rect,
+            egui::CornerRadius::same(10),
+            Stroke::new(1.5_f32, if selected || hovered { PRIMARY } else { BORDER }),
+            egui::StrokeKind::Inside,
+        );
+        self.format_icons.paint(
+            ui.ctx(),
+            ui.painter(),
+            egui::Rect::from_min_size(
+                egui::pos2(rect.left() + 12.0, rect.center().y - 8.0),
+                Vec2::splat(18.0),
+            ),
+            cell.icon(),
+        );
+        ui.painter().text(
+            egui::pos2(rect.left() + 40.0, rect.center().y - 7.0),
+            egui::Align2::LEFT_CENTER,
+            format!(".{}", cell.extension()),
+            bold_font(14.0),
+            if hovered { Color32::WHITE } else { TEXT },
+        );
+        let description_width = (rect.width() - 40.0 - 12.0).max(0.0);
+        let mut description_job = egui::text::LayoutJob::simple(
+            cell.description().to_owned(),
+            FontId::proportional(11.0),
+            if hovered { MUTED } else { FOOTER_TEXT },
+            description_width,
+        );
+        description_job.wrap = egui::text::TextWrapping::truncate_at_width(description_width);
+        let description = ui.painter().layout_job(description_job);
+        ui.painter().galley(
+            egui::pos2(
+                rect.left() + 40.0,
+                rect.center().y + 11.0 - description.size().y / 2.0,
+            ),
+            description,
+            if hovered { MUTED } else { FOOTER_TEXT },
         );
     }
 
@@ -5057,6 +5254,37 @@ mod tests {
         })
     }
 
+    fn conversion_click_frame(
+        app: &mut ConvertApp,
+        context: &egui::Context,
+        position: egui::Pos2,
+    ) -> egui::FullOutput {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(767.0, 675.0));
+        for pressed in [true, false] {
+            let mut input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            if pressed {
+                input.events.push(egui::Event::PointerMoved(position));
+            }
+            input.events.push(egui::Event::PointerButton {
+                pos: position,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            });
+            let _ = context.run(input, |context| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::ZERO))
+                    .show(context, |ui| {
+                        app.show_conversion_page(ui);
+                    });
+            });
+        }
+        conversion_frame(app, context, None)
+    }
+
     #[test]
     fn input_format_count_comes_from_the_registry() {
         assert_eq!(
@@ -5094,6 +5322,143 @@ mod tests {
             !texts.iter().any(|text| text == "ANY FILE"),
             "the any-file placeholder should be replaced by the count: {texts:?}"
         );
+    }
+
+    #[test]
+    fn no_file_format_list_lists_input_formats_and_selecting_one_sets_the_input() {
+        let context = egui::Context::default();
+        apply_theme(&context);
+        let mut app = ConvertApp {
+            page: AppPage::Conversion,
+            ..Default::default()
+        };
+        let first = conversion_frame(&mut app, &context, None);
+        let shapes = text_shapes(&first);
+        let texts: Vec<String> = shapes.iter().map(|(text, _)| text.clone()).collect();
+        assert!(
+            texts.contains(&format!("{} INPUT FORMATS", input_format_count())),
+            "the no-file list should list input formats: {texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|text| text.ends_with("OUTPUT FORMATS")),
+            "the no-file list should not list output formats before an input is chosen: {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|text| text == ".PNM"),
+            "an input-only extension should be listed: {texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|text| text == ".PPM"),
+            "an output-only extension should not be listed as an input: {texts:?}"
+        );
+
+        let (_, png_text) = shapes
+            .iter()
+            .find(|(text, _)| text == ".PNG")
+            .expect("the PNG input cell should be visible");
+        let clicked = conversion_click_frame(&mut app, &context, *png_text + Vec2::new(12.0, 8.0));
+        assert_eq!(app.input_format_override, Some(InputFormat::Png));
+        assert_eq!(app.target, None);
+        assert_eq!(app.page, AppPage::Conversion);
+
+        let clicked_texts: Vec<String> = text_shapes(&clicked)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        let targets = available_targets(Some(InputFormat::Png));
+        assert!(
+            clicked_texts.iter().any(|text| text == "PNG"),
+            "the source pill should show the chosen input format: {clicked_texts:?}"
+        );
+        assert!(
+            clicked_texts.contains(&format!("{} output formats", targets.len())),
+            "the output pill should count the chosen input's targets: {clicked_texts:?}"
+        );
+        assert!(
+            clicked_texts.contains(&format!("{} OUTPUT FORMATS", targets.len())),
+            "the list should switch to the chosen input's output formats: {clicked_texts:?}"
+        );
+        assert!(
+            clicked_texts.iter().any(|text| text == ".PDF"),
+            "PNG should offer PDF output: {clicked_texts:?}"
+        );
+    }
+
+    #[test]
+    fn clicking_the_source_pill_returns_to_the_input_format_list() {
+        let context = egui::Context::default();
+        apply_theme(&context);
+        let mut app = ConvertApp {
+            page: AppPage::Conversion,
+            input_format_override: Some(InputFormat::Png),
+            ..Default::default()
+        };
+        let first = conversion_frame(&mut app, &context, None);
+        let shapes = text_shapes(&first);
+        let (_, source_text) = shapes
+            .iter()
+            .find(|(text, _)| text == "PNG")
+            .expect("the chosen input format should be shown in the source pill");
+        let after = conversion_click_frame(&mut app, &context, *source_text + Vec2::new(12.0, 0.0));
+        assert_eq!(app.input_format_override, None);
+        assert_eq!(app.target, None);
+        let texts: Vec<String> = text_shapes(&after)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        assert!(
+            texts.contains(&format!("{} INPUT FORMATS", input_format_count())),
+            "clicking the source pill should return to the input format list: {texts:?}"
+        );
+    }
+
+    #[test]
+    fn input_format_categories_cover_the_selectable_formats() {
+        assert_eq!(
+            input_format_category(InputFormat::Png),
+            FormatCategory::Image
+        );
+        assert_eq!(
+            input_format_category(InputFormat::Mp3),
+            FormatCategory::Audio
+        );
+        assert_eq!(
+            input_format_category(InputFormat::Pdf),
+            FormatCategory::Document
+        );
+        assert_eq!(
+            input_format_category(InputFormat::Json),
+            FormatCategory::Data
+        );
+        assert_eq!(
+            input_format_category(InputFormat::Archive),
+            FormatCategory::Archive
+        );
+        assert_eq!(
+            input_format_category(InputFormat::Ttf),
+            FormatCategory::Font
+        );
+        assert_eq!(
+            input_format_category(InputFormat::Video),
+            FormatCategory::Video
+        );
+        assert_eq!(
+            input_format_category(InputFormat::Text),
+            FormatCategory::Text
+        );
+    }
+
+    #[test]
+    fn choosing_an_input_format_without_files_updates_the_preview() {
+        let mut app = ConvertApp::default();
+        assert_eq!(app.effective_input_format(), None);
+        app.choose_input_format(InputFormat::Png);
+        assert_eq!(app.input_format_override, Some(InputFormat::Png));
+        assert_eq!(app.effective_input_format(), Some(InputFormat::Png));
+        assert_eq!(app.target, None);
+        app.choose_input_format(InputFormat::Png);
+        assert_eq!(app.input_format_override, None);
+        assert_eq!(app.effective_input_format(), None);
     }
 
     #[test]
@@ -5354,14 +5719,26 @@ mod tests {
 
     #[test]
     fn format_card_descriptions_are_truncated_to_fit() {
-        for (filter, extension, description_start) in [
-            ("aac", ".AAC", "raw ADTS AAC"),
-            ("pbm", ".PBM", "Portable bitmap format"),
+        for (input, filter, extension, description_start) in [
+            (Some(InputFormat::Video), "aac", ".AAC", "raw ADTS AAC"),
+            (
+                Some(InputFormat::Png),
+                "pbm",
+                ".PBM",
+                "Portable bitmap format",
+            ),
+            (
+                None,
+                "encapsulated postscript interchange",
+                ".EPI",
+                "Encapsulated PostScript Interchange",
+            ),
         ] {
             let context = egui::Context::default();
             apply_theme(&context);
             let mut app = ConvertApp {
                 page: AppPage::Conversion,
+                input_format_override: input,
                 search_filter: filter.to_owned(),
                 ..Default::default()
             };
