@@ -4,7 +4,10 @@
 pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "ico", "pnm", "pbm", "pgm", "ppm",
     "pam", "tga", "qoi", "hdr", "ff", "dds", "svg", "svgz", "avif", "heic", "heif", "apng", "jxl",
-    "gif87", "jng", "psd", "rpgmvp",
+    "gif87", "jng", "psd", "rpgmvp", "ase", "aseprite", "dcm", "dcr", "dng", "dpx", "exr", "fits",
+    "g3", "group4", "j2c", "j2k", "jp2", "jpc", "jpm", "jps", "jpt", "mpo", "pct", "pcx", "pdb",
+    "pfm", "psb", "ptif", "ras", "rgb", "sf3", "sgi", "sti", "vst", "wbmp", "xbm", "xpm", "ani",
+    "cur", "icns", "kra", "krz", "xcf",
 ];
 
 /// Text and data extensions accepted by the conversion engine. HAR is a JSON

@@ -369,3 +369,18 @@ epubs, which stay in its crate; see `reports/ILGT-19.md` in the crew drive.
   Both are deterministic, so a regenerated file is byte-identical to the
   committed one. `src/trace.rs` traces each one, renders the result back through
   `resvg` and compares it against the source.
+
+## ImageMagick subset fixtures
+
+- `imagemagick/` — 16×12 fixtures written by ImageMagick 6.9.11 from
+  `source.png` (16×12) and `source-square.png` (16×16): PCX, SGI, Sun Raster,
+  PFM, DPX, FITS, PDB, PICT, EXR, the JPEG 2000 family (`jp2`, `j2k`, `j2c`,
+  `jpc`, `jpm`), PSB, pyramid TIFF, CUR, XPM, XBM, WBMP, VST, raw G3 fax, raw
+  RGB (16×16), JPS, PNM and a JPEG. They are independent encoder outputs, so
+  the tests exercise the decoders against files this app did not write.
+- `extra-images/` — generated from the same 16×12 source with no third-party
+  media: `sample.dcm` is an 8-bit RGB Explicit VR Little Endian DICOM;
+  `sample.dng`, `sample.dcr` and `sample.sti` are TIFF containers carrying an
+  embedded JPEG preview (the decoder extracts the largest preview);
+  `sample.kra` and `sample.krz` are Krita ZIP archives with
+  `mergedimage.png`/`preview.png`.

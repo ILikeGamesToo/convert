@@ -241,10 +241,40 @@ pub enum OutputFormat {
     /// One of the remaining real FFmpeg output formats from the site's
     /// FFmpeg handler; the spec table names the muxer and codec arguments.
     Ffmpeg(FfmpegFormat),
+    Exr,
+    Jp2,
+    J2k,
+    J2c,
+    Jpc,
+    Jpm,
+    Jpt,
+    Jps,
+    Pcx,
+    Xpm,
+    Xbm,
+    Wbmp,
+    Vst,
+    Sgi,
+    Sf3,
+    Rgb,
+    Ras,
+    Ptif,
+    Psb,
+    Pfm,
+    Pdb,
+    Pct,
+    G3,
+    Group4,
+    Dpx,
+    Aseprite,
+    Ase,
+    Fits,
+    Ani,
+    Pnm,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 215] = [
+    pub const ALL: [Self; 245] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -460,6 +490,36 @@ impl OutputFormat {
         Self::Ffmpeg(FfmpegFormat::W64),
         Self::Ffmpeg(FfmpegFormat::Wsaud),
         Self::Ffmpeg(FfmpegFormat::Wv),
+        Self::Exr,
+        Self::Jp2,
+        Self::J2k,
+        Self::J2c,
+        Self::Jpc,
+        Self::Jpm,
+        Self::Jpt,
+        Self::Jps,
+        Self::Pcx,
+        Self::Xpm,
+        Self::Xbm,
+        Self::Wbmp,
+        Self::Vst,
+        Self::Sgi,
+        Self::Sf3,
+        Self::Rgb,
+        Self::Ras,
+        Self::Ptif,
+        Self::Psb,
+        Self::Pfm,
+        Self::Pdb,
+        Self::Pct,
+        Self::G3,
+        Self::Group4,
+        Self::Dpx,
+        Self::Aseprite,
+        Self::Ase,
+        Self::Fits,
+        Self::Ani,
+        Self::Pnm,
     ];
 
     pub fn label(self) -> &'static str {
@@ -594,6 +654,36 @@ impl OutputFormat {
             Self::MxfD10 => "MXF D-10 video",
             Self::Amv => "AMV video",
             Self::Ffmpeg(format) => format.spec().label,
+            Self::Exr => "EXR image",
+            Self::Jp2 => "JPEG 2000 JP2 image",
+            Self::J2k => "JPEG 2000 codestream",
+            Self::J2c => "JPEG 2000 codestream (J2C)",
+            Self::Jpc => "JPEG 2000 codestream (JPC)",
+            Self::Jpm => "JPEG 2000 JPM image",
+            Self::Jpt => "JPEG 2000 JPT image",
+            Self::Jps => "JPEG stereo image",
+            Self::Pcx => "PCX image",
+            Self::Xpm => "XPM image",
+            Self::Xbm => "XBM image",
+            Self::Wbmp => "WBMP image",
+            Self::Vst => "TGA image (VST)",
+            Self::Sgi => "SGI image",
+            Self::Sf3 => "SF3 image",
+            Self::Rgb => "Raw RGB image",
+            Self::Ras => "Sun Raster image",
+            Self::Ptif => "Pyramid TIFF image",
+            Self::Psb => "Photoshop PSB image",
+            Self::Pfm => "Portable float image",
+            Self::Pdb => "Palm Database ImageViewer image",
+            Self::Pct => "Apple PICT image",
+            Self::G3 => "Group 3 fax image",
+            Self::Group4 => "Group 4 fax image",
+            Self::Dpx => "DPX image",
+            Self::Aseprite => "Aseprite sprite",
+            Self::Ase => "Aseprite sprite (ASE)",
+            Self::Fits => "FITS image",
+            Self::Ani => "Windows animated cursor",
+            Self::Pnm => "Portable anymap image",
         }
     }
 
@@ -613,6 +703,36 @@ impl OutputFormat {
                     | Self::Icns
                     | Self::Cur
                     | Self::Eps
+                    | Self::Exr
+                    | Self::Jp2
+                    | Self::J2k
+                    | Self::J2c
+                    | Self::Jpc
+                    | Self::Jpm
+                    | Self::Jpt
+                    | Self::Jps
+                    | Self::Pcx
+                    | Self::Xpm
+                    | Self::Xbm
+                    | Self::Wbmp
+                    | Self::Vst
+                    | Self::Sgi
+                    | Self::Sf3
+                    | Self::Rgb
+                    | Self::Ras
+                    | Self::Ptif
+                    | Self::Psb
+                    | Self::Pfm
+                    | Self::Pdb
+                    | Self::Pct
+                    | Self::G3
+                    | Self::Group4
+                    | Self::Dpx
+                    | Self::Aseprite
+                    | Self::Ase
+                    | Self::Fits
+                    | Self::Ani
+                    | Self::Pnm
             )
             || matches!(self, Self::Ffmpeg(format) if format.spec().kind == FfmpegKind::Image)
     }
@@ -626,7 +746,9 @@ impl OutputFormat {
             Self::Bmp => Some(image::ImageFormat::Bmp),
             Self::Tiff => Some(image::ImageFormat::Tiff),
             Self::Ico => Some(image::ImageFormat::Ico),
-            Self::Ppm | Self::Pbm | Self::Pgm | Self::Pam => Some(image::ImageFormat::Pnm),
+            Self::Ppm | Self::Pbm | Self::Pgm | Self::Pam | Self::Pnm => {
+                Some(image::ImageFormat::Pnm)
+            }
             Self::Tga => Some(image::ImageFormat::Tga),
             Self::Qoi => Some(image::ImageFormat::Qoi),
             Self::Hdr => Some(image::ImageFormat::Hdr),
@@ -722,6 +844,18 @@ impl OutputFormat {
                 | Self::Pdf
                 | Self::Gif87
                 | Self::Eps
+                | Self::Pnm
+                | Self::G3
+                | Self::Group4
+                | Self::Xbm
+                | Self::Wbmp
+                | Self::Pdb
+                | Self::Pfm
+                | Self::Fits
+                | Self::Rgb
+                | Self::Pct
+                | Self::Pcx
+                | Self::Jps
         )
     }
 
@@ -817,6 +951,36 @@ impl OutputFormat {
             Self::Py => "py",
             Self::Rs => "rs",
             Self::Sh => "sh",
+            Self::Exr => "exr",
+            Self::Jp2 => "jp2",
+            Self::J2k => "j2k",
+            Self::J2c => "j2c",
+            Self::Jpc => "jpc",
+            Self::Jpm => "jpm",
+            Self::Jpt => "jpt",
+            Self::Jps => "jps",
+            Self::Pcx => "pcx",
+            Self::Xpm => "xpm",
+            Self::Xbm => "xbm",
+            Self::Wbmp => "wbmp",
+            Self::Vst => "vst",
+            Self::Sgi => "sgi",
+            Self::Sf3 => "sf3",
+            Self::Rgb => "rgb",
+            Self::Ras => "ras",
+            Self::Ptif => "ptif",
+            Self::Psb => "psb",
+            Self::Pfm => "pfm",
+            Self::Pdb => "pdb",
+            Self::Pct => "pct",
+            Self::G3 => "g3",
+            Self::Group4 => "group4",
+            Self::Dpx => "dpx",
+            Self::Aseprite => "aseprite",
+            Self::Ase => "ase",
+            Self::Fits => "fits",
+            Self::Ani => "ani",
+            Self::Pnm => "pnm",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -986,7 +1150,37 @@ impl OutputFormat {
             | Self::Tga
             | Self::Qoi
             | Self::Hdr
-            | Self::Farbfeld => {
+            | Self::Farbfeld
+            | Self::Exr
+            | Self::Jp2
+            | Self::J2k
+            | Self::J2c
+            | Self::Jpc
+            | Self::Jpm
+            | Self::Jpt
+            | Self::Jps
+            | Self::Pcx
+            | Self::Xpm
+            | Self::Xbm
+            | Self::Wbmp
+            | Self::Vst
+            | Self::Sgi
+            | Self::Sf3
+            | Self::Rgb
+            | Self::Ras
+            | Self::Ptif
+            | Self::Psb
+            | Self::Pfm
+            | Self::Pdb
+            | Self::Pct
+            | Self::G3
+            | Self::Group4
+            | Self::Dpx
+            | Self::Aseprite
+            | Self::Ase
+            | Self::Fits
+            | Self::Ani
+            | Self::Pnm => {
                 is_image_input_extension(&extension)
                     || is_pdf_extension(&extension)
                     || is_office_extension(&extension)
@@ -2152,7 +2346,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 215);
+        assert_eq!(OutputFormat::ALL.len(), 245);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

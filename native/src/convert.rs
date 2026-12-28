@@ -17,7 +17,9 @@ use crate::ffmpeg_formats::FfmpegKind;
 use crate::fonts::{convert_font, sniff as sniff_font};
 use crate::format::OutputFormat;
 use crate::image_metadata;
-use crate::images::{encode_image, encode_image_with_metadata, load_image, rasterize_svg};
+use crate::images::{
+    encode_image, encode_image_with_metadata, load_image_with_extension, rasterize_svg,
+};
 use crate::office;
 use crate::options::ConversionOptions;
 use crate::pdf;
@@ -483,6 +485,7 @@ pub fn convert_bytes_with_video_control(
     // goes to the video encoder instead of the thumbnail path below.
     if matches!(target, OutputFormat::Gif | OutputFormat::Apng)
         && is_video_input_extension(&extension)
+        && !is_image_input_extension(&extension)
     {
         return convert_video(
             input_name,
@@ -494,7 +497,10 @@ pub fn convert_bytes_with_video_control(
         );
     }
 
-    if target.is_image_target() && is_video_input_extension(&extension) {
+    if target.is_image_target()
+        && is_video_input_extension(&extension)
+        && !is_image_input_extension(&extension)
+    {
         return extract_video_frame(input_name, input, target, options, video);
     }
 
@@ -612,7 +618,13 @@ pub fn convert_bytes_with_video_control(
         let image = if extension == "svg" || extension == "svgz" {
             rasterize_svg(input)?
         } else {
-            load_image(input, options)?
+            match load_image_with_extension(input, Some(&extension), options) {
+                Ok(image) => image,
+                Err(_) if is_video_input_extension(&extension) => {
+                    return extract_video_frame(input_name, input, target, options, video);
+                }
+                Err(error) => return Err(error),
+            }
         };
         let mut metadata = image_metadata::extract(input);
         // Reset the orientation only when the pixels were actually turned: the
@@ -800,7 +812,13 @@ pub fn convert_bytes_with_video_control(
         let image = if extension == "svg" || extension == "svgz" {
             rasterize_svg(input)?
         } else {
-            load_image(input, options)?
+            match load_image_with_extension(input, Some(&extension), options) {
+                Ok(image) => image,
+                Err(_) if is_video_input_extension(&extension) => {
+                    return extract_video_frame(input_name, input, target, options, video);
+                }
+                Err(error) => return Err(error),
+            }
         };
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),
@@ -874,6 +892,36 @@ fn image_mime(extension: &str) -> &'static str {
         "pnm" | "pbm" | "pgm" | "ppm" | "pam" => "image/x-portable-anymap",
         "ff" => "image/x-farbfeld",
         "rpgmvp" => "image/png",
+        "exr" => "image/x-exr",
+        "jp2" | "j2k" | "j2c" | "jpc" | "jpm" | "jpt" => "image/jp2",
+        "jps" | "mpo" => "image/jpeg",
+        "pcx" => "image/vnd.zbrush.pcx",
+        "xpm" => "image/x-xpixmap",
+        "xbm" => "image/x-xbitmap",
+        "wbmp" => "image/vnd.wap.wbmp",
+        "vst" => "image/x-tga",
+        "sgi" => "image/sgi",
+        "sf3" => "image/x-sf3",
+        "rgb" => "image/x-rgb",
+        "ras" => "image/x-cmu-raster",
+        "ptif" | "group4" => "image/tiff",
+        "sti" => "image/x-sti",
+        "psb" => "image/vnd.adobe.photoshop",
+        "pfm" => "image/x-pfm",
+        "pdb" => "application/vnd.palm",
+        "pct" => "image/x-pict",
+        "g3" => "image/g3fax",
+        "dpx" => "image/dpx",
+        "aseprite" | "ase" => "image/x-aseprite",
+        "fits" => "image/fits",
+        "ani" => "application/x-navi-animation",
+        "dcm" => "application/dicom",
+        "dng" => "image/x-adobe-dng",
+        "dcr" => "image/x-kodak-dcr",
+        "icns" => "image/icns",
+        "cur" => "image/x-icon",
+        "kra" | "krz" => "application/x-krita",
+        "xcf" => "image/x-xcf",
         _ => "application/octet-stream",
     }
 }
@@ -1022,7 +1070,10 @@ fn convert_svg_target(
     }
 
     if trace::is_traceable_extension(&extension) {
-        let svg = trace::trace_with_options(&load_image(input, options)?, &options)?;
+        let svg = trace::trace_with_options(
+            &load_image_with_extension(input, Some(&extension), options)?,
+            &options,
+        )?;
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),
             bytes: finish(svg.into_bytes())?,

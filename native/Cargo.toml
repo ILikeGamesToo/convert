@@ -6,6 +6,8 @@ license = "GPL-2.0-or-later"
 description = "Native Rust desktop app for Convert to it!"
 
 [dependencies]
+# Aseprite sprite files (`.ase`/`.aseprite`), read and written in pure Rust.
+aseprite-io = "0.2"
 # Brotli is the WOFF2 compressed-data codec; it is pure Rust.
 brotli = "9"
 # BSON encoding and decoding for the JSON <-> BSON data path (MIT, pure Rust).
@@ -18,11 +20,28 @@ bson = "3.1"
 calamine = "0.38"
 claxon = "0.4"
 csv = "1.3"
+# DICOM medical images. `dicom-object` and `dicom-pixeldata` are pure Rust
+# (MIT OR Apache-2.0); the `image` feature adds the pixel-data decoder that
+# turns a data set into an image. They are used directly instead of the
+# `dicom` umbrella crate because that crate pulls `dicom-dump`/`dicom-json`,
+# which turns on `serde_json/preserve_order` for the whole binary and changes
+# the key order of every JSON conversion.
+dicom-object = { version = "0.10", default-features = false, features = ["inventory-registry"] }
+dicom-pixeldata = { version = "0.10", default-features = false, features = ["image", "native"] }
 # `accesskit` publishes the widget tree to the platform's accessibility API
 # (UI Automation on Windows), which is what makes the window usable by screen
 # readers and by external automation. It is not part of eframe's default set
 # here because `default-features` is off.
 eframe = { version = "0.31", default-features = false, features = ["accesskit", "default_fonts", "glow", "persistence", "wayland", "x11"] }
+# OpenEXR high-dynamic-range images, read and written in pure Rust (BSD-3-Clause).
+# Its default `rayon` feature is off because the app decodes one image at a time.
+exr = { version = "1.74", default-features = false }
+# CCITT Group 3 and Group 4 fax encodings (MIT, pure Rust), used by the raw
+# `g3`/`group4` image formats.
+fax = "0.3"
+# Half-precision floats for the SF3 and EXR sample paths. Already in the tree
+# through `exr`, so this adds no crate to the lock.
+half = "2"
 # Symphonia 0.5 has no AC-3/E-AC-3 codec feature; filmcraft-ac3 provides both
 # decoders and is wired into track probing for raw, Matroska and MP4 input.
 filmcraft-ac3 = "0.9"
@@ -81,7 +100,13 @@ image = { version = "0.25", default-features = false, features = [
     "webp",
 ] }
 mp3lame-encoder = "0.3"
+# JPEG 2000 (JP2/J2K/J2C/JPC/JPM/JPT) and Apple PICT (PCT) codecs, both pure
+# Rust (MIT) with no default framework feature so they add no extra crates.
+oxideav-jpeg2000 = { version = "0.0.22", default-features = false }
+oxideav-pict = { version = "0.0.8", default-features = false }
 opus-pure = "0.2.3"
+# ZSoft PCX images, read and written in pure Rust (MIT OR Apache-2.0 OR WTFPL).
+pcx = "0.2"
 pdf-extract = "0.12"
 pdf-writer = "0.15"
 # Office documents to PDF. `printpdf`'s `html` feature is a pure-Rust HTML/CSS
@@ -168,7 +193,13 @@ visioncortex = "0.8.8"
 # with no `build.rs` and no C library. Its own `image` dependency is not used
 # here: the trace is handed the RGBA pixels the app already decoded.
 vtracer = "0.6.5"
+# Wireless Bitmap (WBMP) and X BitMap (XBM) monochrome images, both pure Rust.
+wbmp = "0.1"
 webbrowser = "1.2"
+# GIMP XCF project files, read in pure Rust (Unlicense).
+xcf-rs = "0.5"
+# X BitMap (XBM) encoder and decoder (Apache-2.0 OR MIT).
+xbm = { version = "0.3", default-features = false }
 # Lossy WebP output (VP8) with alpha, metadata and animation. `image`'s WebP
 # encoder is lossless-only; `webp-lossy` is pure safe Rust (MIT OR Apache-2.0)
 # with no C library. Its `vp8l` feature compresses the alpha channel through

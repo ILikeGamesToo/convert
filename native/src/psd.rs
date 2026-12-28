@@ -45,6 +45,29 @@ fn skip_section<'a>(input: &'a [u8], position: &mut usize) -> Result<&'a [u8], C
     Ok(section)
 }
 
+fn read_u64(input: &[u8], position: &mut usize) -> Result<u64, ConvertError> {
+    let bytes = input
+        .get(*position..*position + 8)
+        .ok_or_else(|| corrupt("the PSD ends before a 64-bit field"))?;
+    *position += 8;
+    Ok(u64::from_be_bytes([
+        bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+    ]))
+}
+
+fn skip_section64<'a>(input: &'a [u8], position: &mut usize) -> Result<&'a [u8], ConvertError> {
+    let length = usize::try_from(read_u64(input, position)?)
+        .map_err(|_| corrupt("a PSB section length overflows"))?;
+    let end = position
+        .checked_add(length)
+        .ok_or_else(|| corrupt("a PSB section length overflows"))?;
+    let section = input
+        .get(*position..end)
+        .ok_or_else(|| corrupt("a PSB section extends past the end of the file"))?;
+    *position = end;
+    Ok(section)
+}
+
 fn packbits_row(data: &[u8], expected: usize) -> Result<Vec<u8>, ConvertError> {
     let mut out = Vec::with_capacity(expected);
     let mut index = 0;
@@ -90,10 +113,17 @@ fn decode_rle(
     channels: usize,
     height: usize,
     row_bytes: usize,
+    long_lengths: bool,
 ) -> Result<Vec<Vec<u8>>, ConvertError> {
     let mut lengths = Vec::with_capacity(channels * height);
     for _ in 0..channels * height {
-        lengths.push(read_u16(input, position)? as usize);
+        let length = if long_lengths {
+            usize::try_from(read_u32(input, position)?)
+                .map_err(|_| corrupt("a PSB row length overflows"))?
+        } else {
+            read_u16(input, position)? as usize
+        };
+        lengths.push(length);
     }
     let mut planes = Vec::with_capacity(channels);
     for channel in 0..channels {
@@ -222,13 +252,24 @@ fn sample(plane: &[u8], row: usize, column: usize, row_bytes: usize, depth: u16)
 }
 
 pub(crate) fn decode(input: &[u8]) -> Result<image::DynamicImage, ConvertError> {
+    decode_version(input, 1)
+}
+
+pub(crate) fn decode_psb(input: &[u8]) -> Result<image::DynamicImage, ConvertError> {
+    decode_version(input, 2)
+}
+
+fn decode_version(
+    input: &[u8],
+    expected_version: u16,
+) -> Result<image::DynamicImage, ConvertError> {
     if input.len() < 26 || &input[0..4] != SIGNATURE {
         return Err(corrupt("not a Photoshop PSD file"));
     }
     let version = u16::from_be_bytes([input[4], input[5]]);
-    if version != 1 {
+    if version != expected_version {
         return Err(corrupt(format!(
-            "PSD version {version} is not supported (only version 1)"
+            "PSD version {version} is not supported (expected version {expected_version})"
         )));
     }
     let channels = u16::from_be_bytes([input[12], input[13]]) as usize;
@@ -265,7 +306,11 @@ pub(crate) fn decode(input: &[u8]) -> Result<image::DynamicImage, ConvertError> 
     let mut position = 26;
     let color_mode_data = skip_section(input, &mut position)?;
     let _resources = skip_section(input, &mut position)?;
-    let _layers = skip_section(input, &mut position)?;
+    if version == 2 {
+        let _layers = skip_section64(input, &mut position)?;
+    } else {
+        let _layers = skip_section(input, &mut position)?;
+    }
     let compression = read_u16(input, &mut position)?;
     let row_bytes = match depth {
         1 => width.div_ceil(8),
@@ -285,7 +330,14 @@ pub(crate) fn decode(input: &[u8]) -> Result<image::DynamicImage, ConvertError> 
                 .map(|channel| data[channel * plane_length..(channel + 1) * plane_length].to_vec())
                 .collect()
         }
-        1 => decode_rle(input, &mut position, channels, height, row_bytes)?,
+        1 => decode_rle(
+            input,
+            &mut position,
+            channels,
+            height,
+            row_bytes,
+            version == 2,
+        )?,
         2 => decode_zip(
             input,
             &mut position,
@@ -374,13 +426,21 @@ pub(crate) fn decode(input: &[u8]) -> Result<image::DynamicImage, ConvertError> 
 /// ImageMagick open as a flat image. An opaque image uses three channels; an
 /// image with transparency uses four.
 pub(crate) fn encode(image: &image::DynamicImage) -> Vec<u8> {
+    encode_version(image, 1)
+}
+
+pub(crate) fn encode_psb(image: &image::DynamicImage) -> Vec<u8> {
+    encode_version(image, 2)
+}
+
+fn encode_version(image: &image::DynamicImage, version: u16) -> Vec<u8> {
     let rgba = image.to_rgba8();
     let (width, height) = rgba.dimensions();
     let has_alpha = rgba.pixels().any(|pixel| pixel[3] != 255);
     let channels: u16 = if has_alpha { 4 } else { 3 };
     let mut output = Vec::with_capacity(26 + 2 + usize::from(channels) * rgba.len());
     output.extend_from_slice(SIGNATURE);
-    output.extend_from_slice(&1u16.to_be_bytes());
+    output.extend_from_slice(&version.to_be_bytes());
     output.extend_from_slice(&[0u8; 6]);
     output.extend_from_slice(&channels.to_be_bytes());
     output.extend_from_slice(&height.to_be_bytes());
@@ -389,7 +449,11 @@ pub(crate) fn encode(image: &image::DynamicImage) -> Vec<u8> {
     output.extend_from_slice(&3u16.to_be_bytes());
     output.extend_from_slice(&0u32.to_be_bytes());
     output.extend_from_slice(&0u32.to_be_bytes());
-    output.extend_from_slice(&0u32.to_be_bytes());
+    if version == 2 {
+        output.extend_from_slice(&0u64.to_be_bytes());
+    } else {
+        output.extend_from_slice(&0u32.to_be_bytes());
+    }
     output.extend_from_slice(&0u16.to_be_bytes());
     for channel in 0..usize::from(channels) {
         for pixel in rgba.pixels() {

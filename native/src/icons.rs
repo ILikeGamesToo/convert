@@ -169,6 +169,14 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         | "vc1test" | "vividas" | "vivo" | "vmd" | "vpk" | "w64" | "wady" | "wavarc"
         | "wc3movie" | "wsaud" | "wsvqa" | "wve" | "xa" | "xbin" | "xmd" | "xmv" | "xvag"
         | "xwma" | "yop" => FormatIcon::Video,
+        // The ImageMagick and niche image extensions the theme's table does
+        // not name: every one is an image MIME family, so the site's MIME
+        // fallback draws the image icon. KRZ is the exception: the site files
+        // it under Category.ARCHIVE, so its category default is the zip icon.
+        "jp2" | "j2k" | "j2c" | "jpc" | "jpm" | "jpt" | "jps" | "pcx" | "xpm" | "xbm" | "wbmp"
+        | "vst" | "sgi" | "sf3" | "rgb" | "ras" | "ptif" | "pfm" | "pct" | "g3" | "group4"
+        | "dpx" | "ani" | "dcm" | "sti" | "mpo" => FormatIcon::Image,
+        "krz" => FormatIcon::Zip,
         _ => return None,
     })
 }

@@ -3,7 +3,9 @@
 //! PDF writing and PDF text extraction.
 
 use crate::error::ConvertError;
-use crate::images::{composite_channel, exif_orientation, load_image, rasterize_svg};
+use crate::images::{
+    composite_channel, exif_orientation, load_image_with_extension, rasterize_svg,
+};
 use crate::options::ConversionOptions;
 use crate::text::decode_text;
 use pdf_writer::{Content, Filter, Name, Pdf, Rect, Ref, Str};
@@ -134,7 +136,7 @@ pub(crate) fn image_to_pdf(
     let image = if extension == "svg" || extension == "svgz" {
         rasterize_svg(input)?
     } else {
-        load_image(input, options)?
+        load_image_with_extension(input, Some(extension), options)?
     };
     let width = image.width();
     let height = image.height();

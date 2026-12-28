@@ -97,7 +97,17 @@ pub(crate) fn load_image(
     input: &[u8],
     options: ConversionOptions,
 ) -> Result<image::DynamicImage, ConvertError> {
-    let image = if crate::shared::is_avif_input(input) {
+    load_image_with_extension(input, None, options)
+}
+
+pub(crate) fn load_image_with_extension(
+    input: &[u8],
+    extension: Option<&str>,
+    options: ConversionOptions,
+) -> Result<image::DynamicImage, ConvertError> {
+    let image = if let Some(image) = crate::extra_images::decode(input, extension)? {
+        image
+    } else if crate::shared::is_avif_input(input) {
         avif::decode(input)?
     } else if crate::shared::is_heic_input(input) {
         heic::decode(input)?
@@ -476,6 +486,9 @@ pub(crate) fn encode_image_with_metadata(
     options: ConversionOptions,
     metadata: &ImageMetadata,
 ) -> Result<Vec<u8>, ConvertError> {
+    if let Some(bytes) = crate::extra_images::encode(&image, target, options)? {
+        return Ok(bytes);
+    }
     if target == OutputFormat::Jxl {
         return jxl::encode_still(&image, metadata, options);
     }
@@ -516,7 +529,11 @@ pub(crate) fn encode_image_with_metadata(
 
     if matches!(
         target,
-        OutputFormat::Ppm | OutputFormat::Pbm | OutputFormat::Pgm | OutputFormat::Pam
+        OutputFormat::Ppm
+            | OutputFormat::Pbm
+            | OutputFormat::Pgm
+            | OutputFormat::Pam
+            | OutputFormat::Pnm
     ) {
         return encode_pnm_image(image, target);
     }
@@ -899,7 +916,7 @@ pub(crate) fn encode_pnm_image(
 
     let mut output = Cursor::new(Vec::new());
     match target {
-        OutputFormat::Ppm => {
+        OutputFormat::Ppm | OutputFormat::Pnm => {
             let image = image.to_rgb8();
             PnmEncoder::new(&mut output)
                 .with_subtype(PnmSubtype::Pixmap(SampleEncoding::Binary))

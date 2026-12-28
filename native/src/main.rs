@@ -452,7 +452,37 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Cur
         | OutputFormat::Svg
         | OutputFormat::Svgz
-        | OutputFormat::Eps => FormatCategory::Image,
+        | OutputFormat::Eps
+        | OutputFormat::Exr
+        | OutputFormat::Jp2
+        | OutputFormat::J2k
+        | OutputFormat::J2c
+        | OutputFormat::Jpc
+        | OutputFormat::Jpm
+        | OutputFormat::Jpt
+        | OutputFormat::Jps
+        | OutputFormat::Pcx
+        | OutputFormat::Xpm
+        | OutputFormat::Xbm
+        | OutputFormat::Wbmp
+        | OutputFormat::Vst
+        | OutputFormat::Sgi
+        | OutputFormat::Sf3
+        | OutputFormat::Rgb
+        | OutputFormat::Ras
+        | OutputFormat::Ptif
+        | OutputFormat::Psb
+        | OutputFormat::Pfm
+        | OutputFormat::Pdb
+        | OutputFormat::Pct
+        | OutputFormat::G3
+        | OutputFormat::Group4
+        | OutputFormat::Dpx
+        | OutputFormat::Aseprite
+        | OutputFormat::Ase
+        | OutputFormat::Fits
+        | OutputFormat::Ani
+        | OutputFormat::Pnm => FormatCategory::Image,
         OutputFormat::Pdf
         | OutputFormat::Ai
         | OutputFormat::Latex
@@ -588,6 +618,36 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Qoi => "QOI",
         OutputFormat::Hdr => "HDR",
         OutputFormat::Farbfeld => "FF",
+        OutputFormat::Exr => "EXR",
+        OutputFormat::Jp2 => "JP2",
+        OutputFormat::J2k => "J2K",
+        OutputFormat::J2c => "J2C",
+        OutputFormat::Jpc => "JPC",
+        OutputFormat::Jpm => "JPM",
+        OutputFormat::Jpt => "JPT",
+        OutputFormat::Jps => "JPS",
+        OutputFormat::Pcx => "PCX",
+        OutputFormat::Xpm => "XPM",
+        OutputFormat::Xbm => "XBM",
+        OutputFormat::Wbmp => "WBMP",
+        OutputFormat::Vst => "VST",
+        OutputFormat::Sgi => "SGI",
+        OutputFormat::Sf3 => "SF3",
+        OutputFormat::Rgb => "RGB",
+        OutputFormat::Ras => "RAS",
+        OutputFormat::Ptif => "PTIF",
+        OutputFormat::Psb => "PSB",
+        OutputFormat::Pfm => "PFM",
+        OutputFormat::Pdb => "PDB",
+        OutputFormat::Pct => "PCT",
+        OutputFormat::G3 => "G3",
+        OutputFormat::Group4 => "GROUP4",
+        OutputFormat::Dpx => "DPX",
+        OutputFormat::Aseprite => "ASEPRITE",
+        OutputFormat::Ase => "ASE",
+        OutputFormat::Fits => "FITS",
+        OutputFormat::Ani => "ANI",
+        OutputFormat::Pnm => "PNM",
         OutputFormat::Pdf => "PDF",
         OutputFormat::Ai => "AI",
         OutputFormat::Latex => "TEX",
@@ -723,6 +783,36 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Qoi => "Quite OK Image",
         OutputFormat::Hdr => "Radiance HDR image",
         OutputFormat::Farbfeld => "Farbfeld image",
+        OutputFormat::Exr => "EXR image",
+        OutputFormat::Jp2 => "JPEG 2000 JP2 image",
+        OutputFormat::J2k => "JPEG 2000 codestream",
+        OutputFormat::J2c => "JPEG 2000 codestream (J2C)",
+        OutputFormat::Jpc => "JPEG 2000 codestream (JPC)",
+        OutputFormat::Jpm => "JPEG 2000 JPM image",
+        OutputFormat::Jpt => "JPEG 2000 JPT image",
+        OutputFormat::Jps => "JPEG stereo image",
+        OutputFormat::Pcx => "PCX image",
+        OutputFormat::Xpm => "XPM image",
+        OutputFormat::Xbm => "XBM image",
+        OutputFormat::Wbmp => "WBMP image",
+        OutputFormat::Vst => "TGA image (VST)",
+        OutputFormat::Sgi => "SGI image",
+        OutputFormat::Sf3 => "SF3 image",
+        OutputFormat::Rgb => "Raw RGB image",
+        OutputFormat::Ras => "Sun Raster image",
+        OutputFormat::Ptif => "Pyramid TIFF image",
+        OutputFormat::Psb => "Photoshop PSB image",
+        OutputFormat::Pfm => "Portable float image",
+        OutputFormat::Pdb => "Palm Database ImageViewer image",
+        OutputFormat::Pct => "Apple PICT image",
+        OutputFormat::G3 => "Group 3 fax image",
+        OutputFormat::Group4 => "Group 4 fax image",
+        OutputFormat::Dpx => "DPX image",
+        OutputFormat::Aseprite => "Aseprite sprite",
+        OutputFormat::Ase => "Aseprite sprite (ASE)",
+        OutputFormat::Fits => "FITS image",
+        OutputFormat::Ani => "Windows animated cursor",
+        OutputFormat::Pnm => "Portable anymap image",
         OutputFormat::Pdf => "Portable Document Format",
         OutputFormat::Ai => "Adobe Illustrator (PDF-compatible)",
         OutputFormat::Latex => "LaTeX document",
@@ -5550,6 +5640,38 @@ fn main() {
             OutputFormat::Eps,
         ];
         expected.extend(ffmpeg_image_targets());
+        expected.extend([
+            OutputFormat::Exr,
+            OutputFormat::Jp2,
+            OutputFormat::J2k,
+            OutputFormat::J2c,
+            OutputFormat::Jpc,
+            OutputFormat::Jpm,
+            OutputFormat::Jpt,
+            OutputFormat::Jps,
+            OutputFormat::Pcx,
+            OutputFormat::Xpm,
+            OutputFormat::Xbm,
+            OutputFormat::Wbmp,
+            OutputFormat::Vst,
+            OutputFormat::Sgi,
+            OutputFormat::Sf3,
+            OutputFormat::Rgb,
+            OutputFormat::Ras,
+            OutputFormat::Ptif,
+            OutputFormat::Psb,
+            OutputFormat::Pfm,
+            OutputFormat::Pdb,
+            OutputFormat::Pct,
+            OutputFormat::G3,
+            OutputFormat::Group4,
+            OutputFormat::Dpx,
+            OutputFormat::Aseprite,
+            OutputFormat::Ase,
+            OutputFormat::Fits,
+            OutputFormat::Ani,
+            OutputFormat::Pnm,
+        ]);
         assert_eq!(available_targets(Some(InputFormat::Webp)), expected);
     }
 
@@ -5633,7 +5755,37 @@ fn main() {
                 OutputFormat::Js,
                 OutputFormat::Py,
                 OutputFormat::Rs,
-                OutputFormat::Sh
+                OutputFormat::Sh,
+                OutputFormat::Exr,
+                OutputFormat::Jp2,
+                OutputFormat::J2k,
+                OutputFormat::J2c,
+                OutputFormat::Jpc,
+                OutputFormat::Jpm,
+                OutputFormat::Jpt,
+                OutputFormat::Jps,
+                OutputFormat::Pcx,
+                OutputFormat::Xpm,
+                OutputFormat::Xbm,
+                OutputFormat::Wbmp,
+                OutputFormat::Vst,
+                OutputFormat::Sgi,
+                OutputFormat::Sf3,
+                OutputFormat::Rgb,
+                OutputFormat::Ras,
+                OutputFormat::Ptif,
+                OutputFormat::Psb,
+                OutputFormat::Pfm,
+                OutputFormat::Pdb,
+                OutputFormat::Pct,
+                OutputFormat::G3,
+                OutputFormat::Group4,
+                OutputFormat::Dpx,
+                OutputFormat::Aseprite,
+                OutputFormat::Ase,
+                OutputFormat::Fits,
+                OutputFormat::Ani,
+                OutputFormat::Pnm
             ]
         );
     }
@@ -5748,7 +5900,37 @@ fn main() {
                 OutputFormat::Eps,
                 OutputFormat::Latex,
                 OutputFormat::Rtf,
-                OutputFormat::Bbcode
+                OutputFormat::Bbcode,
+                OutputFormat::Exr,
+                OutputFormat::Jp2,
+                OutputFormat::J2k,
+                OutputFormat::J2c,
+                OutputFormat::Jpc,
+                OutputFormat::Jpm,
+                OutputFormat::Jpt,
+                OutputFormat::Jps,
+                OutputFormat::Pcx,
+                OutputFormat::Xpm,
+                OutputFormat::Xbm,
+                OutputFormat::Wbmp,
+                OutputFormat::Vst,
+                OutputFormat::Sgi,
+                OutputFormat::Sf3,
+                OutputFormat::Rgb,
+                OutputFormat::Ras,
+                OutputFormat::Ptif,
+                OutputFormat::Psb,
+                OutputFormat::Pfm,
+                OutputFormat::Pdb,
+                OutputFormat::Pct,
+                OutputFormat::G3,
+                OutputFormat::Group4,
+                OutputFormat::Dpx,
+                OutputFormat::Aseprite,
+                OutputFormat::Ase,
+                OutputFormat::Fits,
+                OutputFormat::Ani,
+                OutputFormat::Pnm
             ]
         );
     }
@@ -5811,6 +5993,38 @@ fn main() {
             OutputFormat::Eps,
         ];
         expected.extend(ffmpeg_image_targets());
+        expected.extend([
+            OutputFormat::Exr,
+            OutputFormat::Jp2,
+            OutputFormat::J2k,
+            OutputFormat::J2c,
+            OutputFormat::Jpc,
+            OutputFormat::Jpm,
+            OutputFormat::Jpt,
+            OutputFormat::Jps,
+            OutputFormat::Pcx,
+            OutputFormat::Xpm,
+            OutputFormat::Xbm,
+            OutputFormat::Wbmp,
+            OutputFormat::Vst,
+            OutputFormat::Sgi,
+            OutputFormat::Sf3,
+            OutputFormat::Rgb,
+            OutputFormat::Ras,
+            OutputFormat::Ptif,
+            OutputFormat::Psb,
+            OutputFormat::Pfm,
+            OutputFormat::Pdb,
+            OutputFormat::Pct,
+            OutputFormat::G3,
+            OutputFormat::Group4,
+            OutputFormat::Dpx,
+            OutputFormat::Aseprite,
+            OutputFormat::Ase,
+            OutputFormat::Fits,
+            OutputFormat::Ani,
+            OutputFormat::Pnm,
+        ]);
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);
         }

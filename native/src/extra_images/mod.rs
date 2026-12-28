@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+//! Pure-Rust codecs for the ImageMagick-listed image formats that the `image`
+//! crate does not cover.
+//!
+//! The website reads these through ImageMagick's WASM build. Each decoder here
+//! is either a small pure-Rust crate or a direct parser for the format, so the
+//! native app stays offline and adds no C dependency. The dispatch is split by
+//! kind: `crates` wraps the published codecs, `containers` handles the
+//! container formats (icons, cursors, Krita archives, camera raw previews),
+//! `raw` holds the flat raster formats, and `text` holds the text-based ones.
+
+use crate::error::ConvertError;
+use crate::format::OutputFormat;
+use crate::images::{MAX_IMAGE_ALLOC, MAX_IMAGE_DIMENSION};
+use crate::input_format::InputFormat;
+use crate::options::ConversionOptions;
+use image::DynamicImage;
+
+mod containers;
+mod crates;
+mod raw;
+#[cfg(test)]
+mod tests;
+mod text;
+
+/// Decodes one of the extra formats, or returns `None` when the bytes are not
+/// one of them. `extension` is consulted for formats without a magic number.
+pub(crate) fn decode(
+    input: &[u8],
+    extension: Option<&str>,
+) -> Result<Option<DynamicImage>, ConvertError> {
+    if let Some(image) = crates::decode(input, extension)? {
+        return Ok(Some(image));
+    }
+    if let Some(image) = containers::decode(input, extension)? {
+        return Ok(Some(image));
+    }
+    if let Some(image) = raw::decode(input, extension)? {
+        return Ok(Some(image));
+    }
+    if let Some(image) = text::decode(input, extension)? {
+        return Ok(Some(image));
+    }
+    Ok(None)
+}
+
+/// Encodes one of the extra output formats, or returns `None` when `target` is
+/// handled by the existing image encoders.
+pub(crate) fn encode(
+    image: &DynamicImage,
+    target: OutputFormat,
+    options: ConversionOptions,
+) -> Result<Option<Vec<u8>>, ConvertError> {
+    if !is_extra_output(target) {
+        return Ok(None);
+    }
+    let image = if target.uses_image_background() {
+        crate::images::flatten_image(image.clone(), options.image_background)
+    } else {
+        image.clone()
+    };
+    if let Some(bytes) = crates::encode(&image, target, options)? {
+        return Ok(Some(bytes));
+    }
+    if let Some(bytes) = containers::encode(&image, target, options)? {
+        return Ok(Some(bytes));
+    }
+    if let Some(bytes) = raw::encode(&image, target, options)? {
+        return Ok(Some(bytes));
+    }
+    if let Some(bytes) = text::encode(&image, target, options)? {
+        return Ok(Some(bytes));
+    }
+    Ok(None)
+}
+
+/// Whether `target` is one of the formats this module writes.
+pub(crate) fn is_extra_output(target: OutputFormat) -> bool {
+    matches!(
+        target,
+        OutputFormat::Exr
+            | OutputFormat::Jp2
+            | OutputFormat::J2k
+            | OutputFormat::J2c
+            | OutputFormat::Jpc
+            | OutputFormat::Jpm
+            | OutputFormat::Jpt
+            | OutputFormat::Jps
+            | OutputFormat::Pcx
+            | OutputFormat::Xpm
+            | OutputFormat::Xbm
+            | OutputFormat::Wbmp
+            | OutputFormat::Vst
+            | OutputFormat::Sgi
+            | OutputFormat::Sf3
+            | OutputFormat::Rgb
+            | OutputFormat::Ras
+            | OutputFormat::Ptif
+            | OutputFormat::Psb
+            | OutputFormat::Pfm
+            | OutputFormat::Pdb
+            | OutputFormat::Pct
+            | OutputFormat::G3
+            | OutputFormat::Group4
+            | OutputFormat::Dpx
+            | OutputFormat::Aseprite
+            | OutputFormat::Ase
+            | OutputFormat::Fits
+            | OutputFormat::Ani
+    )
+}
+
+/// Magic-number detection for the extra formats. Formats without a signature
+/// (raw RGB, WBMP, G3/G4, TGA/VST) are resolved from the extension instead.
+pub(crate) fn sniff(bytes: &[u8]) -> Option<InputFormat> {
+    if bytes.len() >= 4 && bytes[0..4] == [0x76, 0x2F, 0x31, 0x01] {
+        return Some(InputFormat::Exr);
+    }
+    if bytes.len() >= 132 && &bytes[128..132] == b"DICM" {
+        return Some(InputFormat::Dcm);
+    }
+    if bytes.starts_with(&[
+        0x00, 0x00, 0x00, 0x0C, b'j', b'P', b' ', b' ', 0x0D, 0x0A, 0x87, 0x0A,
+    ]) {
+        return Some(InputFormat::Jp2);
+    }
+    if bytes.starts_with(&[0xFF, 0x4F, 0xFF, 0x51]) {
+        return Some(InputFormat::J2k);
+    }
+    if is_pcx(bytes) {
+        return Some(InputFormat::Pcx);
+    }
+    if is_xpm(bytes) {
+        return Some(InputFormat::Xpm);
+    }
+    if is_xbm(bytes) {
+        return Some(InputFormat::Xbm);
+    }
+    if bytes.starts_with(&[0x01, 0xDA]) {
+        return Some(InputFormat::Sgi);
+    }
+    if bytes.starts_with(&[0x59, 0xA6, 0x6A, 0x95]) {
+        return Some(InputFormat::Ras);
+    }
+    if bytes.starts_with(&[
+        0x81, b'S', b'F', b'3', 0x00, 0xE0, 0xD0, 0x0D, 0x0A, 0x0A, 0x03,
+    ]) {
+        return Some(InputFormat::Sf3);
+    }
+    if is_pfm(bytes) {
+        return Some(InputFormat::Pfm);
+    }
+    if bytes.len() >= 68 && &bytes[60..68] == b"vIMGView" {
+        return Some(InputFormat::Pdb);
+    }
+    if oxideav_pict::probe(bytes) {
+        return Some(InputFormat::Pct);
+    }
+    if bytes.starts_with(b"SDPX") || bytes.starts_with(b"XPDS") {
+        return Some(InputFormat::Dpx);
+    }
+    if bytes.len() >= 6 && bytes[4] == 0xE0 && bytes[5] == 0xA5 {
+        return Some(InputFormat::Aseprite);
+    }
+    if is_fits(bytes) {
+        return Some(InputFormat::Fits);
+    }
+    if bytes.starts_with(b"8BPS") && bytes.get(4..6) == Some(&[0, 2]) {
+        return Some(InputFormat::Psb);
+    }
+    if bytes.starts_with(b"gimp xcf ") {
+        return Some(InputFormat::Xcf);
+    }
+    if bytes.starts_with(b"icns") {
+        return Some(InputFormat::Icns);
+    }
+    if bytes.len() >= 6
+        && bytes[0] == 0
+        && bytes[1] == 0
+        && matches!(bytes[2], 1 | 2)
+        && bytes[3] == 0
+        && u16::from_le_bytes([bytes[4], bytes[5]]) >= 1
+    {
+        return Some(InputFormat::Cur);
+    }
+    if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"ACON" {
+        return Some(InputFormat::Ani);
+    }
+    None
+}
+
+pub(super) fn is_jp2(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[
+        0x00, 0x00, 0x00, 0x0C, b'j', b'P', b' ', b' ', 0x0D, 0x0A, 0x87, 0x0A,
+    ]) || bytes.starts_with(&[0xFF, 0x4F, 0xFF, 0x51])
+}
+
+pub(super) fn is_pcx(bytes: &[u8]) -> bool {
+    bytes.len() >= 4
+        && bytes[0] == 0x0A
+        && matches!(bytes[1], 0 | 2 | 3 | 4 | 5)
+        && matches!(bytes[2], 0 | 1)
+        && matches!(bytes[3], 1 | 2 | 4 | 8)
+}
+
+pub(super) fn is_xpm(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(64)];
+    let text = String::from_utf8_lossy(head);
+    text.trim_start().starts_with("/* XPM */")
+}
+
+pub(super) fn is_xbm(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(256)];
+    let text = String::from_utf8_lossy(head);
+    let trimmed = text.trim_start();
+    trimmed.starts_with("#define") && trimmed.contains("_bits")
+}
+
+pub(super) fn is_pfm(bytes: &[u8]) -> bool {
+    bytes.len() >= 3
+        && (bytes.starts_with(b"PF") || bytes.starts_with(b"Pf"))
+        && bytes[2].is_ascii_whitespace()
+}
+
+pub(super) fn is_fits(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"SIMPLE  =")
+}
+
+pub(super) fn check_dimensions(format: &str, width: u32, height: u32) -> Result<(), ConvertError> {
+    if width == 0 || height == 0 {
+        return Err(decode_error(
+            format,
+            format!("{format} image has zero width or height"),
+        ));
+    }
+    if width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
+        return Err(decode_error(
+            format,
+            format!(
+                "{format} image is {width} x {height}, over the {MAX_IMAGE_DIMENSION}-pixel limit"
+            ),
+        ));
+    }
+    if (u64::from(width) * u64::from(height) * 4) > MAX_IMAGE_ALLOC {
+        return Err(decode_error(
+            format,
+            format!("{format} image is too large to decode in memory"),
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn decode_error(format: &str, message: impl Into<String>) -> ConvertError {
+    ConvertError::Image(image::ImageError::Decoding(
+        image::error::DecodingError::new(
+            image::error::ImageFormatHint::Name(format.to_owned()),
+            message.into(),
+        ),
+    ))
+}
+
+pub(super) fn encode_error(format: &str, message: impl Into<String>) -> ConvertError {
+    ConvertError::Image(image::ImageError::Encoding(
+        image::error::EncodingError::new(
+            image::error::ImageFormatHint::Name(format.to_owned()),
+            message.into(),
+        ),
+    ))
+}
+
+pub(super) fn rgba_image(
+    format: &str,
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+) -> Result<DynamicImage, ConvertError> {
+    check_dimensions(format, width, height)?;
+    let image = image::RgbaImage::from_raw(width, height, rgba)
+        .ok_or_else(|| decode_error(format, "the decoded pixel buffer has the wrong size"))?;
+    Ok(DynamicImage::ImageRgba8(image))
+}
+
+pub(super) fn rgb_image(
+    format: &str,
+    width: u32,
+    height: u32,
+    rgb: Vec<u8>,
+) -> Result<DynamicImage, ConvertError> {
+    check_dimensions(format, width, height)?;
+    let image = image::RgbImage::from_raw(width, height, rgb)
+        .ok_or_else(|| decode_error(format, "the decoded pixel buffer has the wrong size"))?;
+    Ok(DynamicImage::ImageRgb8(image))
+}
+
+pub(super) fn luma_image(
+    format: &str,
+    width: u32,
+    height: u32,
+    luma: Vec<u8>,
+) -> Result<DynamicImage, ConvertError> {
+    check_dimensions(format, width, height)?;
+    let image = image::GrayImage::from_raw(width, height, luma)
+        .ok_or_else(|| decode_error(format, "the decoded pixel buffer has the wrong size"))?;
+    Ok(DynamicImage::ImageLuma8(image))
+}
+
+pub(super) fn read_u16_le(bytes: &[u8], offset: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(
+        bytes.get(offset..offset + 2)?.try_into().ok()?,
+    ))
+}
+
+pub(super) fn read_u16_be(bytes: &[u8], offset: usize) -> Option<u16> {
+    Some(u16::from_be_bytes(
+        bytes.get(offset..offset + 2)?.try_into().ok()?,
+    ))
+}
+
+pub(super) fn read_u32_le(bytes: &[u8], offset: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(
+        bytes.get(offset..offset + 4)?.try_into().ok()?,
+    ))
+}
+
+pub(super) fn read_u32_be(bytes: &[u8], offset: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(
+        bytes.get(offset..offset + 4)?.try_into().ok()?,
+    ))
+}
+
+pub(super) fn read_i32_be(bytes: &[u8], offset: usize) -> Option<i32> {
+    Some(i32::from_be_bytes(
+        bytes.get(offset..offset + 4)?.try_into().ok()?,
+    ))
+}
+
+pub(super) fn read_i16_be(bytes: &[u8], offset: usize) -> Option<i16> {
+    Some(i16::from_be_bytes(
+        bytes.get(offset..offset + 2)?.try_into().ok()?,
+    ))
+}

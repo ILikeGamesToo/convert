@@ -111,10 +111,49 @@ pub enum InputFormat {
     Itdb,
     Any,
     Mixed,
+    Ase,
+    Aseprite,
+    Dcm,
+    Dcr,
+    Dng,
+    Dpx,
+    Exr,
+    Fits,
+    G3,
+    Group4,
+    J2c,
+    J2k,
+    Jp2,
+    Jpc,
+    Jpm,
+    Jps,
+    Jpt,
+    Mpo,
+    Pct,
+    Pcx,
+    Pdb,
+    Pfm,
+    Psb,
+    Ptif,
+    Ras,
+    Rgb,
+    Sf3,
+    Sgi,
+    Sti,
+    Vst,
+    Wbmp,
+    Xbm,
+    Xpm,
+    Ani,
+    Cur,
+    Icns,
+    Kra,
+    Krz,
+    Xcf,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 71] = [
+    pub const SELECTABLE: [Self; 110] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -186,6 +225,45 @@ impl InputFormat {
         Self::Har,
         Self::Sqlite,
         Self::Itdb,
+        Self::Ase,
+        Self::Aseprite,
+        Self::Dcm,
+        Self::Dcr,
+        Self::Dng,
+        Self::Dpx,
+        Self::Exr,
+        Self::Fits,
+        Self::G3,
+        Self::Group4,
+        Self::J2c,
+        Self::J2k,
+        Self::Jp2,
+        Self::Jpc,
+        Self::Jpm,
+        Self::Jps,
+        Self::Jpt,
+        Self::Mpo,
+        Self::Pct,
+        Self::Pcx,
+        Self::Pdb,
+        Self::Pfm,
+        Self::Psb,
+        Self::Ptif,
+        Self::Ras,
+        Self::Rgb,
+        Self::Sf3,
+        Self::Sgi,
+        Self::Sti,
+        Self::Vst,
+        Self::Wbmp,
+        Self::Xbm,
+        Self::Xpm,
+        Self::Ani,
+        Self::Cur,
+        Self::Icns,
+        Self::Kra,
+        Self::Krz,
+        Self::Xcf,
     ];
 
     pub fn label(self) -> &'static str {
@@ -260,6 +338,45 @@ impl InputFormat {
             Self::Har => "HTTP Archive",
             Self::Sqlite => "SQLite database",
             Self::Itdb => "iTunes database",
+            Self::Ase => "Aseprite sprite",
+            Self::Aseprite => "Aseprite sprite",
+            Self::Dcm => "DICOM image",
+            Self::Dcr => "Kodak raw image",
+            Self::Dng => "Digital Negative",
+            Self::Dpx => "DPX image",
+            Self::Exr => "OpenEXR image",
+            Self::Fits => "FITS image",
+            Self::G3 => "Group 3 fax",
+            Self::Group4 => "Group 4 fax",
+            Self::J2c => "JPEG 2000 codestream",
+            Self::J2k => "JPEG 2000 codestream",
+            Self::Jp2 => "JPEG 2000 image",
+            Self::Jpc => "JPEG 2000 codestream",
+            Self::Jpm => "JPEG 2000 JPM image",
+            Self::Jps => "JPEG stereo image",
+            Self::Jpt => "JPEG 2000 JPT image",
+            Self::Mpo => "Multi-Picture Object",
+            Self::Pct => "Apple PICT image",
+            Self::Pcx => "PCX image",
+            Self::Pdb => "Palm Database ImageViewer image",
+            Self::Pfm => "Portable float image",
+            Self::Psb => "Photoshop PSB image",
+            Self::Ptif => "Pyramid TIFF image",
+            Self::Ras => "Sun Raster image",
+            Self::Rgb => "Raw RGB image",
+            Self::Sf3 => "SF3 image",
+            Self::Sgi => "SGI image",
+            Self::Sti => "STI raw image",
+            Self::Vst => "TGA image (VST)",
+            Self::Wbmp => "WBMP image",
+            Self::Xbm => "XBM image",
+            Self::Xpm => "XPM image",
+            Self::Ani => "Windows animated cursor",
+            Self::Cur => "Windows cursor",
+            Self::Icns => "Apple icon",
+            Self::Kra => "Krita document",
+            Self::Krz => "Krita archive",
+            Self::Xcf => "GIMP project",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -339,6 +456,45 @@ impl InputFormat {
             Self::Har => "HTTP Archive (HAR) JSON",
             Self::Sqlite => "SQLite database",
             Self::Itdb => "iTunes library database (SQLite)",
+            Self::Ase => "Aseprite sprite (ASE)",
+            Self::Aseprite => "Aseprite sprite",
+            Self::Dcm => "Digital Imaging and Communications in Medicine image",
+            Self::Dcr => "Kodak Digital Camera Raw image",
+            Self::Dng => "Adobe Digital Negative raw image",
+            Self::Dpx => "SMPTE DPX image",
+            Self::Exr => "High Dynamic Range OpenEXR image",
+            Self::Fits => "Flexible Image Transport System image",
+            Self::G3 => "CCITT Group 3 fax image",
+            Self::Group4 => "CCITT Group 4 fax image",
+            Self::J2c => "JPEG 2000 codestream (J2C)",
+            Self::J2k => "JPEG 2000 codestream (J2K)",
+            Self::Jp2 => "JPEG 2000 JP2 image",
+            Self::Jpc => "JPEG 2000 codestream (JPC)",
+            Self::Jpm => "JPEG 2000 JPM image",
+            Self::Jps => "JPEG stereo image",
+            Self::Jpt => "JPEG 2000 JPT image",
+            Self::Mpo => "Multi-Picture Object JPEG",
+            Self::Pct => "Apple Macintosh QuickDraw/PICT image",
+            Self::Pcx => "ZSoft PCX image",
+            Self::Pdb => "Palm Database ImageViewer image",
+            Self::Pfm => "Portable float image",
+            Self::Psb => "Adobe Photoshop Large Document Format",
+            Self::Ptif => "Pyramid-encoded TIFF image",
+            Self::Ras => "Sun Raster image",
+            Self::Rgb => "Raw red, green, and blue samples",
+            Self::Sf3 => "SF3 image",
+            Self::Sgi => "Silicon Graphics image",
+            Self::Sti => "TIFF-based raw image (STI)",
+            Self::Vst => "Truevision TGA image (VST)",
+            Self::Wbmp => "Wireless Bitmap image",
+            Self::Xbm => "X BitMap image",
+            Self::Xpm => "X PixMap image",
+            Self::Ani => "Microsoft Windows ANI",
+            Self::Cur => "Microsoft Windows CUR",
+            Self::Icns => "Apple Icon Image",
+            Self::Kra => "Krita document",
+            Self::Krz => "Krita Raster Archive",
+            Self::Xcf => "GIMP XCF image",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -415,6 +571,45 @@ impl InputFormat {
             Self::Har => "HAR",
             Self::Sqlite => "DB",
             Self::Itdb => "ITDB",
+            Self::Ase => "ASE",
+            Self::Aseprite => "ASEPRITE",
+            Self::Dcm => "DCM",
+            Self::Dcr => "DCR",
+            Self::Dng => "DNG",
+            Self::Dpx => "DPX",
+            Self::Exr => "EXR",
+            Self::Fits => "FITS",
+            Self::G3 => "G3",
+            Self::Group4 => "GROUP4",
+            Self::J2c => "J2C",
+            Self::J2k => "J2K",
+            Self::Jp2 => "JP2",
+            Self::Jpc => "JPC",
+            Self::Jpm => "JPM",
+            Self::Jps => "JPS",
+            Self::Jpt => "JPT",
+            Self::Mpo => "MPO",
+            Self::Pct => "PCT",
+            Self::Pcx => "PCX",
+            Self::Pdb => "PDB",
+            Self::Pfm => "PFM",
+            Self::Psb => "PSB",
+            Self::Ptif => "PTIF",
+            Self::Ras => "RAS",
+            Self::Rgb => "RGB",
+            Self::Sf3 => "SF3",
+            Self::Sgi => "SGI",
+            Self::Sti => "STI",
+            Self::Vst => "VST",
+            Self::Wbmp => "WBMP",
+            Self::Xbm => "XBM",
+            Self::Xpm => "XPM",
+            Self::Ani => "ANI",
+            Self::Cur => "CUR",
+            Self::Icns => "ICNS",
+            Self::Kra => "KRA",
+            Self::Krz => "KRZ",
+            Self::Xcf => "XCF",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -492,6 +687,45 @@ impl InputFormat {
             Self::Har => "har",
             Self::Sqlite => "db",
             Self::Itdb => "itdb",
+            Self::Ase => "ase",
+            Self::Aseprite => "aseprite",
+            Self::Dcm => "dcm",
+            Self::Dcr => "dcr",
+            Self::Dng => "dng",
+            Self::Dpx => "dpx",
+            Self::Exr => "exr",
+            Self::Fits => "fits",
+            Self::G3 => "g3",
+            Self::Group4 => "group4",
+            Self::J2c => "j2c",
+            Self::J2k => "j2k",
+            Self::Jp2 => "jp2",
+            Self::Jpc => "jpc",
+            Self::Jpm => "jpm",
+            Self::Jps => "jps",
+            Self::Jpt => "jpt",
+            Self::Mpo => "mpo",
+            Self::Pct => "pct",
+            Self::Pcx => "pcx",
+            Self::Pdb => "pdb",
+            Self::Pfm => "pfm",
+            Self::Psb => "psb",
+            Self::Ptif => "ptif",
+            Self::Ras => "ras",
+            Self::Rgb => "rgb",
+            Self::Sf3 => "sf3",
+            Self::Sgi => "sgi",
+            Self::Sti => "sti",
+            Self::Vst => "vst",
+            Self::Wbmp => "wbmp",
+            Self::Xbm => "xbm",
+            Self::Xpm => "xpm",
+            Self::Ani => "ani",
+            Self::Cur => "cur",
+            Self::Icns => "icns",
+            Self::Kra => "kra",
+            Self::Krz => "krz",
+            Self::Xcf => "xcf",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -519,6 +753,45 @@ impl InputFormat {
                 | Self::Jxl
                 | Self::Jng
                 | Self::Psd
+                | Self::Ase
+                | Self::Aseprite
+                | Self::Dcm
+                | Self::Dcr
+                | Self::Dng
+                | Self::Dpx
+                | Self::Exr
+                | Self::Fits
+                | Self::G3
+                | Self::Group4
+                | Self::J2c
+                | Self::J2k
+                | Self::Jp2
+                | Self::Jpc
+                | Self::Jpm
+                | Self::Jps
+                | Self::Jpt
+                | Self::Mpo
+                | Self::Pct
+                | Self::Pcx
+                | Self::Pdb
+                | Self::Pfm
+                | Self::Psb
+                | Self::Ptif
+                | Self::Ras
+                | Self::Rgb
+                | Self::Sf3
+                | Self::Sgi
+                | Self::Sti
+                | Self::Vst
+                | Self::Wbmp
+                | Self::Xbm
+                | Self::Xpm
+                | Self::Ani
+                | Self::Cur
+                | Self::Icns
+                | Self::Kra
+                | Self::Krz
+                | Self::Xcf
         )
     }
 
@@ -567,6 +840,70 @@ fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
     // otherwise claim `.itdb` before the extension is read.
     if lower_name.ends_with(".itdb") && bytes.starts_with(b"SQLite format 3\0") {
         return InputFormat::Itdb;
+    }
+    if (lower_name.ends_with(".kra") || lower_name.ends_with(".krz"))
+        && bytes.starts_with(b"PK\x03\x04")
+    {
+        return if lower_name.ends_with(".krz") {
+            InputFormat::Krz
+        } else {
+            InputFormat::Kra
+        };
+    }
+    if (lower_name.ends_with(".dng")
+        || lower_name.ends_with(".dcr")
+        || lower_name.ends_with(".sti"))
+        && (bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*"))
+    {
+        return if lower_name.ends_with(".dng") {
+            InputFormat::Dng
+        } else if lower_name.ends_with(".dcr") {
+            InputFormat::Dcr
+        } else {
+            InputFormat::Sti
+        };
+    }
+    if lower_name.ends_with(".ptif") && (bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*"))
+    {
+        return InputFormat::Ptif;
+    }
+    if (lower_name.ends_with(".jp2")
+        || lower_name.ends_with(".j2k")
+        || lower_name.ends_with(".j2c")
+        || lower_name.ends_with(".jpc")
+        || lower_name.ends_with(".jpm")
+        || lower_name.ends_with(".jpt"))
+        && (bytes.starts_with(&[
+            0x00, 0x00, 0x00, 0x0C, b'j', b'P', b' ', b' ', 0x0D, 0x0A, 0x87, 0x0A,
+        ]) || bytes.starts_with(&[0xFF, 0x4F, 0xFF, 0x51]))
+    {
+        return if lower_name.ends_with(".jp2") {
+            InputFormat::Jp2
+        } else if lower_name.ends_with(".j2k") {
+            InputFormat::J2k
+        } else if lower_name.ends_with(".j2c") {
+            InputFormat::J2c
+        } else if lower_name.ends_with(".jpc") {
+            InputFormat::Jpc
+        } else if lower_name.ends_with(".jpm") {
+            InputFormat::Jpm
+        } else {
+            InputFormat::Jpt
+        };
+    }
+    if lower_name.ends_with(".cur")
+        && (bytes.starts_with(&[0, 0, 1, 0]) || bytes.starts_with(&[0, 0, 2, 0]))
+    {
+        return InputFormat::Cur;
+    }
+    if (lower_name.ends_with(".jps") || lower_name.ends_with(".mpo"))
+        && bytes.starts_with(&[0xff, 0xd8, 0xff])
+    {
+        return if lower_name.ends_with(".jps") {
+            InputFormat::Jps
+        } else {
+            InputFormat::Mpo
+        };
     }
     if let Some(format) = sniff(bytes) {
         return format;
@@ -663,6 +1000,45 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "har" => InputFormat::Har,
         "db" => InputFormat::Sqlite,
         "itdb" => InputFormat::Itdb,
+        "ase" => InputFormat::Ase,
+        "aseprite" => InputFormat::Aseprite,
+        "dcm" => InputFormat::Dcm,
+        "dcr" => InputFormat::Dcr,
+        "dng" => InputFormat::Dng,
+        "dpx" => InputFormat::Dpx,
+        "exr" => InputFormat::Exr,
+        "fits" => InputFormat::Fits,
+        "g3" => InputFormat::G3,
+        "group4" => InputFormat::Group4,
+        "j2c" => InputFormat::J2c,
+        "j2k" => InputFormat::J2k,
+        "jp2" => InputFormat::Jp2,
+        "jpc" => InputFormat::Jpc,
+        "jpm" => InputFormat::Jpm,
+        "jps" => InputFormat::Jps,
+        "jpt" => InputFormat::Jpt,
+        "mpo" => InputFormat::Mpo,
+        "pct" => InputFormat::Pct,
+        "pcx" => InputFormat::Pcx,
+        "pdb" => InputFormat::Pdb,
+        "pfm" => InputFormat::Pfm,
+        "psb" => InputFormat::Psb,
+        "ptif" => InputFormat::Ptif,
+        "ras" => InputFormat::Ras,
+        "rgb" => InputFormat::Rgb,
+        "sf3" => InputFormat::Sf3,
+        "sgi" => InputFormat::Sgi,
+        "sti" => InputFormat::Sti,
+        "vst" => InputFormat::Vst,
+        "wbmp" => InputFormat::Wbmp,
+        "xbm" => InputFormat::Xbm,
+        "xpm" => InputFormat::Xpm,
+        "ani" => InputFormat::Ani,
+        "cur" => InputFormat::Cur,
+        "icns" => InputFormat::Icns,
+        "kra" => InputFormat::Kra,
+        "krz" => InputFormat::Krz,
+        "xcf" => InputFormat::Xcf,
         _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
         _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,
         _ => return None,
@@ -676,6 +1052,9 @@ fn is_ogg_opus(bytes: &[u8]) -> bool {
 fn sniff(bytes: &[u8]) -> Option<InputFormat> {
     if bytes.starts_with(b"SQLite format 3\0") {
         return Some(InputFormat::Sqlite);
+    }
+    if let Some(format) = crate::extra_images::sniff(bytes) {
+        return Some(format);
     }
     if crate::archive_readers::is_rar(bytes) {
         return Some(InputFormat::Rar);

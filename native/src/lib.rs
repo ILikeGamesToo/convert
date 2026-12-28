@@ -15,6 +15,7 @@ mod ebook;
 mod ebook_pdf;
 mod eps;
 mod error;
+mod extra_images;
 mod ffmpeg;
 mod ffmpeg_formats;
 mod fonts;
