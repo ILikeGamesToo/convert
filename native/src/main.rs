@@ -54,6 +54,9 @@ const BORDER_HOVER: Color32 = Color32::from_rgb(77, 77, 77);
 const PRIMARY_HOVER: Color32 = Color32::from_rgb(34, 120, 206);
 const ACTION_BAR_HEIGHT: f32 = 70.0;
 const FORMAT_LIST_SCROLLBAR_GUTTER: f32 = 15.0;
+const FORMAT_CARD_MIN_WIDTH: f32 = 200.0;
+const FORMAT_GRID_GAP: f32 = 8.0;
+const FORMAT_GRID_HEADING_GAP: f32 = 10.0;
 const HOME_CARD_HEIGHT: f32 = 354.36;
 const HOME_FOOTER_HEIGHT: f32 = 27.78;
 const APP_ID: &str = "Convert to it!";
@@ -1343,6 +1346,19 @@ fn available_targets(input_format: Option<InputFormat>) -> Vec<OutputFormat> {
         .into_iter()
         .filter(|target| target.supports_input(&sample))
         .collect()
+}
+
+fn format_grid_columns(viewport_width: f32, available_width: f32) -> usize {
+    if viewport_width <= 560.0 {
+        1
+    } else if viewport_width <= 600.0 {
+        2
+    } else {
+        let available = (available_width - 40.0 - FORMAT_LIST_SCROLLBAR_GUTTER).max(0.0);
+        (((available + FORMAT_GRID_GAP) / (FORMAT_CARD_MIN_WIDTH + FORMAT_GRID_GAP)).floor()
+            as usize)
+            .max(1)
+    }
 }
 
 fn pointing(response: egui::Response) -> egui::Response {
@@ -3190,12 +3206,12 @@ impl ConvertApp {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 if content_width > 0.0 {
-                    self.show_format_explorer(ui, content_width, main_height);
+                    self.show_format_explorer(ui, content_width, main_height, width);
                 }
                 self.show_conversion_settings_panel(ui, panel_width, main_height);
             });
         } else {
-            self.show_format_explorer(ui, width, main_height);
+            self.show_format_explorer(ui, width, main_height, width);
         }
         self.show_action_bar(ui, width);
         self.show_home_footer(ui, width);
@@ -3324,7 +3340,13 @@ impl ConvertApp {
         }
     }
 
-    fn show_format_explorer(&mut self, ui: &mut egui::Ui, width: f32, height: f32) {
+    fn show_format_explorer(
+        &mut self,
+        ui: &mut egui::Ui,
+        width: f32,
+        height: f32,
+        viewport_width: f32,
+    ) {
         ui.allocate_ui_with_layout(
             Vec2::new(width, height),
             Layout::top_down(Align::Min),
@@ -3667,21 +3689,21 @@ impl ConvertApp {
                             .color(FOOTER_TEXT),
                     );
                 });
+                ui.add_space(FORMAT_GRID_HEADING_GAP);
 
                 egui::ScrollArea::vertical()
                     .id_salt("native-format-list")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing = Vec2::ZERO;
-                        ui.add_space(10.4);
                         if count == 0 {
                             ui.add_space(36.0);
                             ui.vertical_centered(|ui| {
                                 ui.label(RichText::new("No matching formats found").color(MUTED));
                             });
                         } else {
-                            let columns = if width <= 600.0 { 2 } else { 3 };
-                            let gap = 8.0;
+                            let columns = format_grid_columns(viewport_width, width);
+                            let gap = FORMAT_GRID_GAP;
                             let cell_width = ((width
                                 - 40.0
                                 - FORMAT_LIST_SCROLLBAR_GUTTER
@@ -5290,21 +5312,17 @@ mod tests {
             .collect()
     }
 
-    fn conversion_frame(
+    fn conversion_frame_at(
         app: &mut ConvertApp,
         context: &egui::Context,
-        pointer: Option<egui::Pos2>,
+        size: Vec2,
+        events: Vec<egui::Event>,
     ) -> egui::FullOutput {
-        let mut input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                Vec2::new(767.0, 675.0),
-            )),
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            events,
             ..Default::default()
         };
-        if let Some(position) = pointer {
-            input.events.push(egui::Event::PointerMoved(position));
-        }
         context.run(input, |context| {
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::ZERO))
@@ -5312,6 +5330,17 @@ mod tests {
                     app.show_conversion_page(ui);
                 });
         })
+    }
+
+    fn conversion_frame(
+        app: &mut ConvertApp,
+        context: &egui::Context,
+        pointer: Option<egui::Pos2>,
+    ) -> egui::FullOutput {
+        let events = pointer
+            .map(|position| vec![egui::Event::PointerMoved(position)])
+            .unwrap_or_default();
+        conversion_frame_at(app, context, Vec2::new(767.0, 675.0), events)
     }
 
     fn conversion_click_frame(
@@ -5343,6 +5372,311 @@ mod tests {
             });
         }
         conversion_frame(app, context, None)
+    }
+
+    fn text_shape(output: &egui::FullOutput, label: &str) -> Option<(egui::Pos2, Vec2)> {
+        output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some((text.pos, text.galley.size()))
+                }
+                _ => None,
+            })
+    }
+
+    fn format_card_shapes(output: &egui::FullOutput) -> Vec<(egui::Rect, egui::Rect)> {
+        output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect)
+                    if (rect.rect.height() - 54.0).abs() < 1.0 && rect.fill == CARD =>
+                {
+                    Some((rect.rect, clipped.clip_rect))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn format_grid_app(choosing_input: bool) -> ConvertApp {
+        ConvertApp {
+            page: AppPage::Conversion,
+            input_format_override: if choosing_input {
+                None
+            } else {
+                Some(InputFormat::Png)
+            },
+            ..Default::default()
+        }
+    }
+
+    fn format_grid_heading(choosing_input: bool) -> String {
+        if choosing_input {
+            format!("{} INPUT FORMATS", input_format_count())
+        } else {
+            format!(
+                "{} OUTPUT FORMATS",
+                available_targets(Some(InputFormat::Png)).len()
+            )
+        }
+    }
+
+    #[test]
+    fn format_grid_at_fullscreen_keeps_the_heading_above_the_first_row() {
+        for choosing_input in [true, false] {
+            let context = egui::Context::default();
+            apply_theme(&context);
+            let mut app = format_grid_app(choosing_input);
+            let size = Vec2::new(1920.0, 1080.0);
+            let output = conversion_frame_at(&mut app, &context, size, Vec::new());
+            let heading_label = format_grid_heading(choosing_input);
+            let (heading_pos, heading_size) = text_shape(&output, &heading_label)
+                .unwrap_or_else(|| panic!("the {heading_label} heading should be visible"));
+            let heading_bottom = heading_pos.y + heading_size.y;
+            let cards = format_card_shapes(&output);
+            assert!(!cards.is_empty(), "the format grid should render cards");
+            let first_row_top = cards
+                .iter()
+                .map(|(rect, _)| rect.top())
+                .fold(f32::INFINITY, f32::min);
+            let first_row: Vec<_> = cards
+                .iter()
+                .filter(|(rect, _)| (rect.top() - first_row_top).abs() < 0.5)
+                .collect();
+            assert_eq!(
+                first_row.len(),
+                9,
+                "1920 px should tile the {heading_label} grid into the website's 9 auto-fill columns"
+            );
+            let expected_width = (size.x
+                - 40.0
+                - FORMAT_LIST_SCROLLBAR_GUTTER
+                - FORMAT_GRID_GAP * (first_row.len() - 1) as f32)
+                / first_row.len() as f32;
+            for (rect, clip) in &first_row {
+                assert!(
+                    rect.top() >= heading_bottom + 8.0,
+                    "the first card row should sit below the heading: heading bottom {heading_bottom}, card {rect:?}"
+                );
+                assert!(
+                    rect.top() >= clip.top() - 0.5 && rect.bottom() <= clip.bottom() + 0.5,
+                    "the first card row should be fully visible inside the scroll area: card {rect:?}, clip {clip:?}"
+                );
+                assert!(
+                    rect.left() >= 20.0
+                        && rect.right() <= size.x - 20.0 - FORMAT_LIST_SCROLLBAR_GUTTER + 0.5,
+                    "the card should stay inside the grid's horizontal area: {rect:?}"
+                );
+                assert!(
+                    (rect.width() - expected_width).abs() < 0.5,
+                    "1920 px should give the website's ~200 px cards, got {}",
+                    rect.width()
+                );
+            }
+            let clip = first_row[0].1;
+            assert!(
+                clip.top() >= heading_bottom,
+                "the scroll area should start below the heading: clip {clip:?}, heading bottom {heading_bottom}"
+            );
+            assert!(
+                clip.bottom() <= size.y - ACTION_BAR_HEIGHT - HOME_FOOTER_HEIGHT + 4.0,
+                "the scroll area should end above the action bar: clip {clip:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn format_grid_columns_match_the_website_at_every_size() {
+        for (width, height, expected_columns) in [
+            (560.0, 600.0, 1),
+            (600.0, 600.0, 2),
+            (767.0, 675.0, 3),
+            (1000.0, 700.0, 4),
+            (1280.0, 800.0, 5),
+            (1920.0, 1080.0, 9),
+        ] {
+            for choosing_input in [true, false] {
+                let context = egui::Context::default();
+                apply_theme(&context);
+                let mut app = format_grid_app(choosing_input);
+                let output =
+                    conversion_frame_at(&mut app, &context, Vec2::new(width, height), Vec::new());
+                let cards = format_card_shapes(&output);
+                let first_row_top = cards
+                    .iter()
+                    .map(|(rect, _)| rect.top())
+                    .fold(f32::INFINITY, f32::min);
+                let first_row: Vec<_> = cards
+                    .iter()
+                    .filter(|(rect, _)| (rect.top() - first_row_top).abs() < 0.5)
+                    .collect();
+                assert_eq!(
+                    first_row.len(),
+                    expected_columns,
+                    "{width}x{height} should tile into {expected_columns} columns"
+                );
+                let expected_width = (width
+                    - 40.0
+                    - FORMAT_LIST_SCROLLBAR_GUTTER
+                    - FORMAT_GRID_GAP * (expected_columns - 1) as f32)
+                    / expected_columns as f32;
+                for (rect, _) in &first_row {
+                    assert!(
+                        (rect.width() - expected_width).abs() < 0.5,
+                        "{width}x{height} card width should be {expected_width}, got {}",
+                        rect.width()
+                    );
+                }
+                let rightmost = first_row
+                    .iter()
+                    .map(|(rect, _)| rect.right())
+                    .fold(f32::NEG_INFINITY, f32::max);
+                assert!(
+                    rightmost <= width - 20.0 - FORMAT_LIST_SCROLLBAR_GUTTER + 0.5,
+                    "{width}x{height} cards should stay inside the scrollbar gutter: rightmost {rightmost}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn format_grid_scrolls_to_the_last_row() {
+        for choosing_input in [true, false] {
+            let context = egui::Context::default();
+            apply_theme(&context);
+            let mut app = format_grid_app(choosing_input);
+            let size = Vec2::new(1920.0, 1080.0);
+            let _ = conversion_frame_at(&mut app, &context, size, Vec::new());
+            let _ = conversion_frame_at(
+                &mut app,
+                &context,
+                size,
+                vec![
+                    egui::Event::PointerMoved(egui::pos2(960.0, 600.0)),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(0.0, -100_000.0),
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+            let output = conversion_frame_at(&mut app, &context, size, Vec::new());
+            let cards = format_card_shapes(&output);
+            let last_row_top = cards
+                .iter()
+                .map(|(rect, _)| rect.top())
+                .fold(f32::NEG_INFINITY, f32::max);
+            let last_row: Vec<_> = cards
+                .iter()
+                .filter(|(rect, _)| (rect.top() - last_row_top).abs() < 0.5)
+                .collect();
+            assert!(!last_row.is_empty(), "the last row should render");
+            let clip = last_row[0].1;
+            for (rect, clip) in &last_row {
+                assert!(
+                    rect.top() >= clip.top() - 0.5 && rect.bottom() <= clip.bottom() + 0.5,
+                    "the last row should be reachable inside the scroll area: card {rect:?}, clip {clip:?}"
+                );
+            }
+            let first_row_top = cards
+                .iter()
+                .map(|(rect, _)| rect.top())
+                .fold(f32::INFINITY, f32::min);
+            assert!(
+                first_row_top < clip.top(),
+                "scrolling to the bottom should move the first row out of view"
+            );
+        }
+    }
+
+    #[test]
+    fn input_format_dialog_stays_inside_its_scroll_area_at_fullscreen() {
+        let context = egui::Context::default();
+        apply_theme(&context);
+        let mut app = ConvertApp {
+            page: AppPage::Conversion,
+            inputs: vec![PathBuf::from("photo.png")],
+            input_formats: vec![InputFormat::Png],
+            input_format_show_all: true,
+            show_input_format_picker: true,
+            ..Default::default()
+        };
+        let size = Vec2::new(1920.0, 1080.0);
+        let render = |app: &mut ConvertApp, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            context.run(input, |context| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::ZERO))
+                    .show(context, |ui| {
+                        app.show_conversion_page(ui);
+                    });
+                app.show_input_format_dialog(context);
+            })
+        };
+        let _ = render(&mut app, Vec::new());
+        let output = render(&mut app, Vec::new());
+        let (title_pos, title_size) =
+            text_shape(&output, "Input format").expect("the input format dialog should be open");
+        assert!(
+            title_pos.x >= 0.0 && title_pos.x + title_size.x <= size.x,
+            "the dialog title should stay on screen: {title_pos:?} {title_size:?}"
+        );
+        let dialog_item = |output: &egui::FullOutput, label: &str| {
+            output
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text)
+                        if text.galley.text() == label && clipped.clip_rect.width() < 1000.0 =>
+                    {
+                        Some((text.pos, text.galley.size(), clipped.clip_rect))
+                    }
+                    _ => None,
+                })
+        };
+        let (first_pos, first_size, first_clip) =
+            dialog_item(&output, ".PNG").expect("the first input format should be visible");
+        assert!(
+            first_pos.y >= title_pos.y + title_size.y,
+            "the first input format should sit below the dialog title"
+        );
+        assert!(
+            first_pos.y >= first_clip.top() - 0.5
+                && first_pos.y + first_size.y <= first_clip.bottom() + 0.5,
+            "the first input format should be fully visible inside the dialog's scroll area: {first_pos:?} {first_size:?} {first_clip:?}"
+        );
+        assert!(
+            first_clip.left() >= 0.0
+                && first_clip.right() <= size.x
+                && first_clip.bottom() <= size.y,
+            "the dialog's scroll area should stay on screen: {first_clip:?}"
+        );
+        let _ = render(
+            &mut app,
+            vec![
+                egui::Event::PointerMoved(egui::pos2(300.0, 300.0)),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0.0, -100_000.0),
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+        let output = render(&mut app, Vec::new());
+        let (last_pos, last_size, last_clip) =
+            dialog_item(&output, ".LEVEL").expect("the last input format should be reachable");
+        assert!(
+            last_pos.y >= last_clip.top() - 0.5
+                && last_pos.y + last_size.y <= last_clip.bottom() + 0.5,
+            "the last input format should be fully visible inside the dialog's scroll area: {last_pos:?} {last_size:?} {last_clip:?}"
+        );
     }
 
     #[test]
