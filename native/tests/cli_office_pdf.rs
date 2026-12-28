@@ -49,9 +49,9 @@ fn list_formats_offers_pdf_for_docx_pptx_and_xlsx_only() {
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
     for (label, extension) in [
-        ("Word document", "docx"),
-        ("Excel workbook", "xlsx"),
-        ("PowerPoint presentation", "pptx"),
+        ("WordprocessingML Document", "docx"),
+        ("SpreadsheetML Workbook", "xlsx"),
+        ("PresentationML Presentation", "pptx"),
     ] {
         let row = format!("{label}\t{extension}\t");
         let line = stdout
@@ -63,8 +63,8 @@ fn list_formats_offers_pdf_for_docx_pptx_and_xlsx_only() {
     }
     for (label, extension) in [
         ("Excel 97 workbook", "xls"),
-        ("OpenDocument text", "odt"),
-        ("OpenDocument spreadsheet", "ods"),
+        ("OpenDocument Text", "odt"),
+        ("OpenDocument Spreadsheet", "ods"),
     ] {
         let row = format!("{label}\t{extension}\t");
         let line = stdout

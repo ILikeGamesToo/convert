@@ -20,28 +20,34 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         stdout.contains("audio keeps title, artist, album, track"),
         "{stdout}"
     );
-    assert!(stdout.contains("EPUB ebook\tepub\t"), "{stdout}");
-    assert!(stdout.contains("HTML document\thtml\t"), "{stdout}");
-    assert!(stdout.contains("Markdown document\tmd\t"), "{stdout}");
+    assert!(
+        stdout.contains("Electronic Publication\tepub\t"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("Hypertext Markup Language\thtml\t"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Markdown Document\tmd\t"), "{stdout}");
     assert!(stdout.contains("HTTP Archive\thar\t"), "{stdout}");
-    assert!(stdout.contains("SQLite database\tdb\t"), "{stdout}");
-    assert!(stdout.contains("iTunes database\titdb\t"), "{stdout}");
+    assert!(stdout.contains("SQLite3\tdb\t"), "{stdout}");
+    assert!(stdout.contains("iTunes Database\titdb\t"), "{stdout}");
     let text = stdout
         .lines()
-        .find(|line| line.starts_with("Plain text\ttxt\t"))
+        .find(|line| line.starts_with("Plain Text\ttxt\t"))
         .unwrap_or_else(|| panic!("the plain text row is missing from\n{stdout}"));
     let text_outputs: Vec<&str> = text.split('\t').nth(2).unwrap().split(',').collect();
     for target in ["py", "js", "c", "cpp", "cs", "go", "rs", "sh", "bat"] {
         assert!(text_outputs.contains(&target), "{text}");
     }
     for row in [
-        "Encapsulated PostScript image\teps\t",
-        "PostScript document\tps\t",
-        "Encapsulated PostScript Interchange image\tepi\t",
-        "XML Paper Specification document\txps\t",
-        "PCL 5e raster graphics\tpcl\t",
-        "PostScript Type 1 font (ASCII)\tpfa\t",
-        "PostScript Type 1 font (binary)\tpfb\t",
+        "Encapsulated PostScript\teps\t",
+        "PostScript\tps\t",
+        "Encapsulated PostScript Interchange format\tepi\t",
+        "Microsoft XML Paper Specification\txps\t",
+        "Printer Control Language\tpcl\t",
+        "Postscript Type 1 font (ASCII)\tpfa\t",
+        "Postscript Type 1 font (binary)\tpfb\t",
     ] {
         let line = stdout
             .lines()
@@ -143,13 +149,13 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     // (and MKV) but not the video-only containers.
     let gif_line = stdout
         .lines()
-        .find(|line| line.starts_with("GIF image\tgif\t"))
+        .find(|line| line.starts_with("CompuServe Graphics Interchange Format (GIF)\tgif\t"))
         .unwrap_or_else(|| panic!("GIF row is missing from\n{stdout}"));
     let gif_outputs: Vec<&str> = gif_line.split('\t').nth(2).unwrap().split(',').collect();
     for target in ["mp4", "webm", "mov", "avi", "mkv"] {
         assert!(gif_outputs.contains(&target), "{gif_line}");
     }
-    for row in ["MP3 audio\tmp3\t", "M4A audio\tm4a\t"] {
+    for row in ["MP3 Audio\tmp3\t", "MPEG-4 Audio\tm4a\t"] {
         let line = stdout
             .lines()
             .find(|line| line.starts_with(row))
@@ -176,19 +182,19 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     }
     let png = stdout
         .lines()
-        .find(|line| line.starts_with("PNG image\tpng\t"))
+        .find(|line| line.starts_with("Portable Network Graphics\tpng\t"))
         .unwrap_or_else(|| panic!("the PNG row is missing from\n{stdout}"));
     let png_outputs: Vec<&str> = png.split('\t').nth(2).unwrap().split(',').collect();
     assert!(png_outputs.contains(&"fits"), "{png}");
     let mp3 = stdout
         .lines()
-        .find(|line| line.starts_with("MP3 audio\tmp3\t"))
+        .find(|line| line.starts_with("MP3 Audio\tmp3\t"))
         .unwrap_or_else(|| panic!("the MP3 row is missing from\n{stdout}"));
     let mp3_outputs: Vec<&str> = mp3.split('\t').nth(2).unwrap().split(',').collect();
     assert!(mp3_outputs.contains(&"ogg"), "{mp3}");
     let pdf = stdout
         .lines()
-        .find(|line| line.starts_with("PDF document\tpdf\t"))
+        .find(|line| line.starts_with("Portable Document Format\tpdf\t"))
         .unwrap_or_else(|| panic!("the PDF row is missing from\n{stdout}"));
     let pdf_outputs: Vec<&str> = pdf.split('\t').nth(2).unwrap().split(',').collect();
     assert!(pdf_outputs.contains(&"docx"), "{pdf}");
@@ -196,7 +202,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     assert!(pdf_outputs.contains(&"epub"), "{pdf}");
     let epub = stdout
         .lines()
-        .find(|line| line.starts_with("EPUB ebook\tepub\t"))
+        .find(|line| line.starts_with("Electronic Publication\tepub\t"))
         .unwrap_or_else(|| panic!("the EPUB row is missing from\n{stdout}"));
     let epub_outputs: Vec<&str> = epub.split('\t').nth(2).unwrap().split(',').collect();
     assert!(epub_outputs.contains(&"pdf"), "{epub}");
@@ -219,7 +225,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     }
     let raster = stdout
         .lines()
-        .find(|line| line.starts_with("PNG image\tpng\t"))
+        .find(|line| line.starts_with("Portable Network Graphics\tpng\t"))
         .unwrap_or_else(|| panic!("the PNG row is missing from\n{stdout}"));
     let raster_outputs: Vec<&str> = raster.split('\t').nth(2).unwrap().split(',').collect();
     assert!(raster_outputs.contains(&"svg"), "{raster}");
@@ -228,7 +234,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     assert!(pdf_outputs.contains(&"svgz"), "{pdf}");
     let font = stdout
         .lines()
-        .find(|line| line.starts_with("TrueType font\tttf\t"))
+        .find(|line| line.starts_with("TrueType Font\tttf\t"))
         .unwrap_or_else(|| panic!("the TTF row is missing from\n{stdout}"));
     let font_outputs: Vec<&str> = font.split('\t').nth(2).unwrap().split(',').collect();
     assert!(font_outputs.contains(&"svg"), "{font}");
