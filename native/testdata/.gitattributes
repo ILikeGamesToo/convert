@@ -1,0 +1,12 @@
+# These fixtures carry binary data or byte-exact PostScript streams. Keep them
+# byte-for-byte on Windows checkouts instead of letting core.autocrlf rewrite
+# their line endings.
+imagemagick/sample.ps -text
+imagemagick/sample.eps -text
+imagemagick/sample.epi -text
+imagemagick/sample.pcl -text
+imagemagick/sample.mpc -text
+imagemagick/sample.cache -text
+imagemagick/sample.xps -text
+imagemagick/sample.pfa -text
+imagemagick/sample.pfb -text

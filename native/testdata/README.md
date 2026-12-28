@@ -382,7 +382,10 @@ epubs, which stay in its crate; see `reports/ILGT-19.md` in the crew drive.
   Encapsulated PostScript Interchange (ImageMagick 6.9.11's EPI writer),
   Encapsulated PostScript (Ghostscript 10.00.0 `eps2write`), and PostScript
   (Ghostscript 10.00.0 `ps2write` with a fixed 16×12 page). The tests render
-  them through the pure-Rust `stet` interpreter at 72 dpi.
+  them through the pure-Rust `stet` interpreter at 72 dpi. The PostScript,
+  PCL, MPC, XPS and Type 1 fixtures are marked `-text` in
+  `native/testdata/.gitattributes`, so a Windows checkout with `core.autocrlf`
+  keeps their binary data and byte-exact streams intact.
 - `imagemagick/sample.pcl` — the 16×12 source written by ImageMagick 6.9.11 as
   PCL 5e RGB raster graphics. The test decodes it and also round-trips this
   app's own PCL writer.
