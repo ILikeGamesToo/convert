@@ -714,7 +714,14 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Ps
         | InputFormat::Epi
         | InputFormat::Xps
-        | InputFormat::Pcl => FormatCategory::Image,
+        | InputFormat::Pcl
+        | InputFormat::Pkm
+        | InputFormat::Piskel
+        | InputFormat::Jb2
+        | InputFormat::Vtf
+        | InputFormat::Rgba
+        | InputFormat::Apf
+        | InputFormat::Otb => FormatCategory::Image,
         InputFormat::Pdf
         | InputFormat::Docx
         | InputFormat::Xlsx
@@ -726,8 +733,47 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Epub
         | InputFormat::Rtf
         | InputFormat::Latex
-        | InputFormat::Html => FormatCategory::Document,
-        InputFormat::Text | InputFormat::Markdown | InputFormat::Css => FormatCategory::Text,
+        | InputFormat::Html
+        | InputFormat::Bibtex
+        | InputFormat::Bits
+        | InputFormat::EndNoteXml
+        | InputFormat::Fb2
+        | InputFormat::Fodt
+        | InputFormat::Ipynb
+        | InputFormat::Opml
+        | InputFormat::Ris
+        | InputFormat::Mobi
+        | InputFormat::Azw3
+        | InputFormat::Musicxml
+        | InputFormat::Mxl => FormatCategory::Document,
+        InputFormat::Text
+        | InputFormat::Markdown
+        | InputFormat::Css
+        | InputFormat::Man
+        | InputFormat::AsciiDoc
+        | InputFormat::Creole
+        | InputFormat::Djot
+        | InputFormat::DokuWiki
+        | InputFormat::Haddock
+        | InputFormat::Jira
+        | InputFormat::Mdoc
+        | InputFormat::Muse
+        | InputFormat::Org
+        | InputFormat::Pod
+        | InputFormat::Rst
+        | InputFormat::T2t
+        | InputFormat::Textile
+        | InputFormat::TikiWiki
+        | InputFormat::Twiki
+        | InputFormat::Vimwiki
+        | InputFormat::Wiki
+        | InputFormat::Rtttl
+        | InputFormat::Grub
+        | InputFormat::Pgn
+        | InputFormat::Fen
+        | InputFormat::Wasm
+        | InputFormat::Wat
+        | InputFormat::Exe => FormatCategory::Text,
         InputFormat::Csv
         | InputFormat::Json
         | InputFormat::Xml
@@ -743,7 +789,16 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Lang
         | InputFormat::Har
         | InputFormat::Sqlite
-        | InputFormat::Itdb => FormatCategory::Data,
+        | InputFormat::Itdb
+        | InputFormat::Nbt
+        | InputFormat::Snbt
+        | InputFormat::Schematic
+        | InputFormat::Schem
+        | InputFormat::Litematic
+        | InputFormat::Mcmap
+        | InputFormat::Gmd
+        | InputFormat::Gdlvl
+        | InputFormat::Level => FormatCategory::Data,
         InputFormat::Wav
         | InputFormat::Mp3
         | InputFormat::Flac
@@ -753,13 +808,18 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Aac
         | InputFormat::Aiff
         | InputFormat::Ac3
-        | InputFormat::Audio => FormatCategory::Audio,
+        | InputFormat::Audio
+        | InputFormat::Mid
+        | InputFormat::Qoa => FormatCategory::Audio,
         InputFormat::Video => FormatCategory::Video,
         InputFormat::Archive
         | InputFormat::Rar
         | InputFormat::SevenZip
         | InputFormat::Kra
         | InputFormat::Krz
+        | InputFormat::Brarchive
+        | InputFormat::Gmd2
+        | InputFormat::Wad
         | InputFormat::Any
         | InputFormat::Mixed => FormatCategory::Archive,
         InputFormat::Ttf
