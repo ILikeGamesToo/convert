@@ -217,6 +217,50 @@ document Chrome wrote, and RAR and 7z reading for the comic re-pack path.
   where the entry table is still readable and the case where it is not: the app
   has to refuse both with the same typed error.
 
+- `sample.tar.bz2`, `sample.tar.xz`, `sample.tar.zst`, and `sample.tar.Z` — a
+  deterministic two-entry TAR (`hello.txt` with `hello from convert2it\n` and
+  `nested/note.txt` with `nested note\n`) compressed with Python's `bz2` and
+  `lzma` modules, a raw-block Zstandard frame, and a Python LZW `.Z` encoder
+  verified against `uncompress -c`. Generated for this project.
+- `sample.ar` — GNU `ar rcs` archive holding `hello.txt` and `note.txt`.
+- `sample.cpio` — SVR4 newc CPIO archive holding `hello.txt` and
+  `nested/note.txt`, written by the fixture script.
+- `sample.lzh` — `lh5.lzh` from the rust-delharc test suite (MIT OR
+  Apache-2.0), holding one LH5-compressed `GPL-2` entry (the GPL-2 license
+  text, 18,092 bytes).
+- `sample.arj` and `sample-stored.arj` — `method2.arj` and `stored.arj` from
+  the unarj-rs test suite (MIT), each holding one `LICENSE` entry (the
+  Apache-2.0 license text, 11,357 bytes) compressed with ARJ method 2 and
+  stored respectively.
+- `sample.iso` — a minimal ISO 9660 image with `HELLO.TXT` and
+  `NESTED/NOTE.TXT`, written by the fixture script.
+- `sample.chm` — a synthetic uncompressed ITSF v3 CHM with `/hello.txt` and
+  `/nested/note.txt`, ported from the chm-rs test fixture (Apache-2.0 OR
+  LGPL-2.1-or-later).
+- `sample.xar` — a minimal XAR with a zlib-compressed TOC and a stored heap
+  holding `hello.txt` and `nested/note.txt`, written by the fixture script.
+- `sample.rpm` — `rpm-basic-2.3.4-5.el9.noarch.rpm` from the rpm-rs v4 test
+  assets (Apache-2.0 OR MIT), an uncompressed newc CPIO payload with six
+  regular files.
+- `sample.lzma`, `sample.lzma86`, and `sample-bcj.lzma86` — Python `lzma`
+  streams: a `.lzma` alone stream, an LZMA86 filter-0 stream, and an LZMA86
+  filter-1 stream whose payload contains an x86 relative call so the BCJ
+  transform is exercised.
+- `sample.b64` — Base64 of `hello.txt` with line wrapping.
+- `sample.ihex` — Intel HEX with an extended linear address record and a gap
+  between two data records.
+- `sample.mslz` — a literal-only MSLZ stream for `hello.txt` with replace byte
+  `T`, so the `HELLO.TX_` name restoration can be tested.
+- `sample.mub` and `sample-le.mub` — big-endian and little-endian Mub universal
+  binaries with x86 and arm slices.
+- `sample.simg` — an Android sparse image with raw, fill, don't-care, and
+  CRC32 chunks.
+- `sample-abc.txt.zst` — `test_fixtures/abc.txt.zst` from ruzstd (MIT),
+  decompressing to `abcdefghijklmnopqrstuvwxyz`.
+- CAB, MSI, and PPMd fixtures are built in memory by the unit tests in
+  `src/archive_formats.rs` with the `cab`, `cfb`, and `ppmd-rust` encoders.
+
+
 ## Metadata fixtures
 
 These carry known bytes so a conversion can be checked for preserving them.

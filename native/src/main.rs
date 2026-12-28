@@ -601,6 +601,9 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Brarchive
         | OutputFormat::Cbt
         | OutputFormat::Cb7 => FormatCategory::Archive,
+        | OutputFormat::SevenZip
+        | OutputFormat::Bz2
+        | OutputFormat::Xz => FormatCategory::Archive,
         OutputFormat::Ttf | OutputFormat::Otf | OutputFormat::Woff | OutputFormat::Woff2 => {
             FormatCategory::Font
         }
@@ -740,6 +743,9 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Brarchive => "BRARCHIVE",
         OutputFormat::Cbt => "CBT",
         OutputFormat::Cb7 => "CB7",
+        OutputFormat::SevenZip => "7Z",
+        OutputFormat::Bz2 => "BZ2",
+        OutputFormat::Xz => "XZ",
         OutputFormat::Mp4 => "MP4",
         OutputFormat::Webm => "WEBM",
         OutputFormat::Mov => "MOV",
@@ -986,6 +992,9 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Otf => "OpenType Font",
         OutputFormat::Woff => "Web Open Font Format",
         OutputFormat::Woff2 => "Web Open Font Format 2.0",
+        OutputFormat::SevenZip => "7z archive",
+        OutputFormat::Bz2 => "Bzip2-compressed TAR archive",
+        OutputFormat::Xz => "XZ-compressed TAR archive",
         OutputFormat::Svg => "Scalable Vector Graphics",
         OutputFormat::Svgz => "Compressed Scalable Vector Graphics",
         OutputFormat::Eps => "Encapsulated PostScript",
@@ -1030,11 +1039,14 @@ fn format_description(format: OutputFormat) -> &'static str {
     }
 }
 
-const ARCHIVE_TARGETS: [OutputFormat; 4] = [
+const ARCHIVE_TARGETS: [OutputFormat; 7] = [
     OutputFormat::Zip,
     OutputFormat::Tar,
     OutputFormat::TarGz,
     OutputFormat::Gzip,
+    OutputFormat::SevenZip,
+    OutputFormat::Bz2,
+    OutputFormat::Xz,
 ];
 
 fn available_targets(input_format: Option<InputFormat>) -> Vec<OutputFormat> {
@@ -1195,6 +1207,11 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
         | OutputFormat::Cb7
         | OutputFormat::TarGz
         | OutputFormat::Gzip => options.archive_compression.is_some(),
+        | OutputFormat::TarGz
+        | OutputFormat::Gzip
+        | OutputFormat::SevenZip
+        | OutputFormat::Bz2
+        | OutputFormat::Xz => options.archive_compression.is_some(),
         OutputFormat::Mp4 => options.audio_container_codec != AudioContainerCodec::Auto,
         OutputFormat::Webm
         | OutputFormat::Mov
@@ -2307,6 +2324,11 @@ impl ConvertApp {
             | OutputFormat::Cb7
             | OutputFormat::TarGz
             | OutputFormat::Gzip => {
+            | OutputFormat::TarGz
+            | OutputFormat::Gzip
+            | OutputFormat::SevenZip
+            | OutputFormat::Bz2
+            | OutputFormat::Xz => {
                 settings_section_heading(ui, "Other", None);
                 ui.add_space(10.0);
                 optional_setting(
@@ -4527,6 +4549,9 @@ fn planned_step_total(inputs: &[PathBuf], target: OutputFormat) -> usize {
             | OutputFormat::Cbt
             | OutputFormat::Cb7
             | OutputFormat::Brarchive
+            | OutputFormat::SevenZip
+            | OutputFormat::Bz2
+            | OutputFormat::Xz
     ) {
         return inputs.len().saturating_add(2);
     }
@@ -4567,6 +4592,9 @@ fn convert_to_directory(
             | OutputFormat::Cbt
             | OutputFormat::Cb7
             | OutputFormat::Brarchive
+            | OutputFormat::SevenZip
+            | OutputFormat::Bz2
+            | OutputFormat::Xz
     ) {
         let mut files = Vec::with_capacity(inputs.len());
         for path in inputs {
@@ -5752,6 +5780,9 @@ fn main() {
             OutputFormat::Tar,
             OutputFormat::TarGz,
             OutputFormat::Gzip,
+            OutputFormat::SevenZip,
+            OutputFormat::Bz2,
+            OutputFormat::Xz,
             OutputFormat::Svg,
             OutputFormat::Svgz,
             OutputFormat::Epub,
@@ -5856,6 +5887,9 @@ fn main() {
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
                 OutputFormat::Cbz,
+                OutputFormat::SevenZip,
+                OutputFormat::Bz2,
+                OutputFormat::Xz,
                 OutputFormat::Svg,
                 OutputFormat::Svgz,
                 OutputFormat::Epub,
@@ -6003,6 +6037,9 @@ fn main() {
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
                 OutputFormat::Cbz,
+                OutputFormat::SevenZip,
+                OutputFormat::Bz2,
+                OutputFormat::Xz,
                 OutputFormat::Html,
                 OutputFormat::Markdown,
                 OutputFormat::Docx,
@@ -6085,6 +6122,9 @@ fn main() {
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
                 OutputFormat::Cbz,
+                OutputFormat::SevenZip,
+                OutputFormat::Bz2,
+                OutputFormat::Xz,
                 OutputFormat::Svg,
                 OutputFormat::Svgz,
                 OutputFormat::Epub,
@@ -6215,6 +6255,9 @@ fn main() {
             OutputFormat::Tar,
             OutputFormat::TarGz,
             OutputFormat::Gzip,
+            OutputFormat::SevenZip,
+            OutputFormat::Bz2,
+            OutputFormat::Xz,
             OutputFormat::Svg,
             OutputFormat::Svgz,
             OutputFormat::Epub,
@@ -6290,7 +6333,10 @@ fn main() {
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
-                OutputFormat::Gzip
+                OutputFormat::Gzip,
+                OutputFormat::SevenZip,
+                OutputFormat::Bz2,
+                OutputFormat::Xz
             ]
         );
     }
@@ -6303,7 +6349,10 @@ fn main() {
                 OutputFormat::Zip,
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
-                OutputFormat::Gzip
+                OutputFormat::Gzip,
+                OutputFormat::SevenZip,
+                OutputFormat::Bz2,
+                OutputFormat::Xz
             ]
         );
     }
@@ -6318,6 +6367,9 @@ fn main() {
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
                 OutputFormat::Cbz,
+                OutputFormat::SevenZip,
+                OutputFormat::Bz2,
+                OutputFormat::Xz,
                 OutputFormat::Brarchive,
                 OutputFormat::Cbt,
                 OutputFormat::Cb7
@@ -6335,6 +6387,9 @@ fn main() {
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
                 OutputFormat::Cbz,
+                OutputFormat::SevenZip,
+                OutputFormat::Bz2,
+                OutputFormat::Xz,
                 OutputFormat::Brarchive,
                 OutputFormat::Cbt,
                 OutputFormat::Cb7
@@ -6353,6 +6408,9 @@ fn main() {
                     OutputFormat::TarGz,
                     OutputFormat::Gzip,
                     OutputFormat::Cbz,
+                    OutputFormat::SevenZip,
+                    OutputFormat::Bz2,
+                    OutputFormat::Xz,
                     OutputFormat::Brarchive,
                     OutputFormat::Cbt,
                     OutputFormat::Cb7
@@ -6780,6 +6838,9 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
+                OutputFormat::SevenZip,
+                OutputFormat::Bz2,
+                OutputFormat::Xz,
                 OutputFormat::Html,
             ]);
             expected.extend(ffmpeg_audio_targets());
@@ -6798,6 +6859,9 @@ fn main() {
                 OutputFormat::Tar,
                 OutputFormat::TarGz,
                 OutputFormat::Gzip,
+                OutputFormat::SevenZip,
+                OutputFormat::Bz2,
+                OutputFormat::Xz,
                 OutputFormat::Html,
             ]);
             expected.extend(ffmpeg_audio_targets());
@@ -6834,6 +6898,9 @@ fn main() {
             OutputFormat::Tar,
             OutputFormat::TarGz,
             OutputFormat::Gzip,
+            OutputFormat::SevenZip,
+            OutputFormat::Bz2,
+            OutputFormat::Xz,
             OutputFormat::Html,
             OutputFormat::Apng,
             OutputFormat::Avif,
@@ -7127,6 +7194,9 @@ fn main() {
             OutputFormat::Tar,
             OutputFormat::TarGz,
             OutputFormat::Gzip,
+            OutputFormat::SevenZip,
+            OutputFormat::Bz2,
+            OutputFormat::Xz,
             OutputFormat::Svg,
             OutputFormat::Svgz,
             OutputFormat::Html,
@@ -7213,6 +7283,9 @@ fn main() {
             OutputFormat::Tar,
             OutputFormat::TarGz,
             OutputFormat::Gzip,
+            OutputFormat::SevenZip,
+            OutputFormat::Bz2,
+            OutputFormat::Xz,
             OutputFormat::Html,
         ];
         expected.extend(ffmpeg_audio_targets());

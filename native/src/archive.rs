@@ -19,6 +19,10 @@ pub(crate) const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
 
 pub(crate) const MAX_ARCHIVE_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
 
+pub(crate) fn archive_entry_name(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
 pub(crate) fn create_zip(
     entries: &[(PathBuf, Vec<u8>)],
     compression: Option<u8>,
@@ -30,7 +34,7 @@ pub(crate) fn create_zip(
         .compression_level(compression.map(|level| i64::from(level.clamp(1, 9))));
 
     for (name, bytes) in entries {
-        let name = name.to_string_lossy().replace('\\', "/");
+        let name = archive_entry_name(name);
         archive.start_file(name, options)?;
         archive.write_all(bytes)?;
     }
@@ -45,7 +49,7 @@ pub(crate) fn create_tar(
 ) -> Result<Vec<u8>, ConvertError> {
     let mut builder = tar::Builder::new(Vec::new());
     for (name, bytes) in entries {
-        let name = name.to_string_lossy().replace('\\', "/");
+        let name = archive_entry_name(name);
         let mut header = tar::Header::new_gnu();
         header.set_entry_type(tar::EntryType::Regular);
         header.set_size(bytes.len() as u64);
@@ -144,6 +148,7 @@ fn starts_with_zip_magic(bytes: &[u8]) -> bool {
 pub(crate) fn is_archive_bytes(bytes: &[u8]) -> bool {
     archive_readers::is_archive(bytes)
         || crate::brarchive::is_brarchive(bytes)
+        || crate::archive_formats::is_archive_bytes(bytes)
         || bytes.starts_with(b"PK\x03\x04")
         || bytes.starts_with(b"PK\x05\x06")
         || bytes.starts_with(b"PK\x07\x08")
@@ -198,6 +203,8 @@ pub fn extract_archive(input_name: &str, input: &[u8]) -> Result<Vec<ConvertedFi
         let mut decoder = flate2::read::GzDecoder::new(Cursor::new(input));
         let data = read_archive_entry(&mut decoder, MAX_ARCHIVE_ENTRY_BYTES)?;
         push_archive_entry(&mut outputs, &mut names, &mut total_bytes, name, data)?;
+    } else if let Some(result) = crate::archive_formats::extract_known(input_name, input) {
+        return result;
     } else {
         return Err(unsupported_archive(&file_extension(input_name)));
     }
@@ -305,7 +312,7 @@ pub(crate) fn safe_archive_path(name: &str) -> Result<PathBuf, ConvertError> {
     if normalized.is_empty() || normalized.contains('\0') || normalized.starts_with('/') {
         return Err(ConvertError::UnsafeArchivePath(name.to_owned()));
     }
-    let mut safe = PathBuf::new();
+    let mut parts = Vec::new();
     for part in normalized.split('/') {
         if part.is_empty() || part == "." {
             continue;
@@ -313,12 +320,12 @@ pub(crate) fn safe_archive_path(name: &str) -> Result<PathBuf, ConvertError> {
         if part == ".." || part.contains(':') {
             return Err(ConvertError::UnsafeArchivePath(name.to_owned()));
         }
-        safe.push(part);
+        parts.push(part);
     }
-    if safe.as_os_str().is_empty() {
+    if parts.is_empty() {
         return Err(ConvertError::UnsafeArchivePath(name.to_owned()));
     }
-    Ok(safe)
+    Ok(PathBuf::from(parts.join("/")))
 }
 
 #[cfg(test)]

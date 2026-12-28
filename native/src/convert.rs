@@ -6,6 +6,7 @@ use crate::archive::{
     create_tar, create_zip, extract_archive, gunzip_bytes, gzip_bytes, is_archive_bytes,
     MAX_ARCHIVE_ENTRIES,
 };
+use crate::archive_formats::{create_seven_zip, create_tar_bz2, create_tar_xz};
 use crate::audio::{
     apply_audio_options, decode_audio, encode_aiff, encode_au, encode_flac, encode_mp3,
     encode_opus, encode_wav, mp3_sample_rate, opus_sample_rate, preserve_flac_tags,
@@ -230,9 +231,20 @@ pub fn convert_bytes_with_video_control(
             bytes,
         }]);
     }
-    if target == OutputFormat::Cb7 {
+    if matches!(
+        target,
+        OutputFormat::SevenZip | OutputFormat::Bz2 | OutputFormat::Xz | OutputFormat::Cb7
+    ) {
         let entries = archive_entries(input_name, input)?;
-        let bytes = crate::archive::create_seven_zip(&entries, options.archive_compression)?;
+        let bytes = match target {
+            OutputFormat::SevenZip => create_seven_zip(&entries, options.archive_compression)?,
+            OutputFormat::Bz2 => create_tar_bz2(&entries, options.archive_compression)?,
+            OutputFormat::Xz => create_tar_xz(&entries, options.archive_compression)?,
+            OutputFormat::Cb7 => {
+                crate::archive::create_seven_zip(&entries, options.archive_compression)?
+            }
+            _ => unreachable!("only the new archive targets reach this branch"),
+        };
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),
             bytes,
@@ -1351,6 +1363,9 @@ pub fn convert_batch_with_video_config(
             | OutputFormat::Brarchive
             | OutputFormat::Cbt
             | OutputFormat::Cb7
+            | OutputFormat::SevenZip
+            | OutputFormat::Bz2
+            | OutputFormat::Xz
     ) {
         if inputs.len() > MAX_ARCHIVE_ENTRIES {
             return Err(ConvertError::ArchiveTooManyEntries {
@@ -1402,6 +1417,19 @@ pub fn convert_batch_with_video_config(
             OutputFormat::Cb7 => (
                 "converted.cb7",
                 crate::archive::create_seven_zip(&entries, options.archive_compression)?,
+            ),
+            OutputFormat::SevenZip => (
+                "converted.7z",
+                create_seven_zip(&entries, options.archive_compression)?,
+            ),
+            OutputFormat::Bz2 => (
+                "converted.bz2",
+                create_tar_bz2(&entries, options.archive_compression)?,
+            ),
+            OutputFormat::Xz => (
+                "converted.xz",
+                create_tar_xz(&entries, options.archive_compression)?,
+            ),
             ),
             _ => unreachable!("only archive targets reach this branch"),
         };

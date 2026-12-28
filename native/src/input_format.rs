@@ -545,7 +545,7 @@ impl InputFormat {
             Self::Video => {
                 "MP4, MOV, MKV, WebM, AVI, WMV, MPEG, FLV, 3GP, TS, MXF, or raw video bitstreams"
             }
-            Self::Archive => "ZIP, TAR, TAR.GZ, or GZIP; archive creation only",
+            Self::Archive => "ZIP, TAR, compressed TAR, and other archive containers",
             Self::Rar => "RAR version 4 or 5; extraction and re-packing only",
             Self::SevenZip => "7z; extraction and re-packing only",
             Self::Ttf => "TrueType Font",
@@ -1265,7 +1265,10 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         | "mjpg" | "mj2" | "vc1" | "vvc" | "avs2" | "avs3" | "cavsvideo" | "dirac" | "dnxhd"
         | "evc" | "h261" | "h263" | "nut" | "nsv" | "rm" | "roq" | "rpl" | "swf"
         | "yuv4mpegpipe" | "gxf" | "mpegvideo" | "mpegtsraw" => InputFormat::Video,
-        "zip" | "tar" | "gz" | "tgz" | "cbz" | "cbt" => InputFormat::Archive,
+        "zip" | "tar" | "gz" | "tgz" | "cbz" | "cbt" | "bz2" | "tbz2" | "xz" | "txz" | "zst"
+        | "tzst" | "z" | "taz" | "ar" | "arj" | "b64" | "cab" | "chm" | "cpio" | "hex" | "ihex"
+        | "iso" | "lha" | "lzh" | "lzma" | "lzma86" | "msi" | "mslz" | "mub" | "pmd" | "rpm"
+        | "simg" | "xar" => InputFormat::Archive,
         "rar" | "cbr" => InputFormat::Rar,
         "7z" | "cb7" => InputFormat::SevenZip,
         "ttf" => InputFormat::Ttf,
@@ -1498,7 +1501,7 @@ fn sniff(bytes: &[u8]) -> Option<InputFormat> {
     if bytes.len() >= 12 && bytes.starts_with(b"FORM") && &bytes[8..12] == b"AIFF" {
         return Some(InputFormat::Aiff);
     }
-    if bytes.starts_with(&[0x1f, 0x8b]) {
+    if bytes.starts_with(&[0x1f, 0x8b]) || crate::archive_formats::sniff_archive(bytes) {
         return Some(InputFormat::Archive);
     }
     if crate::ebook::is_epub_container(bytes) {

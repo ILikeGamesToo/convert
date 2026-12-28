@@ -10,3 +10,29 @@ imagemagick/sample.cache -text
 imagemagick/sample.xps -text
 imagemagick/sample.pfa -text
 imagemagick/sample.pfb -text
+
+# Archive fixtures: keep compressed streams, containers and text-encoded
+# binary payloads byte-for-byte on Windows checkouts.
+sample.tar.bz2 -text
+sample.tar.xz -text
+sample.tar.zst -text
+sample.tar.Z -text
+sample.ar -text
+sample.cpio -text
+sample.lzh -text
+sample.arj -text
+sample-stored.arj -text
+sample.iso -text
+sample.chm -text
+sample.xar -text
+sample.rpm -text
+sample.lzma -text
+sample.lzma86 -text
+sample-bcj.lzma86 -text
+sample.b64 -text
+sample.ihex -text
+sample.mslz -text
+sample.mub -text
+sample-le.mub -text
+sample.simg -text
+sample-abc.txt.zst -text

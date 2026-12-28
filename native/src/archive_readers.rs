@@ -63,14 +63,22 @@ pub(crate) fn is_archive(bytes: &[u8]) -> bool {
 /// Collects decoded members with the same safety checks the ZIP and TAR reader
 /// applies, so the three formats cannot drift apart.
 #[derive(Default)]
-struct MemberSink {
+pub(crate) struct MemberSink {
     outputs: Vec<ConvertedFile>,
     names: HashSet<PathBuf>,
     total_bytes: u64,
+    count: usize,
 }
 
 impl MemberSink {
-    fn push(&mut self, name: &str, bytes: Vec<u8>) -> Result<(), ConvertError> {
+    pub(crate) fn push(&mut self, name: &str, bytes: Vec<u8>) -> Result<(), ConvertError> {
+        self.count += 1;
+        if self.count > MAX_ARCHIVE_ENTRIES {
+            return Err(ConvertError::ArchiveTooManyEntries {
+                count: self.count,
+                max: MAX_ARCHIVE_ENTRIES,
+            });
+        }
         push_archive_entry(
             &mut self.outputs,
             &mut self.names,
@@ -80,7 +88,7 @@ impl MemberSink {
         )
     }
 
-    fn finish(self) -> Result<Vec<ConvertedFile>, ConvertError> {
+    pub(crate) fn finish(self) -> Result<Vec<ConvertedFile>, ConvertError> {
         if self.outputs.is_empty() {
             return Err(ConvertError::NoArchiveEntries);
         }

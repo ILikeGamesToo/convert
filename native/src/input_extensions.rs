@@ -767,17 +767,9 @@ pub const MARKUP_INPUT_EXTENSIONS: &[&str] = &[
 /// extensions name the same four containers: CBR is a RAR, CBZ a ZIP, CBT a
 /// TAR and CB7 a 7z.
 pub const ARCHIVE_INPUT_EXTENSIONS: &[&str] = &[
-    "zip",
-    "tar",
-    "gz",
-    "tgz",
-    "rar",
-    "cbr",
-    "7z",
-    "cb7",
-    "cbz",
-    "cbt",
-    "brarchive",
+    "zip", "tar", "gz", "tgz", "rar", "cbr", "7z", "cb7", "cbz", "cbt", "brarchive", "bz2", "tbz2",
+    "xz", "txz", "zst", "tzst", "z", "taz", "ar", "arj", "b64", "cab", "chm", "cpio", "hex", "ihex",
+    "iso", "lha", "lzh", "lzma", "lzma86", "msi", "mslz", "mub", "pmd", "rpm", "simg", "xar",
 ];
 
 /// Office documents. DOCX, XLSX and PPTX are ZIP packages of XML parts, XLS is
