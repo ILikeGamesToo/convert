@@ -563,6 +563,9 @@ pub fn convert_bytes_with_video_control(
         if !is_image_input_extension(&extension) {
             return Err(unsupported(&extension, target));
         }
+        if matches!(extension.as_str(), "eps" | "ps" | "epi") {
+            return convert_postscript_pages(input_name, input, &extension, target, options);
+        }
         // GIF, WebP, APNG, JPEG XL and AVIF hold animations, so an animated
         // source keeps every frame, its per-frame delays and its loop count
         // instead of collapsing to the first frame.
@@ -626,6 +629,19 @@ pub fn convert_bytes_with_video_control(
                 Err(error) => return Err(error),
             }
         };
+        if target == OutputFormat::Mpc {
+            let (mpc, cache) = crate::extra_images::encode_mpc(&image)?;
+            return Ok(vec![
+                ConvertedFile {
+                    name: output_name(input_name, "mpc"),
+                    bytes: mpc,
+                },
+                ConvertedFile {
+                    name: output_name(input_name, "cache"),
+                    bytes: cache,
+                },
+            ]);
+        }
         let mut metadata = image_metadata::extract(input);
         // Reset the orientation only when the pixels were actually turned: the
         // tag has been applied, or the decoder applied a container transform
@@ -861,6 +877,18 @@ pub(crate) fn render_pdf_pages(
 ) -> Result<Vec<ConvertedFile>, ConvertError> {
     let mut pages = Vec::new();
     pdf::render_pages(input, |index, image| {
+        if target == OutputFormat::Mpc {
+            let (mpc, cache) = crate::extra_images::encode_mpc(&image)?;
+            pages.push(ConvertedFile {
+                name: page_output_name(input_name, "mpc", index),
+                bytes: mpc,
+            });
+            pages.push(ConvertedFile {
+                name: page_output_name(input_name, "cache", index),
+                bytes: cache,
+            });
+            return Ok(());
+        }
         pages.push(ConvertedFile {
             name: page_output_name(input_name, target.extension(), index),
             bytes: encode_image(image, target, options)?,
@@ -868,6 +896,53 @@ pub(crate) fn render_pdf_pages(
         Ok(())
     })?;
     Ok(pages)
+}
+
+fn convert_postscript_pages(
+    input_name: &str,
+    input: &[u8],
+    extension: &str,
+    target: OutputFormat,
+    options: ConversionOptions,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let pages = crate::extra_images::decode_ps_pages(input, extension)?;
+    let multiple = pages.len() > 1;
+    let mut files = Vec::new();
+    for (index, image) in pages.into_iter().enumerate() {
+        if target == OutputFormat::Mpc {
+            let (mpc, cache) = crate::extra_images::encode_mpc(&image)?;
+            let (mpc_name, cache_name) = if multiple {
+                (
+                    page_output_name(input_name, "mpc", index),
+                    page_output_name(input_name, "cache", index),
+                )
+            } else {
+                (
+                    output_name(input_name, "mpc"),
+                    output_name(input_name, "cache"),
+                )
+            };
+            files.push(ConvertedFile {
+                name: mpc_name,
+                bytes: mpc,
+            });
+            files.push(ConvertedFile {
+                name: cache_name,
+                bytes: cache,
+            });
+        } else {
+            let name = if multiple {
+                page_output_name(input_name, target.extension(), index)
+            } else {
+                output_name(input_name, target.extension())
+            };
+            files.push(ConvertedFile {
+                name,
+                bytes: encode_image(image, target, options)?,
+            });
+        }
+    }
+    Ok(files)
 }
 
 fn image_mime(extension: &str) -> &'static str {
@@ -922,6 +997,11 @@ fn image_mime(extension: &str) -> &'static str {
         "cur" => "image/x-icon",
         "kra" | "krz" => "application/x-krita",
         "xcf" => "image/x-xcf",
+        "eps" | "ps" | "epi" => "application/postscript",
+        "xps" => "application/oxps",
+        "pcl" => "application/vnd.hp-pcl",
+        "pfa" | "pfb" => "application/x-font-type1",
+        "mpc" => "application/vnd.mophun.certificate",
         _ => "application/octet-stream",
     }
 }

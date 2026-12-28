@@ -1,0 +1,27 @@
+id=MagickPixelCache
+magick-signature=1951341353
+class=DirectClass  colors=0  matte=False
+columns=16  rows=12 depth=16
+colorspace=sRGB
+compression=Zip  quality=0
+page=16x12+0+0
+rendering-intent=Perceptual
+gamma=0.45455
+red-primary=0.64,0.33  green-primary=0.3,0.6  blue-primary=0.15,0.06
+white-point=0.3127,0.329
+date:create=2026-12-28T01:31:53+00:00
+date:modify=2026-12-28T01:31:53+00:00
+png:bKGD={chunk was found (see Background color, above)}
+png:cHRM={chunk was found (see Chromaticity, above)}
+png:gAMA={gamma=0.45455 (See Gamma, above)}
+png:IHDR.bit-depth-orig=16
+png:IHDR.bit_depth=16
+png:IHDR.color-type-orig=2
+png:IHDR.color_type={2 (Truecolor)}
+png:IHDR.interlace_method={0 (Not interlaced)}
+png:IHDR.width,height={16, 12}
+png:sRGB={intent=0 (Perceptual Intent)}
+png:text={2 tEXt/zTXt/iTXt chunks were found}
+png:tIME=2026-12-28T01:31:53Z
+
+:

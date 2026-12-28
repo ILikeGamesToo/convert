@@ -1318,6 +1318,7 @@ dependencies = [
  "pdf-extract",
  "pdf-writer",
  "png 0.18.1",
+ "postscribe",
  "printpdf",
  "pulldown-cmark",
  "quick-xml 0.42.0",
@@ -1331,6 +1332,8 @@ dependencies = [
  "serde_yaml_ng",
  "sevenz-rust2",
  "sootmark-sqlite",
+ "stet",
+ "stet-fonts",
  "symphonia",
  "tar",
  "thiserror 2.0.21",
@@ -1690,7 +1693,7 @@ dependencies = [
  "dicom-encoding",
  "flate2",
  "jpeg-decoder 0.3.2",
- "jpeg-encoder",
+ "jpeg-encoder 0.7.1",
  "lazy_static",
  "tracing",
 ]
@@ -2626,6 +2629,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "glob"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
+
+[[package]]
 name = "glow"
 version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2834,6 +2843,12 @@ dependencies = [
 
 [[package]]
 name = "hayro-ccitt"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2866f0d976e76497480b853d5e258dab6e4b89ecfe991124e08f15dfa8fd03ad"
+
+[[package]]
+name = "hayro-ccitt"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "adbed896e99325bc312778bb9c9c289d795d51c12775c44dd5e4352f679c7e46"
@@ -2883,12 +2898,34 @@ dependencies = [
 
 [[package]]
 name = "hayro-jbig2"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "000e025850f4592ddcaee85640db70704151f2bafd43b6f431aa5b6a2c6a35a9"
+dependencies = [
+ "fearless_simd 1.2.0",
+ "hayro-ccitt 0.4.0",
+ "image 0.25.10",
+]
+
+[[package]]
+name = "hayro-jbig2"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb5c7f3a4eb551c2bb7fa16e268f728d4bc2a5c9b090554b8dc0ee2503fb5840"
 dependencies = [
  "fearless_simd 1.2.0",
- "hayro-ccitt",
+ "hayro-ccitt 0.5.0",
+]
+
+[[package]]
+name = "hayro-jpeg2000"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "122c5f834c37a2260b9c851bb8be685cf539b2a8b94b704a931ef7d2525d5835"
+dependencies = [
+ "fearless_simd 1.2.0",
+ "image 0.25.10",
+ "moxcms",
 ]
 
 [[package]]
@@ -2928,9 +2965,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6ced8279487b029813f6cc05399099fa34df6fa23d8f7b0d41d972c49d5b30d"
 dependencies = [
  "flate2",
- "hayro-ccitt",
- "hayro-jbig2",
- "hayro-jpeg2000",
+ "hayro-ccitt 0.5.0",
+ "hayro-jbig2 0.4.0",
+ "hayro-jpeg2000 0.5.0",
  "memchr",
  "rustc-hash 2.1.3",
  "smallvec",
@@ -3421,6 +3458,15 @@ name = "jpeg-decoder"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
+dependencies = [
+ "rayon",
+]
+
+[[package]]
+name = "jpeg-encoder"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b454d911ac55068f53495488d8ccd0646eaa540c033a28ee15b07838afafb01f"
 
 [[package]]
 name = "jpeg-encoder"
@@ -4876,6 +4922,19 @@ dependencies = [
 
 [[package]]
 name = "png"
+version = "0.17.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82151a2fc869e011c153adc57cf2789ccb8d9906ce52c0b39a6b5697749d7526"
+dependencies = [
+ "bitflags 1.3.2",
+ "crc32fast",
+ "fdeflate",
+ "flate2",
+ "miniz_oxide 0.8.9",
+]
+
+[[package]]
+name = "png"
 version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
@@ -4927,6 +4986,17 @@ name = "pom"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60f6ce597ecdcc9a098e7fddacb1065093a3d66446fa16c675e7e71d1b5c28e6"
+
+[[package]]
+name = "postscribe"
+version = "0.1.42"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e91e79ec71c167a78935a5b41702910e275dc208cd29560aae04439843d5511f"
+dependencies = [
+ "flate2",
+ "jpeg-decoder 0.3.2",
+ "jpeg-encoder 0.6.1",
+]
 
 [[package]]
 name = "postscript"
@@ -5940,6 +6010,146 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+
+[[package]]
+name = "stet"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6bdce0f50d95dd21b8970eb9de0ae0111c270ee0834647876eb0e85f623d2c2f"
+dependencies = [
+ "stet-core",
+ "stet-engine",
+ "stet-fonts",
+ "stet-graphics",
+ "stet-ops",
+ "stet-pdf",
+ "stet-render",
+]
+
+[[package]]
+name = "stet-core"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00f59be9b03e69107c18bd63a67c15fe60433fd97c479fce1bc8743efcbfa48d"
+dependencies = [
+ "flate2",
+ "hayro-jbig2 0.3.1",
+ "hayro-jpeg2000 0.4.1",
+ "jpeg-encoder 0.7.1",
+ "moxcms",
+ "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "stet-fonts",
+ "stet-graphics",
+ "thiserror 2.0.21",
+ "weezl 0.1.12",
+]
+
+[[package]]
+name = "stet-engine"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e93a736728d303a569f9ede33571a315cf8344cbcc5e83b7d033956f7745ac1"
+dependencies = [
+ "stet-core",
+ "stet-ops",
+]
+
+[[package]]
+name = "stet-fonts"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7057c9abbe45cd4f54bd78c54d6db331d4e371a71c007d43b1b4f54e45dd40e8"
+dependencies = [
+ "flate2",
+ "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "stet-graphics"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "921d5907a5d54dd0e12555e1b7d0bb3ae2bc5c7bb98813df14ee4a8e545e4015"
+dependencies = [
+ "fax 0.2.7",
+ "glob",
+ "hayro-ccitt 0.4.0",
+ "jpeg-decoder 0.3.2",
+ "moxcms",
+ "sha2 0.10.9",
+ "stet-fonts",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "stet-ops"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48443d1748a036ab9ed683718c4d0920d09c12163f807dd091dd4faeb03c3626"
+dependencies = [
+ "flate2",
+ "rustc-hash 2.1.3",
+ "stet-core",
+ "stet-fonts",
+ "stet-graphics",
+]
+
+[[package]]
+name = "stet-pdf"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d10c0892ebb95d9106c1603533840bc4f5f3345559dec864c141ee01cb7d0af"
+dependencies = [
+ "flate2",
+ "stet-core",
+ "stet-fonts",
+ "stet-graphics",
+]
+
+[[package]]
+name = "stet-render"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3da9c4d5a24562f70be707d055b2f00aaab33fa9c86ac4ada4af83c00cd2592"
+dependencies = [
+ "png 0.17.16",
+ "rayon",
+ "stet-core",
+ "stet-fonts",
+ "stet-graphics",
+ "stet-tiny-skia",
+]
+
+[[package]]
+name = "stet-tiny-skia"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ade355bad5680e11e58345d9db74cf94803fe9c5b56c98d2b44b31c1225a4be"
+dependencies = [
+ "arrayref",
+ "arrayvec",
+ "bytemuck",
+ "cfg-if",
+ "log",
+ "png 0.17.16",
+ "stet-tiny-skia-path",
+]
+
+[[package]]
+name = "stet-tiny-skia-path"
+version = "0.11.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc2aeeb2536dff51e105317e18badc2d271651f5b4d9c803b5d3bff0d8a75a32"
+dependencies = [
+ "arrayref",
+ "bytemuck",
+ "strict-num",
+]
 
 [[package]]
 name = "strict-num"

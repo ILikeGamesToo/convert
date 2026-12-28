@@ -116,6 +116,9 @@ pub(crate) fn image_to_pdf(
     extension: &str,
     options: ConversionOptions,
 ) -> Result<Vec<u8>, ConvertError> {
+    if matches!(extension, "eps" | "ps" | "epi") {
+        return crate::extra_images::ps_to_pdf(input, extension);
+    }
     let orientation = exif_orientation(input).unwrap_or(1);
     if orientation == 1 {
         if let Some(components @ (1 | 3)) = jpeg_component_count(input) {

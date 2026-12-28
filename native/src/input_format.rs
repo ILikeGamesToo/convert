@@ -150,10 +150,17 @@ pub enum InputFormat {
     Kra,
     Krz,
     Xcf,
+    Eps,
+    Ps,
+    Epi,
+    Xps,
+    Pcl,
+    Pfa,
+    Pfb,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 110] = [
+    pub const SELECTABLE: [Self; 117] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -264,6 +271,13 @@ impl InputFormat {
         Self::Kra,
         Self::Krz,
         Self::Xcf,
+        Self::Eps,
+        Self::Ps,
+        Self::Epi,
+        Self::Xps,
+        Self::Pcl,
+        Self::Pfa,
+        Self::Pfb,
     ];
 
     pub fn label(self) -> &'static str {
@@ -377,6 +391,13 @@ impl InputFormat {
             Self::Kra => "Krita document",
             Self::Krz => "Krita archive",
             Self::Xcf => "GIMP project",
+            Self::Eps => "Encapsulated PostScript image",
+            Self::Ps => "PostScript document",
+            Self::Epi => "Encapsulated PostScript Interchange image",
+            Self::Xps => "XML Paper Specification document",
+            Self::Pcl => "PCL 5e raster graphics",
+            Self::Pfa => "PostScript Type 1 font (ASCII)",
+            Self::Pfb => "PostScript Type 1 font (binary)",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -495,6 +516,13 @@ impl InputFormat {
             Self::Kra => "Krita document",
             Self::Krz => "Krita Raster Archive",
             Self::Xcf => "GIMP XCF image",
+            Self::Eps => "Encapsulated PostScript",
+            Self::Ps => "PostScript",
+            Self::Epi => "Encapsulated PostScript Interchange",
+            Self::Xps => "XML Paper Specification",
+            Self::Pcl => "Printer Command Language",
+            Self::Pfa => "PostScript Type 1 font (ASCII)",
+            Self::Pfb => "PostScript Type 1 font (binary)",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -610,6 +638,13 @@ impl InputFormat {
             Self::Kra => "KRA",
             Self::Krz => "KRZ",
             Self::Xcf => "XCF",
+            Self::Eps => "EPS",
+            Self::Ps => "PS",
+            Self::Epi => "EPI",
+            Self::Xps => "XPS",
+            Self::Pcl => "PCL",
+            Self::Pfa => "PFA",
+            Self::Pfb => "PFB",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -726,6 +761,13 @@ impl InputFormat {
             Self::Kra => "kra",
             Self::Krz => "krz",
             Self::Xcf => "xcf",
+            Self::Eps => "eps",
+            Self::Ps => "ps",
+            Self::Epi => "epi",
+            Self::Xps => "xps",
+            Self::Pcl => "pcl",
+            Self::Pfa => "pfa",
+            Self::Pfb => "pfb",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -792,6 +834,13 @@ impl InputFormat {
                 | Self::Kra
                 | Self::Krz
                 | Self::Xcf
+                | Self::Eps
+                | Self::Ps
+                | Self::Epi
+                | Self::Xps
+                | Self::Pcl
+                | Self::Pfa
+                | Self::Pfb
         )
     }
 
@@ -904,6 +953,30 @@ fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
         } else {
             InputFormat::Mpo
         };
+    }
+    if (lower_name.ends_with(".eps") || lower_name.ends_with(".ps") || lower_name.ends_with(".epi"))
+        && bytes.starts_with(b"%!")
+        && !crate::extra_images::is_type1(bytes)
+    {
+        return if lower_name.ends_with(".eps") {
+            InputFormat::Eps
+        } else if lower_name.ends_with(".epi") {
+            InputFormat::Epi
+        } else {
+            InputFormat::Ps
+        };
+    }
+    if lower_name.ends_with(".pfa") && crate::extra_images::is_type1(bytes) {
+        return InputFormat::Pfa;
+    }
+    if lower_name.ends_with(".pfb") && bytes.starts_with(&[0x80, 0x01]) {
+        return InputFormat::Pfb;
+    }
+    if lower_name.ends_with(".xps") && bytes.starts_with(b"PK\x03\x04") {
+        return InputFormat::Xps;
+    }
+    if lower_name.ends_with(".pcl") && crate::extra_images::is_pcl(bytes) {
+        return InputFormat::Pcl;
     }
     if let Some(format) = sniff(bytes) {
         return format;
@@ -1039,6 +1112,13 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "kra" => InputFormat::Kra,
         "krz" => InputFormat::Krz,
         "xcf" => InputFormat::Xcf,
+        "eps" => InputFormat::Eps,
+        "ps" => InputFormat::Ps,
+        "epi" => InputFormat::Epi,
+        "xps" => InputFormat::Xps,
+        "pcl" => InputFormat::Pcl,
+        "pfa" => InputFormat::Pfa,
+        "pfb" => InputFormat::Pfb,
         _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
         _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,
         _ => return None,

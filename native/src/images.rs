@@ -517,6 +517,17 @@ pub(crate) fn encode_image_with_metadata(
         let image = flatten_image(image, options.image_background);
         return Ok(crate::eps::encode(&image));
     }
+    if target == OutputFormat::Ps {
+        let image = flatten_image(image, options.image_background);
+        return Ok(crate::eps::encode_ps(&image));
+    }
+    if target == OutputFormat::Epi {
+        let image = flatten_image(image, options.image_background);
+        return Ok(crate::eps::encode_epi(&image));
+    }
+    if target == OutputFormat::Mpc {
+        return Err(ConvertError::MpcPair);
+    }
     let format = target
         .image_format()
         .expect("encode_image is only called for image targets");

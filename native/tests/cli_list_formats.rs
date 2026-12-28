@@ -34,6 +34,24 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     for target in ["py", "js", "c", "cpp", "cs", "go", "rs", "sh", "bat"] {
         assert!(text_outputs.contains(&target), "{text}");
     }
+    for row in [
+        "Encapsulated PostScript image\teps\t",
+        "PostScript document\tps\t",
+        "Encapsulated PostScript Interchange image\tepi\t",
+        "XML Paper Specification document\txps\t",
+        "PCL 5e raster graphics\tpcl\t",
+        "PostScript Type 1 font (ASCII)\tpfa\t",
+        "PostScript Type 1 font (binary)\tpfb\t",
+    ] {
+        let line = stdout
+            .lines()
+            .find(|line| line.starts_with(row))
+            .unwrap_or_else(|| panic!("{row} is missing from\n{stdout}"));
+        let outputs: Vec<&str> = line.split('\t').nth(2).unwrap().split(',').collect();
+        for target in ["png", "pdf", "ps", "epi", "pcl", "mpc"] {
+            assert!(outputs.contains(&target), "{line}");
+        }
+    }
     // Raw AV1 bitstreams are video inputs, so the Video row keeps the video
     // targets and the note names the extensions that always encode.
     let video = stdout

@@ -107,6 +107,15 @@ oxideav-pict = { version = "0.0.8", default-features = false }
 opus-pure = "0.2.3"
 # ZSoft PCX images, read and written in pure Rust (MIT OR Apache-2.0 OR WTFPL).
 pcx = "0.2"
+# PostScript/EPS rendering (`.ps`, `.eps`, `.epi` input). `stet` is a pure-Rust
+# PostScript Level 3 interpreter (Apache-2.0 OR MIT) with embedded fonts and
+# ICC profiles, so it needs no Ghostscript or other external tool.
+stet = { version = "0.13", default-features = false, features = ["render", "pdf-output"] }
+# Type 1 font parsing for `.pfa`/`.pfb` input, from the same project.
+stet-fonts = "0.13"
+# XPS fixed-page rendering (`.xps` input). `postscribe` is pure Rust
+# (Apache-2.0) and has no C dependencies.
+postscribe = "0.1"
 pdf-extract = "0.12"
 pdf-writer = "0.15"
 # Office documents to PDF. `printpdf`'s `html` feature is a pure-Rust HTML/CSS

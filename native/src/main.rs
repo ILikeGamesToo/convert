@@ -453,6 +453,10 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Svg
         | OutputFormat::Svgz
         | OutputFormat::Eps
+        | OutputFormat::Ps
+        | OutputFormat::Epi
+        | OutputFormat::Pcl
+        | OutputFormat::Mpc
         | OutputFormat::Exr
         | OutputFormat::Jp2
         | OutputFormat::J2k
@@ -747,6 +751,10 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Svg => "SVG",
         OutputFormat::Svgz => "SVGZ",
         OutputFormat::Eps => "EPS",
+        OutputFormat::Ps => "PS",
+        OutputFormat::Epi => "EPI",
+        OutputFormat::Pcl => "PCL",
+        OutputFormat::Mpc => "MPC",
         OutputFormat::Epub => "EPUB",
         OutputFormat::Html => "HTML",
         OutputFormat::Markdown => "MD",
@@ -912,6 +920,10 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Svg => "Scalable Vector Graphics",
         OutputFormat::Svgz => "Compressed Scalable Vector Graphics",
         OutputFormat::Eps => "Encapsulated PostScript",
+        OutputFormat::Ps => "PostScript document",
+        OutputFormat::Epi => "Encapsulated PostScript Interchange",
+        OutputFormat::Pcl => "PCL 5e raster graphics",
+        OutputFormat::Mpc => "ImageMagick pixel cache",
         OutputFormat::Epub => "EPUB ebook",
         OutputFormat::Html => "HTML document",
         OutputFormat::Markdown => "Markdown document",
@@ -5638,6 +5650,10 @@ fn main() {
             OutputFormat::Pptx,
             OutputFormat::Ai,
             OutputFormat::Eps,
+            OutputFormat::Ps,
+            OutputFormat::Epi,
+            OutputFormat::Pcl,
+            OutputFormat::Mpc,
         ];
         expected.extend(ffmpeg_image_targets());
         expected.extend([
@@ -5736,6 +5752,10 @@ fn main() {
                 OutputFormat::Pptx,
                 OutputFormat::Xlsx,
                 OutputFormat::Eps,
+                OutputFormat::Ps,
+                OutputFormat::Epi,
+                OutputFormat::Pcl,
+                OutputFormat::Mpc,
                 OutputFormat::Latex,
                 OutputFormat::Rtf,
                 OutputFormat::Bbcode,
@@ -5898,6 +5918,10 @@ fn main() {
                 OutputFormat::Pptx,
                 OutputFormat::Ai,
                 OutputFormat::Eps,
+                OutputFormat::Ps,
+                OutputFormat::Epi,
+                OutputFormat::Pcl,
+                OutputFormat::Mpc,
                 OutputFormat::Latex,
                 OutputFormat::Rtf,
                 OutputFormat::Bbcode,
@@ -5991,6 +6015,10 @@ fn main() {
             OutputFormat::Pptx,
             OutputFormat::Ai,
             OutputFormat::Eps,
+            OutputFormat::Ps,
+            OutputFormat::Epi,
+            OutputFormat::Pcl,
+            OutputFormat::Mpc,
         ];
         expected.extend(ffmpeg_image_targets());
         expected.extend([

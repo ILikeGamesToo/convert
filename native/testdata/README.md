@@ -378,6 +378,30 @@ epubs, which stay in its crate; see `reports/ILGT-19.md` in the crew drive.
   `jpc`, `jpm`), PSB, pyramid TIFF, CUR, XPM, XBM, WBMP, VST, raw G3 fax, raw
   RGB (16×16), JPS, PNM and a JPEG. They are independent encoder outputs, so
   the tests exercise the decoders against files this app did not write.
+- `imagemagick/sample.epi`, `sample.eps`, and `sample.ps` — the 16×12 source as
+  Encapsulated PostScript Interchange (ImageMagick 6.9.11's EPI writer),
+  Encapsulated PostScript (Ghostscript 10.00.0 `eps2write`), and PostScript
+  (Ghostscript 10.00.0 `ps2write` with a fixed 16×12 page). The tests render
+  them through the pure-Rust `stet` interpreter at 72 dpi.
+- `imagemagick/sample.pcl` — the 16×12 source written by ImageMagick 6.9.11 as
+  PCL 5e RGB raster graphics. The test decodes it and also round-trips this
+  app's own PCL writer.
+- `imagemagick/sample.mpc` and `sample.cache` — the 16×12 source written by
+  ImageMagick 6.9.11 as an ImageMagick 6 Q16 MPC header and its companion
+  pixel cache. The header carries `magick-signature=1951341353`; the cache is
+  8 bytes per pixel in blue, green, red, opacity order. The test checks this
+  app's MPC writer against the same layout.
+- `imagemagick/sample.xps` — a hand-built valid XPS package (ZIP with
+  `_rels/.rels`, `[Content_Types].xml`, `FixedDocumentSequence.fdseq`,
+  `Documents/1/FixedDocument.fdoc`, and `Documents/1/Pages/1.fpage`). Its
+  96×72-DIP fixed page draws a red full-page path and a blue path from
+  (24, 18) to (72, 54), so the test can check both the page size and two
+  known colours. Generated for this project, with no third-party content.
+- `imagemagick/sample.pfa` and `sample.pfb` — a hand-generated minimal
+  PostScript Type 1 font named `ConvertTest` with `.notdef`, `A`, `B`, and
+  `space`, in ASCII PFA and binary PFB form. The decoder renders an 800×480
+  specimen grid from the font's own charstrings; the test checks the size and
+  that glyph ink is present. Generated for this project.
 - `extra-images/` — generated from the same 16×12 source with no third-party
   media: `sample.dcm` is an 8-bit RGB Explicit VR Little Endian DICOM;
   `sample.dng`, `sample.dcr` and `sample.sti` are TIFF containers carrying an

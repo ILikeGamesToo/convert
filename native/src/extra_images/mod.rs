@@ -19,10 +19,14 @@ use image::DynamicImage;
 
 mod containers;
 mod crates;
+mod mpc;
+mod pcl;
+mod postscript;
 mod raw;
 #[cfg(test)]
 mod tests;
 mod text;
+mod xps;
 
 /// Decodes one of the extra formats, or returns `None` when the bytes are not
 /// one of them. `extension` is consulted for formats without a magic number.
@@ -41,6 +45,18 @@ pub(crate) fn decode(
     }
     if let Some(image) = text::decode(input, extension)? {
         return Ok(Some(image));
+    }
+    if matches!(extension, Some("eps" | "ps" | "epi")) {
+        return postscript::decode_ps(input, extension.unwrap_or("ps")).map(Some);
+    }
+    if matches!(extension, Some("pfa" | "pfb")) || postscript::is_type1(input) {
+        return postscript::decode_type1(input, extension.unwrap_or("pfa")).map(Some);
+    }
+    if extension == Some("xps") || xps::is_xps(input) {
+        return xps::decode(input).map(Some);
+    }
+    if extension == Some("pcl") || pcl::is_pcl(input) {
+        return pcl::decode(input).map(Some);
     }
     Ok(None)
 }
@@ -71,6 +87,9 @@ pub(crate) fn encode(
     }
     if let Some(bytes) = text::encode(&image, target, options)? {
         return Ok(Some(bytes));
+    }
+    if target == OutputFormat::Pcl {
+        return Ok(Some(pcl::encode(&image)));
     }
     Ok(None)
 }
@@ -108,6 +127,7 @@ pub(crate) fn is_extra_output(target: OutputFormat) -> bool {
             | OutputFormat::Ase
             | OutputFormat::Fits
             | OutputFormat::Ani
+            | OutputFormat::Pcl
     )
 }
 
@@ -187,7 +207,62 @@ pub(crate) fn sniff(bytes: &[u8]) -> Option<InputFormat> {
     if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"ACON" {
         return Some(InputFormat::Ani);
     }
+    if postscript::is_type1(bytes) {
+        return Some(if bytes.starts_with(&[0x80, 0x01]) {
+            InputFormat::Pfb
+        } else {
+            InputFormat::Pfa
+        });
+    }
+    if bytes.starts_with(b"%!") {
+        let head = &bytes[..bytes.len().min(1024)];
+        let eps = head.windows(4).any(|window| window == b"EPSF");
+        return Some(if eps {
+            InputFormat::Eps
+        } else {
+            InputFormat::Ps
+        });
+    }
+    if is_xps(bytes) {
+        return Some(InputFormat::Xps);
+    }
+    if pcl::is_pcl(bytes) {
+        return Some(InputFormat::Pcl);
+    }
     None
+}
+
+/// Renders every page of a PostScript, EPS or EPI document at 72 dpi.
+pub(crate) fn decode_ps_pages(
+    input: &[u8],
+    format: &str,
+) -> Result<Vec<DynamicImage>, ConvertError> {
+    postscript::decode_ps_pages(input, format)
+}
+
+/// Converts a PostScript, EPS or EPI document to PDF through `stet`.
+pub(crate) fn ps_to_pdf(input: &[u8], format: &str) -> Result<Vec<u8>, ConvertError> {
+    postscript::ps_to_pdf(input, format)
+}
+
+/// Encodes an image as an ImageMagick MPC header and its companion pixel cache.
+pub(crate) fn encode_mpc(image: &DynamicImage) -> Result<(Vec<u8>, Vec<u8>), ConvertError> {
+    mpc::encode(image)
+}
+
+/// Whether the bytes look like a Type 1 font (PFA or PFB).
+pub(crate) fn is_type1(input: &[u8]) -> bool {
+    postscript::is_type1(input)
+}
+
+/// Whether the bytes look like an XPS package.
+pub(crate) fn is_xps(input: &[u8]) -> bool {
+    xps::is_xps(input)
+}
+
+/// Whether the bytes look like a PCL 5 job.
+pub(crate) fn is_pcl(input: &[u8]) -> bool {
+    pcl::is_pcl(input)
 }
 
 pub(super) fn is_jp2(bytes: &[u8]) -> bool {

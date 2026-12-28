@@ -93,6 +93,9 @@ fn round_trips_every_new_output_format() {
         (OutputFormat::Fits, "fits", 16, 16, 0),
         (OutputFormat::Ani, "ani", 16, 16, 0),
         (OutputFormat::Pnm, "pnm", 16, 16, 0),
+        (OutputFormat::Ps, "ps", 16, 16, 2),
+        (OutputFormat::Epi, "epi", 16, 16, 2),
+        (OutputFormat::Pcl, "pcl", 16, 16, 0),
     ];
     for (target, extension, width, height, tolerance) in cases {
         let bytes = encode(&image, *target);
@@ -265,6 +268,13 @@ fn detects_extra_input_formats_from_files() {
         ("imagemagick/sample.rgb", InputFormat::Rgb),
         ("imagemagick/sample.jps", InputFormat::Jps),
         ("imagemagick/sample.pnm", InputFormat::Pnm),
+        ("imagemagick/sample.eps", InputFormat::Eps),
+        ("imagemagick/sample.ps", InputFormat::Ps),
+        ("imagemagick/sample.epi", InputFormat::Epi),
+        ("imagemagick/sample.pcl", InputFormat::Pcl),
+        ("imagemagick/sample.xps", InputFormat::Xps),
+        ("imagemagick/sample.pfa", InputFormat::Pfa),
+        ("imagemagick/sample.pfb", InputFormat::Pfb),
         ("extra-images/sample.dcm", InputFormat::Dcm),
         ("extra-images/sample.dng", InputFormat::Dng),
         ("extra-images/sample.dcr", InputFormat::Dcr),
@@ -363,6 +373,9 @@ fn converts_extra_formats_end_to_end() {
         (OutputFormat::Fits, 16, 16),
         (OutputFormat::Ani, 16, 16),
         (OutputFormat::Pnm, 16, 16),
+        (OutputFormat::Ps, 16, 16),
+        (OutputFormat::Epi, 16, 16),
+        (OutputFormat::Pcl, 16, 16),
     ];
     for (target, width, height) in targets {
         let converted = convert_bytes("sample.png", &png, *target).unwrap();
@@ -433,6 +446,12 @@ fn rejects_truncated_extra_formats() {
         ("krz", b"PK\x03\x04"),
         ("dng", b"II*\x00"),
         ("rgb", &[1]),
+        ("ps", b"%!PS"),
+        ("eps", b"%!PS-Adobe-3.0 EPSF-3.0"),
+        ("pcl", b"\x1bE"),
+        ("xps", b"PK\x03\x04"),
+        ("pfa", b"%!PS-AdobeFont"),
+        ("pfb", &[0x80, 0x01]),
     ];
     for (extension, bytes) in cases {
         let result = decode(bytes, extension);
@@ -442,4 +461,174 @@ fn rejects_truncated_extra_formats() {
             result.map(|image| (image.width(), image.height()))
         );
     }
+}
+
+#[test]
+fn decodes_postscript_fixtures() {
+    for (path, extension) in [
+        ("imagemagick/sample.eps", "eps"),
+        ("imagemagick/sample.ps", "ps"),
+        ("imagemagick/sample.epi", "epi"),
+    ] {
+        let bytes = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("testdata")
+                .join(path),
+        )
+        .unwrap();
+        let decoded = decode(&bytes, extension)
+            .unwrap_or_else(|error| panic!("{path} did not decode: {error}"));
+        assert_eq!(decoded.width(), 16, "{path} width");
+        assert_eq!(decoded.height(), 12, "{path} height");
+        let rgba = decoded.to_rgba8();
+        let first = rgba.get_pixel(0, 0).0;
+        let last = rgba.get_pixel(15, 11).0;
+        assert_ne!(first, last, "{path} decoded as a flat image");
+    }
+}
+
+#[test]
+fn decodes_type1_fonts_as_specimens() {
+    for (path, extension) in [
+        ("imagemagick/sample.pfa", "pfa"),
+        ("imagemagick/sample.pfb", "pfb"),
+    ] {
+        let bytes = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("testdata")
+                .join(path),
+        )
+        .unwrap();
+        let decoded = decode(&bytes, extension)
+            .unwrap_or_else(|error| panic!("{path} did not decode: {error}"));
+        assert_eq!(decoded.width(), 800, "{path} width");
+        assert_eq!(decoded.height(), 480, "{path} height");
+        let luma = decoded.to_luma8();
+        let dark = luma.pixels().filter(|pixel| pixel[0] < 128).count();
+        assert!(dark > 100, "{path} rendered no glyph ink");
+    }
+}
+
+#[test]
+fn decodes_xps_fixture() {
+    let bytes = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/imagemagick/sample.xps"),
+    )
+    .unwrap();
+    let decoded = decode(&bytes, "xps").unwrap();
+    assert_eq!(decoded.width(), 72);
+    assert_eq!(decoded.height(), 54);
+    let rgba = decoded.to_rgba8();
+    assert_eq!(rgba.get_pixel(0, 0).0, [255, 0, 0, 255]);
+    assert_eq!(rgba.get_pixel(36, 27).0, [0, 0, 255, 255]);
+}
+
+#[test]
+fn decodes_pcl_fixture_and_round_trips() {
+    let bytes = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/imagemagick/sample.pcl"),
+    )
+    .unwrap();
+    let decoded = decode(&bytes, "pcl").unwrap();
+    assert_eq!(decoded.width(), 16);
+    assert_eq!(decoded.height(), 12);
+    let rgba = decoded.to_rgba8();
+    let first = rgba.get_pixel(0, 0).0;
+    let last = rgba.get_pixel(15, 11).0;
+    assert_ne!(first, last);
+
+    let encoded = crate::extra_images::pcl::encode(&opaque_image());
+    let round = decode(&encoded, "pcl").unwrap();
+    assert_eq!(round.width(), 16);
+    assert_eq!(round.height(), 16);
+    assert_close(pixel(&round, 0, 0), pixel(&opaque_image(), 0, 0), 0, "pcl");
+}
+
+#[test]
+fn writes_mpc_header_and_cache_pair() {
+    let image = alpha_image();
+    let png = png_bytes(&image);
+    let files = convert_bytes("sample.png", &png, OutputFormat::Mpc).unwrap();
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0].name, std::path::PathBuf::from("sample.mpc"));
+    assert_eq!(files[1].name, std::path::PathBuf::from("sample.cache"));
+    let header = String::from_utf8(files[0].bytes.clone()).unwrap();
+    assert!(header.starts_with("id=MagickPixelCache\n"), "{header}");
+    assert!(header.contains("magick-signature=1951341353"), "{header}");
+    assert!(header.contains("columns=16  rows=16 depth=16"), "{header}");
+    assert!(header.contains("matte=True"), "{header}");
+    assert!(header.ends_with("\x0c\n:\x1a"), "{header:?}");
+    assert_eq!(files[1].bytes.len(), 16 * 16 * 8);
+    let offset = (8 * 16 + 8) * 8;
+    let cache = &files[1].bytes[offset..offset + 8];
+    assert_eq!(cache[0..2], (128_u16 * 257).to_le_bytes());
+    assert_eq!(cache[2..4], (136_u16 * 257).to_le_bytes());
+    assert_eq!(cache[4..6], (136_u16 * 257).to_le_bytes());
+    let opacity = u16::from_le_bytes(cache[6..8].try_into().unwrap());
+    assert_eq!(opacity, 65535 - 136 * 257);
+}
+
+#[test]
+fn converts_postscript_pcl_and_xps_inputs_end_to_end() {
+    let cases: &[(&str, &str, u32, u32)] = &[
+        ("sample.eps", "imagemagick/sample.eps", 16, 12),
+        ("sample.ps", "imagemagick/sample.ps", 16, 12),
+        ("sample.epi", "imagemagick/sample.epi", 16, 12),
+        ("sample.pcl", "imagemagick/sample.pcl", 16, 12),
+        ("sample.xps", "imagemagick/sample.xps", 72, 54),
+        ("sample.pfa", "imagemagick/sample.pfa", 800, 480),
+        ("sample.pfb", "imagemagick/sample.pfb", 800, 480),
+    ];
+    for (name, path, width, height) in cases {
+        let bytes = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("testdata")
+                .join(path),
+        )
+        .unwrap();
+        let converted = convert_bytes(name, &bytes, OutputFormat::Png).unwrap();
+        assert_eq!(converted.len(), 1, "{name}");
+        let decoded = image::load_from_memory(&converted[0].bytes).unwrap();
+        assert_eq!(decoded.width(), *width, "{name} width");
+        assert_eq!(decoded.height(), *height, "{name} height");
+    }
+}
+
+#[test]
+fn converts_postscript_inputs_to_pdf_and_ai() {
+    for extension in ["eps", "ps", "epi"] {
+        let bytes = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("testdata/imagemagick/sample.{extension}")),
+        )
+        .unwrap();
+        let name = format!("sample.{extension}");
+        for target in [OutputFormat::Pdf, OutputFormat::Ai] {
+            let converted = convert_bytes(&name, &bytes, target).unwrap();
+            assert_eq!(converted.len(), 1, "{name} -> {}", target.label());
+            assert!(
+                converted[0].bytes.starts_with(b"%PDF-"),
+                "{name} -> {}",
+                target.label()
+            );
+        }
+    }
+}
+
+#[test]
+fn converts_multi_page_postscript_to_numbered_images() {
+    let ps = b"%!PS-Adobe-3.0\n%%BoundingBox: 0 0 8 8\n%%Pages: 2\n%%EndComments\n8 8 scale\n1 0 0 setrgbcolor\n0 0 1 1 rectfill\nshowpage\n0 0 1 setrgbcolor\n0 0 1 1 rectfill\nshowpage\n%%EOF\n";
+    let files = convert_bytes("two.ps", ps, OutputFormat::Png).unwrap();
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0].name, std::path::PathBuf::from("two_0.png"));
+    assert_eq!(files[1].name, std::path::PathBuf::from("two_1.png"));
+}
+
+#[test]
+fn converts_pdf_to_mpc_pair() {
+    let pdf = crate::document::text_to_pdf(b"hello", ConversionOptions::default()).unwrap();
+    let files = convert_bytes("note.pdf", &pdf, OutputFormat::Mpc).unwrap();
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0].name, std::path::PathBuf::from("note_0.mpc"));
+    assert_eq!(files[1].name, std::path::PathBuf::from("note_0.cache"));
 }

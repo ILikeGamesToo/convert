@@ -175,7 +175,9 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // it under Category.ARCHIVE, so its category default is the zip icon.
         "jp2" | "j2k" | "j2c" | "jpc" | "jpm" | "jpt" | "jps" | "pcx" | "xpm" | "xbm" | "wbmp"
         | "vst" | "sgi" | "sf3" | "rgb" | "ras" | "ptif" | "pfm" | "pct" | "g3" | "group4"
-        | "dpx" | "ani" | "dcm" | "sti" | "mpo" => FormatIcon::Image,
+        | "dpx" | "ani" | "dcm" | "sti" | "mpo" | "ps" | "epi" | "xps" | "pcl" | "pfa" | "pfb" => {
+            FormatIcon::Image
+        }
         "krz" => FormatIcon::Zip,
         _ => return None,
     })
@@ -413,6 +415,13 @@ mod tests {
         assert_eq!(for_output(OutputFormat::Cur), FormatIcon::Image);
         assert_eq!(for_output(OutputFormat::Dds), FormatIcon::Image);
         assert_eq!(for_output(OutputFormat::Eps), FormatIcon::Image);
+        assert_eq!(for_output(OutputFormat::Ps), FormatIcon::Image);
+        assert_eq!(for_output(OutputFormat::Epi), FormatIcon::Image);
+        assert_eq!(for_output(OutputFormat::Pcl), FormatIcon::Image);
+        // The theme's extension table files `.mpc` under Musepack audio, so
+        // the site draws the audio icon for the extension before MIME or
+        // category fallback can run.
+        assert_eq!(for_output(OutputFormat::Mpc), FormatIcon::Audio);
         assert_eq!(for_output(OutputFormat::Icns), FormatIcon::Image);
         assert_eq!(for_output(OutputFormat::Xlsx), FormatIcon::Table);
         assert_eq!(for_output(OutputFormat::Bbcode), FormatIcon::Document);
@@ -544,5 +553,12 @@ mod tests {
         assert_eq!(for_input(InputFormat::Aac), FormatIcon::Audio);
         assert_eq!(for_input(InputFormat::Dds), FormatIcon::Image);
         assert_eq!(for_input(InputFormat::Jng), FormatIcon::Image);
+        assert_eq!(for_input(InputFormat::Eps), FormatIcon::Image);
+        assert_eq!(for_input(InputFormat::Ps), FormatIcon::Image);
+        assert_eq!(for_input(InputFormat::Epi), FormatIcon::Image);
+        assert_eq!(for_input(InputFormat::Xps), FormatIcon::Image);
+        assert_eq!(for_input(InputFormat::Pcl), FormatIcon::Image);
+        assert_eq!(for_input(InputFormat::Pfa), FormatIcon::Image);
+        assert_eq!(for_input(InputFormat::Pfb), FormatIcon::Image);
     }
 }

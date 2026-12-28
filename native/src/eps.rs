@@ -10,15 +10,47 @@ use image::DynamicImage;
 use std::fmt::Write as _;
 
 pub(crate) fn encode(image: &DynamicImage) -> Vec<u8> {
+    encode_document(image, DocumentKind::Eps)
+}
+
+pub(crate) fn encode_ps(image: &DynamicImage) -> Vec<u8> {
+    encode_document(image, DocumentKind::Ps)
+}
+
+pub(crate) fn encode_epi(image: &DynamicImage) -> Vec<u8> {
+    encode_document(image, DocumentKind::Epi)
+}
+
+#[derive(Clone, Copy)]
+enum DocumentKind {
+    Eps,
+    Ps,
+    Epi,
+}
+
+fn encode_document(image: &DynamicImage, kind: DocumentKind) -> Vec<u8> {
     let rgb = image.to_rgb8();
     let width = rgb.width();
     let height = rgb.height();
     let mut output = String::new();
-    let _ = writeln!(output, "%!PS-Adobe-3.0 EPSF-3.0");
+    match kind {
+        DocumentKind::Ps => {
+            let _ = writeln!(output, "%!PS-Adobe-3.0");
+        }
+        DocumentKind::Eps | DocumentKind::Epi => {
+            let _ = writeln!(output, "%!PS-Adobe-3.0 EPSF-3.0");
+        }
+    }
     let _ = writeln!(output, "%%BoundingBox: 0 0 {width} {height}");
     let _ = writeln!(output, "%%HiResBoundingBox: 0 0 {width} {height}");
     let _ = writeln!(output, "%%Pages: 1");
     let _ = writeln!(output, "%%EndComments");
+    if matches!(kind, DocumentKind::Ps) {
+        let _ = writeln!(output, "<< /PageSize [{width} {height}] >> setpagedevice");
+    }
+    if matches!(kind, DocumentKind::Epi) {
+        write_preview(&mut output, &rgb);
+    }
     let _ = writeln!(output, "gsave");
     let _ = writeln!(output, "{width} {height} scale");
     let _ = writeln!(
@@ -43,6 +75,39 @@ pub(crate) fn encode(image: &DynamicImage) -> Vec<u8> {
     let _ = writeln!(output, "showpage");
     let _ = writeln!(output, "%%EOF");
     output.into_bytes()
+}
+
+fn write_preview(output: &mut String, rgb: &image::RgbImage) {
+    let width = rgb.width();
+    let height = rgb.height();
+    let row_bytes = (width as usize).div_ceil(8);
+    let _ = writeln!(output, "%%BeginPreview: {width} {height} 1 1");
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    for y in 0..height {
+        output.push('%');
+        output.push(' ');
+        for byte_index in 0..row_bytes {
+            let mut byte = 0_u8;
+            for bit in 0..8 {
+                let x = byte_index * 8 + bit;
+                if x >= width as usize {
+                    break;
+                }
+                let pixel = rgb.get_pixel(x as u32, y);
+                let luma = (u16::from(pixel[0]) * 77
+                    + u16::from(pixel[1]) * 150
+                    + u16::from(pixel[2]) * 29)
+                    / 256;
+                if luma >= 128 {
+                    byte |= 1 << (7 - bit);
+                }
+            }
+            output.push(HEX[(byte >> 4) as usize] as char);
+            output.push(HEX[(byte & 0x0f) as usize] as char);
+        }
+        output.push('\n');
+    }
+    let _ = writeln!(output, "%%EndPreview");
 }
 
 #[cfg(test)]

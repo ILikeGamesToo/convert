@@ -122,6 +122,14 @@ pub enum OutputFormat {
     Ai,
     /// Encapsulated PostScript with a raster RGB image.
     Eps,
+    /// PostScript document with a raster RGB image.
+    Ps,
+    /// Encapsulated PostScript Interchange with a raster RGB image and preview.
+    Epi,
+    /// PCL 5e raster graphics.
+    Pcl,
+    /// ImageMagick pixel cache header; the pixels live in a companion `.cache`.
+    Mpc,
     /// LaTeX source document.
     Latex,
     /// Rich Text Format document.
@@ -274,7 +282,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 245] = [
+    pub const ALL: [Self; 249] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -346,6 +354,10 @@ impl OutputFormat {
         Self::Xlsx,
         Self::Ai,
         Self::Eps,
+        Self::Ps,
+        Self::Epi,
+        Self::Pcl,
+        Self::Mpc,
         Self::Latex,
         Self::Rtf,
         Self::Bbcode,
@@ -595,6 +607,10 @@ impl OutputFormat {
             Self::Xlsx => "Excel workbook",
             Self::Ai => "Adobe Illustrator (PDF-compatible)",
             Self::Eps => "Encapsulated PostScript",
+            Self::Ps => "PostScript document",
+            Self::Epi => "Encapsulated PostScript Interchange",
+            Self::Pcl => "PCL 5e raster graphics",
+            Self::Mpc => "ImageMagick pixel cache",
             Self::Latex => "LaTeX document",
             Self::Rtf => "Rich Text Format document",
             Self::Bbcode => "BBCode markup",
@@ -703,6 +719,10 @@ impl OutputFormat {
                     | Self::Icns
                     | Self::Cur
                     | Self::Eps
+                    | Self::Ps
+                    | Self::Epi
+                    | Self::Pcl
+                    | Self::Mpc
                     | Self::Exr
                     | Self::Jp2
                     | Self::J2k
@@ -844,6 +864,9 @@ impl OutputFormat {
                 | Self::Pdf
                 | Self::Gif87
                 | Self::Eps
+                | Self::Ps
+                | Self::Epi
+                | Self::Pcl
                 | Self::Pnm
                 | Self::G3
                 | Self::Group4
@@ -929,6 +952,10 @@ impl OutputFormat {
             Self::Xlsx => "xlsx",
             Self::Ai => "ai",
             Self::Eps => "eps",
+            Self::Ps => "ps",
+            Self::Epi => "epi",
+            Self::Pcl => "pcl",
+            Self::Mpc => "mpc",
             Self::Latex => "tex",
             Self::Rtf => "rtf",
             Self::Bbcode => "bbcode",
@@ -1180,7 +1207,11 @@ impl OutputFormat {
             | Self::Ase
             | Self::Fits
             | Self::Ani
-            | Self::Pnm => {
+            | Self::Pnm
+            | Self::Ps
+            | Self::Epi
+            | Self::Pcl
+            | Self::Mpc => {
                 is_image_input_extension(&extension)
                     || is_pdf_extension(&extension)
                     || is_office_extension(&extension)
@@ -1592,6 +1623,60 @@ mod tests {
             .unwrap();
         assert_eq!(any.outputs.first(), Some(&OutputFormat::Zip));
     }
+    #[test]
+    fn registers_postscript_pcl_and_mpc_formats() {
+        assert_eq!(OutputFormat::Ps.extension(), "ps");
+        assert_eq!(OutputFormat::Epi.extension(), "epi");
+        assert_eq!(OutputFormat::Pcl.extension(), "pcl");
+        assert_eq!(OutputFormat::Mpc.extension(), "mpc");
+        assert_eq!(OutputFormat::from_extension("ps"), Some(OutputFormat::Ps));
+        assert_eq!(OutputFormat::from_extension("epi"), Some(OutputFormat::Epi));
+        assert_eq!(OutputFormat::from_extension("pcl"), Some(OutputFormat::Pcl));
+        assert_eq!(OutputFormat::from_extension("mpc"), Some(OutputFormat::Mpc));
+        for target in [
+            OutputFormat::Ps,
+            OutputFormat::Epi,
+            OutputFormat::Pcl,
+            OutputFormat::Mpc,
+        ] {
+            assert!(target.is_image_target(), "{}", target.label());
+            assert!(target.supports_input("photo.png"), "{}", target.label());
+            assert!(target.supports_input("report.pdf"), "{}", target.label());
+            assert!(target.supports_input("notes.txt"), "{}", target.label());
+            assert!(!target.supports_input("song.mp3"), "{}", target.label());
+        }
+        let registry = native_format_registry();
+        for (input, extension) in [
+            (input_format::InputFormat::Eps, "eps"),
+            (input_format::InputFormat::Ps, "ps"),
+            (input_format::InputFormat::Epi, "epi"),
+            (input_format::InputFormat::Xps, "xps"),
+            (input_format::InputFormat::Pcl, "pcl"),
+            (input_format::InputFormat::Pfa, "pfa"),
+            (input_format::InputFormat::Pfb, "pfb"),
+        ] {
+            let handler = registry
+                .iter()
+                .find(|handler| handler.input == input)
+                .unwrap_or_else(|| panic!("{extension} is missing from the registry"));
+            assert_eq!(handler.canonical_extension, Some(extension));
+            for target in [
+                OutputFormat::Png,
+                OutputFormat::Pdf,
+                OutputFormat::Ps,
+                OutputFormat::Epi,
+                OutputFormat::Pcl,
+                OutputFormat::Mpc,
+            ] {
+                assert!(
+                    handler.outputs.contains(&target),
+                    "{extension} does not offer {}",
+                    target.label()
+                );
+            }
+        }
+    }
+
     #[test]
     fn recognizes_the_new_input_formats() {
         assert!(OutputFormat::Png.supports_input("icon.svg"));
@@ -2346,7 +2431,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 245);
+        assert_eq!(OutputFormat::ALL.len(), 249);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

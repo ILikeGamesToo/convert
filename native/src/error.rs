@@ -198,6 +198,8 @@ pub enum ConvertError {
     EbookFormatDeferred { format: &'static str },
     #[error("could not write the EPUB: {0}")]
     EbookWrite(String),
+    #[error("the MPC format writes a .mpc header and a .cache pixel file together")]
+    MpcPair,
     #[error("the ebook holds {count} entries, more than the {max}-entry limit")]
     EbookTooManyEntries { count: usize, max: usize },
     #[error("the ebook expands to more than {max} bytes")]

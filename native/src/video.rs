@@ -2098,6 +2098,19 @@ pub(crate) fn extract_video_frame(
         return Err(ConvertError::FfmpegEmptyOutput);
     }
     let image = image::load_from_memory(&output.stdout)?;
+    if target == OutputFormat::Mpc {
+        let (mpc, cache) = crate::extra_images::encode_mpc(&image)?;
+        return Ok(vec![
+            ConvertedFile {
+                name: output_name(input_name, "mpc"),
+                bytes: mpc,
+            },
+            ConvertedFile {
+                name: output_name(input_name, "cache"),
+                bytes: cache,
+            },
+        ]);
+    }
     let bytes = encode_image(image, target, options)?;
     Ok(vec![ConvertedFile {
         name: output_name(input_name, target.extension()),
