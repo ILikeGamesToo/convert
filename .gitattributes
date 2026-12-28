@@ -1,3 +1,12 @@
 recipe/** -text
 scripts/build/base.Dockerfile -text
 scripts/build/prebuild.sh -text
+native/testdata/imagemagick/sample.ps -text
+native/testdata/imagemagick/sample.eps -text
+native/testdata/imagemagick/sample.epi -text
+native/testdata/imagemagick/sample.pcl -text
+native/testdata/imagemagick/sample.mpc -text
+native/testdata/imagemagick/sample.cache -text
+native/testdata/imagemagick/sample.xps -text
+native/testdata/imagemagick/sample.pfa -text
+native/testdata/imagemagick/sample.pfb -text
