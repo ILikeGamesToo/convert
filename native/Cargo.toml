@@ -253,6 +253,11 @@ visioncortex = "0.8.8"
 vtracer = "0.6.5"
 # Wireless Bitmap (WBMP) and X BitMap (XBM) monochrome images, both pure Rust.
 wbmp = "0.1"
+# Windows Imaging Format (`.wim`) archives, written in pure Rust with
+# `ms-compress` for the codecs. The crate is LGPL-2.1-or-later OR
+# GPL-3.0-or-later; LGPL-2.1-or-later is used here, which LGPL 2.1 allows
+# combining into the app's GPL-2.0-or-later.
+wim-format = "0.1.1"
 webbrowser = "1.2"
 # GIMP XCF project files, read in pure Rust (Unlicense).
 xcf-rs = "0.5"

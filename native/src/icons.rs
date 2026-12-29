@@ -203,7 +203,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "jp2" | "j2k" | "j2c" | "jpc" | "jpm" | "jpt" | "jps" | "pcx" | "xpm" | "xbm" | "wbmp"
         | "vst" | "sgi" | "sf3" | "rgb" | "ras" | "ptif" | "pfm" | "pct" | "g3" | "group4"
         | "dpx" | "ani" | "dcm" | "sti" | "mpo" | "ps" | "epi" | "xps" | "pcl" | "pfa" | "pfb"
-        | "vtf" | "rgba" | "apf" | "otb" | "jxr" => FormatIcon::Image,
+        | "vtf" | "rgba" | "apf" | "otb" | "jxr" | "pwg" => FormatIcon::Image,
         "krz" | "wad" | "ic" | "gmd2" => FormatIcon::Zip,
         "mbr" | "gpt" => FormatIcon::Disc,
         _ => return None,

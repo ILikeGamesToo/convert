@@ -504,7 +504,8 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Fits
         | OutputFormat::Ani
         | OutputFormat::Pnm
-        | OutputFormat::Pkm => FormatCategory::Image,
+        | OutputFormat::Pkm
+        | OutputFormat::Pwg => FormatCategory::Image,
         OutputFormat::Pdf
         | OutputFormat::Pclm
         | OutputFormat::Ai
@@ -618,6 +619,7 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Brarchive
         | OutputFormat::Cbt
         | OutputFormat::Cb7
+        | OutputFormat::Wim
         | OutputFormat::SevenZip
         | OutputFormat::Bz2
         | OutputFormat::Xz
@@ -993,6 +995,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Pkm => "PKM",
         OutputFormat::Pdf => "PDF",
         OutputFormat::Pclm => "PCLM",
+        OutputFormat::Pwg => "PWG",
         OutputFormat::Ai => "AI",
         OutputFormat::Latex => "TEX",
         OutputFormat::Rtf => "RTF",
@@ -1047,6 +1050,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Brarchive => "BRARCHIVE",
         OutputFormat::Cbt => "CBT",
         OutputFormat::Cb7 => "CB7",
+        OutputFormat::Wim => "WIM",
         OutputFormat::SevenZip => "7Z",
         OutputFormat::Bz2 => "BZ2",
         OutputFormat::Xz => "XZ",
@@ -1242,6 +1246,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Pkm => "Portable arbitrary map (CMYK)",
         OutputFormat::Pdf => "Portable Document Format",
         OutputFormat::Pclm => "PCLm printer raster document",
+        OutputFormat::Pwg => "PWG printer raster document",
         OutputFormat::Ai => "Adobe Illustrator CS2",
         OutputFormat::Latex => "LaTeX",
         OutputFormat::Rtf => "Rich Text Format",
@@ -1296,6 +1301,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Brarchive => "Minecraft Bedrock archive",
         OutputFormat::Cbt => "Comic book archive (CBT)",
         OutputFormat::Cb7 => "Comic book archive (CB7)",
+        OutputFormat::Wim => "Windows Imaging Format archive",
         OutputFormat::Mp4 => "MPEG-4 Part 14",
         OutputFormat::Webm => "Matroska / WebM / webm",
         OutputFormat::Mov => "QuickTime / MOV",
@@ -1432,7 +1438,7 @@ fn format_description(format: OutputFormat) -> &'static str {
     }
 }
 
-const ARCHIVE_TARGETS: [OutputFormat; 8] = [
+const ARCHIVE_TARGETS: [OutputFormat; 9] = [
     OutputFormat::Zip,
     OutputFormat::Tar,
     OutputFormat::TarGz,
@@ -1441,6 +1447,7 @@ const ARCHIVE_TARGETS: [OutputFormat; 8] = [
     OutputFormat::Bz2,
     OutputFormat::Xz,
     OutputFormat::Lzh,
+    OutputFormat::Wim,
 ];
 
 fn available_targets(input_format: Option<InputFormat>) -> Vec<OutputFormat> {
@@ -1683,7 +1690,7 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
                 || options.audio_track.is_some()
                 || options.mp3_bitrate != ConversionOptions::DEFAULT_MP3_BITRATE
         }
-        OutputFormat::Pdf | OutputFormat::Pclm => {
+        OutputFormat::Pdf | OutputFormat::Pclm | OutputFormat::Pwg => {
             options.pdf_page_size != ConversionOptions::DEFAULT_PDF_PAGE_SIZE
                 || options.pdf_orientation != ConversionOptions::DEFAULT_PDF_ORIENTATION
                 || options.pdf_image_fit != ConversionOptions::DEFAULT_PDF_IMAGE_FIT
@@ -2781,7 +2788,7 @@ impl ConvertApp {
                     .is_some_and(|extension| audio_container_setting_applies(target, extension));
                 video_settings(ui, &mut self.conversion_options, target, audio_container);
             }
-            OutputFormat::Pdf | OutputFormat::Pclm => {
+            OutputFormat::Pdf | OutputFormat::Pclm | OutputFormat::Pwg => {
                 let input_format = self.effective_input_format();
                 if matches!(input_format, Some(InputFormat::Pptx)) {
                     settings_section_heading(ui, "Page", Some("Slides keep their own page size."));
@@ -5037,6 +5044,7 @@ fn planned_step_total(inputs: &[PathBuf], target: OutputFormat) -> usize {
             | OutputFormat::Cbt
             | OutputFormat::Cb7
             | OutputFormat::Brarchive
+            | OutputFormat::Wim
             | OutputFormat::SevenZip
             | OutputFormat::Bz2
             | OutputFormat::Xz
@@ -5080,6 +5088,7 @@ fn convert_to_directory(
             | OutputFormat::Cbt
             | OutputFormat::Cb7
             | OutputFormat::Brarchive
+            | OutputFormat::Wim
             | OutputFormat::SevenZip
             | OutputFormat::Bz2
             | OutputFormat::Xz
@@ -6852,6 +6861,7 @@ fn main() {
             OutputFormat::Farbfeld,
             OutputFormat::Pdf,
             OutputFormat::Pclm,
+            OutputFormat::Pwg,
             OutputFormat::Text,
             OutputFormat::Mp4,
             OutputFormat::Webm,
@@ -6921,6 +6931,7 @@ fn main() {
             OutputFormat::Pnm,
             OutputFormat::Pkm,
             OutputFormat::Brarchive,
+            OutputFormat::Wim,
             OutputFormat::Rgba,
             OutputFormat::Apf,
             OutputFormat::Otb,
@@ -6952,6 +6963,7 @@ fn main() {
                 OutputFormat::Farbfeld,
                 OutputFormat::Pdf,
                 OutputFormat::Pclm,
+                OutputFormat::Pwg,
                 OutputFormat::Text,
                 OutputFormat::TextUtf8NoBom,
                 OutputFormat::TextUtf8Bom,
@@ -7080,11 +7092,12 @@ fn main() {
                 OutputFormat::Brarchive,
                 OutputFormat::Cbt,
                 OutputFormat::Cb7,
+                OutputFormat::Wim,
                 OutputFormat::Rgba,
                 OutputFormat::Apf,
                 OutputFormat::Otb,
                 OutputFormat::Ic,
-                OutputFormat::Lzh
+                OutputFormat::Lzh,
             ]
         );
     }
@@ -7112,6 +7125,7 @@ fn main() {
             [
                 OutputFormat::Pdf,
                 OutputFormat::Pclm,
+                OutputFormat::Pwg,
                 OutputFormat::Text,
                 OutputFormat::TextUtf8NoBom,
                 OutputFormat::TextUtf8Bom,
@@ -7169,6 +7183,7 @@ fn main() {
                 OutputFormat::Brarchive,
                 OutputFormat::Cbt,
                 OutputFormat::Cb7,
+                OutputFormat::Wim,
                 OutputFormat::Lzh,
             ]
         );
@@ -7195,6 +7210,7 @@ fn main() {
                 OutputFormat::Hdr,
                 OutputFormat::Farbfeld,
                 OutputFormat::Pclm,
+                OutputFormat::Pwg,
                 OutputFormat::Text,
                 OutputFormat::TextUtf8NoBom,
                 OutputFormat::TextUtf8Bom,
@@ -7304,10 +7320,11 @@ fn main() {
                 OutputFormat::Brarchive,
                 OutputFormat::Cbt,
                 OutputFormat::Cb7,
+                OutputFormat::Wim,
                 OutputFormat::Rgba,
                 OutputFormat::Apf,
                 OutputFormat::Otb,
-                OutputFormat::Lzh
+                OutputFormat::Lzh,
             ]
         );
     }
@@ -7342,6 +7359,7 @@ fn main() {
             OutputFormat::Farbfeld,
             OutputFormat::Pdf,
             OutputFormat::Pclm,
+            OutputFormat::Pwg,
             OutputFormat::Text,
             OutputFormat::Mp4,
             OutputFormat::Webm,
@@ -7411,6 +7429,7 @@ fn main() {
             OutputFormat::Pnm,
             OutputFormat::Pkm,
             OutputFormat::Brarchive,
+            OutputFormat::Wim,
             OutputFormat::Rgba,
             OutputFormat::Apf,
             OutputFormat::Otb,
@@ -7439,7 +7458,8 @@ fn main() {
                 OutputFormat::SevenZip,
                 OutputFormat::Bz2,
                 OutputFormat::Xz,
-                OutputFormat::Lzh
+                OutputFormat::Lzh,
+                OutputFormat::Wim,
             ]
         );
     }
@@ -7456,7 +7476,8 @@ fn main() {
                 OutputFormat::SevenZip,
                 OutputFormat::Bz2,
                 OutputFormat::Xz,
-                OutputFormat::Lzh
+                OutputFormat::Lzh,
+                OutputFormat::Wim,
             ]
         );
     }
@@ -7477,8 +7498,9 @@ fn main() {
                 OutputFormat::Brarchive,
                 OutputFormat::Cbt,
                 OutputFormat::Cb7,
+                OutputFormat::Wim,
                 OutputFormat::Sb3,
-                OutputFormat::Lzh
+                OutputFormat::Lzh,
             ]
         );
     }
@@ -7499,8 +7521,9 @@ fn main() {
                 OutputFormat::Brarchive,
                 OutputFormat::Cbt,
                 OutputFormat::Cb7,
+                OutputFormat::Wim,
                 OutputFormat::Sb3,
-                OutputFormat::Lzh
+                OutputFormat::Lzh,
             ]
         );
     }
@@ -7522,6 +7545,7 @@ fn main() {
                     OutputFormat::Brarchive,
                     OutputFormat::Cbt,
                     OutputFormat::Cb7,
+                    OutputFormat::Wim,
                     OutputFormat::Lzh
                 ]
             );
@@ -7954,6 +7978,7 @@ fn main() {
             ]);
             expected.extend(ffmpeg_audio_targets());
             expected.push(OutputFormat::Brarchive);
+            expected.push(OutputFormat::Wim);
             expected.push(OutputFormat::Flo);
             expected.push(OutputFormat::Lzh);
             assert_eq!(available_targets(Some(input)), expected, "{input:?}");
@@ -7977,6 +8002,7 @@ fn main() {
             ]);
             expected.extend(ffmpeg_audio_targets());
             expected.push(OutputFormat::Brarchive);
+            expected.push(OutputFormat::Wim);
             expected.push(OutputFormat::Flo);
             expected.push(OutputFormat::Lzh);
             assert_eq!(available_targets(Some(input)), expected, "{input:?}");
@@ -7992,6 +8018,7 @@ fn main() {
             OutputFormat::Gif,
             OutputFormat::Pdf,
             OutputFormat::Pclm,
+            OutputFormat::Pwg,
             OutputFormat::Wav,
             OutputFormat::Flac,
             OutputFormat::Aiff,
@@ -8057,6 +8084,7 @@ fn main() {
         ];
         expected.extend(ffmpeg_targets());
         expected.push(OutputFormat::Brarchive);
+        expected.push(OutputFormat::Wim);
         expected.push(OutputFormat::Flo);
         expected.push(OutputFormat::Lzh);
         assert_eq!(available_targets(Some(InputFormat::Video)), expected);
@@ -8294,6 +8322,7 @@ fn main() {
             OutputFormat::Gif,
             OutputFormat::Pdf,
             OutputFormat::Pclm,
+            OutputFormat::Pwg,
             OutputFormat::Text,
             OutputFormat::Csv,
             OutputFormat::Json,
@@ -8364,6 +8393,7 @@ fn main() {
             OutputFormat::Pbf,
             OutputFormat::Lang,
             OutputFormat::Brarchive,
+            OutputFormat::Wim,
             OutputFormat::Lzh,
         ];
         for input in [InputFormat::Yaml, InputFormat::Toml] {
@@ -8406,6 +8436,7 @@ fn main() {
         ];
         expected.extend(ffmpeg_audio_targets());
         expected.push(OutputFormat::Brarchive);
+        expected.push(OutputFormat::Wim);
         expected.push(OutputFormat::Flo);
         expected.push(OutputFormat::Lzh);
         assert_eq!(available_targets(app.effective_input_format()), expected);

@@ -219,6 +219,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     assert!(pdf_outputs.contains(&"docx"), "{pdf}");
     assert!(pdf_outputs.contains(&"pptx"), "{pdf}");
     assert!(pdf_outputs.contains(&"epub"), "{pdf}");
+    assert!(pdf_outputs.contains(&"pwg"), "{pdf}");
     let epub = stdout
         .lines()
         .find(|line| line.starts_with("Electronic Publication\tepub\t"))
@@ -249,6 +250,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     let raster_outputs: Vec<&str> = raster.split('\t').nth(2).unwrap().split(',').collect();
     assert!(raster_outputs.contains(&"svg"), "{raster}");
     assert!(raster_outputs.contains(&"svgz"), "{raster}");
+    assert!(raster_outputs.contains(&"pwg"), "{raster}");
     assert!(pdf_outputs.contains(&"svg"), "{pdf}");
     assert!(pdf_outputs.contains(&"svgz"), "{pdf}");
     let font = stdout
@@ -264,7 +266,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
         .unwrap_or_else(|| panic!("the archive row is missing from\n{stdout}"));
     let archive_outputs: Vec<&str> = archive.split('\t').nth(2).unwrap().split(',').collect();
     assert!(!archive_outputs.contains(&"files"), "{archive}");
-    for target in ["7z", "bz2", "xz"] {
+    for target in ["7z", "bz2", "xz", "wim"] {
         assert!(archive_outputs.contains(&target), "{archive}");
     }
     for (row, targets) in [
