@@ -123,6 +123,28 @@ image = { version = "0.25", default-features = false, features = [
 ] }
 # ISO 9660 disc images (`.iso` input), pure Rust (MIT).
 iso9660_simple = "0.3"
+# Filesystem images, all read in pure Rust with no kernel driver, FUSE mount or C
+# library: the site's 7-Zip handler lists them as inputs only, so each one re-packs
+# its files into the archive targets.
+# ext2/ext3/ext4 (`.ext` input), MIT OR Apache-2.0.
+ext4-view = { version = "1.0.0", features = ["std"] }
+# FAT12/FAT16/FAT32 (`.fat` input), MIT. `chrono` is left off: archive entries do
+# not carry timestamps.
+fatfs = { version = "0.3.6", default-features = false, features = ["std", "alloc"] }
+# NTFS (`.ntfs` input), MIT OR Apache-2.0.
+ntfs = "0.4.0"
+# HFS+ and HFSX (`.hfs` input), MIT. Classic HFS is refused unless it wraps HFS+.
+hfsplus = "0.7.0"
+# APFS containers (`.apfs` input), MIT. Encrypted volumes are refused.
+apfs = "0.6.0"
+# UDF discs and images (`.udf` input), Apache-2.0. Physical partitions are read;
+# VAT, sparable and metadata partitions are refused with a clear message.
+udf-core = "0.2.0"
+# SquashFS 4.0 (`.squashfs` input) and CramFS (`.cramfs` input), MIT. `pure-zstd`
+# keeps Zstandard decoding in Rust; the default feature would bind C libzstd.
+fs-squashfs = { version = "0.3.1", default-features = false, features = ["pure-zstd"] }
+# The shared filesystem traits fs-squashfs implements (MIT).
+disk-core = { version = "0.3", features = ["fs"] }
 # 3D model formats: STL read/write (`stl_io`, MIT), OBJ read (`tobj`, MIT),
 # glTF/GLB read (`gltf`, MIT OR Apache-2.0) and PLY read (`ply-rs`, MIT; its
 # writer has a list-length bug, so PLY output is a direct binary encoder).
