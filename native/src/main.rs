@@ -57,6 +57,8 @@ const FORMAT_LIST_SCROLLBAR_GUTTER: f32 = 15.0;
 const FORMAT_CARD_MIN_WIDTH: f32 = 200.0;
 const FORMAT_GRID_GAP: f32 = 8.0;
 const FORMAT_GRID_HEADING_GAP: f32 = 10.0;
+const DEFAULT_WINDOW_SIZE: [f32; 2] = [767.0, 675.0];
+const MIN_WINDOW_SIZE: [f32; 2] = [600.0, 600.0];
 const HOME_CARD_HEIGHT: f32 = 354.36;
 const HOME_FOOTER_HEIGHT: f32 = 27.78;
 const APP_ID: &str = "Convert to it!";
@@ -92,9 +94,18 @@ fn main() -> eframe::Result<()> {
 fn native_options(persistence_path: Option<PathBuf>) -> eframe::NativeOptions {
     eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([767.0, 675.0])
-            .with_min_inner_size([600.0, 600.0]),
+            .with_inner_size(DEFAULT_WINDOW_SIZE)
+            .with_min_inner_size(MIN_WINDOW_SIZE),
         persistence_path,
+        persist_window: false,
+        window_builder: Some(Box::new(|mut viewport| {
+            viewport.position = None;
+            viewport
+                .with_inner_size(DEFAULT_WINDOW_SIZE)
+                .with_min_inner_size(MIN_WINDOW_SIZE)
+                .with_maximized(false)
+                .with_fullscreen(false)
+        })),
         ..Default::default()
     }
 }
@@ -5573,7 +5584,7 @@ mod tests {
         for (width, height, expected_columns) in [
             (560.0, 600.0, 1),
             (600.0, 600.0, 2),
-            (767.0, 675.0, 3),
+            (DEFAULT_WINDOW_SIZE[0], DEFAULT_WINDOW_SIZE[1], 3),
             (1000.0, 700.0, 4),
             (1280.0, 800.0, 5),
             (1920.0, 1080.0, 9),
@@ -6668,6 +6679,38 @@ fn main() {
         ));
         let options = native_options(Some(path.clone()));
         assert_eq!(options.persistence_path, Some(path));
+    }
+
+    #[test]
+    fn production_native_options_open_at_the_default_window_size() {
+        let options = native_options(None);
+        assert!(!options.persist_window);
+        assert_eq!(
+            options.viewport.inner_size,
+            Some(egui::vec2(DEFAULT_WINDOW_SIZE[0], DEFAULT_WINDOW_SIZE[1]))
+        );
+        let hook = options
+            .window_builder
+            .expect("native options should force the startup window");
+        let restored = egui::ViewportBuilder::default()
+            .with_title(APP_ID)
+            .with_inner_size([1920.0, 1080.0])
+            .with_position(egui::pos2(0.0, 0.0))
+            .with_maximized(true)
+            .with_fullscreen(true);
+        let viewport = hook(restored);
+        assert_eq!(
+            viewport.inner_size,
+            Some(egui::vec2(DEFAULT_WINDOW_SIZE[0], DEFAULT_WINDOW_SIZE[1]))
+        );
+        assert_eq!(
+            viewport.min_inner_size,
+            Some(egui::vec2(MIN_WINDOW_SIZE[0], MIN_WINDOW_SIZE[1]))
+        );
+        assert_eq!(viewport.maximized, Some(false));
+        assert_eq!(viewport.fullscreen, Some(false));
+        assert_eq!(viewport.position, None);
+        assert_eq!(viewport.title.as_deref(), Some(APP_ID));
     }
 
     #[test]
