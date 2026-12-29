@@ -34,6 +34,8 @@ pub enum OutputFormat {
     Pdf,
     /// PCLm printer raster document, a PDF 1.4 subset of image strips.
     Pclm,
+    /// PWG raster printer document, a multi-page CUPS raster stream.
+    Pwg,
     Text,
     TextUtf8NoBom,
     TextUtf8Bom,
@@ -350,6 +352,8 @@ pub enum OutputFormat {
     Cbt,
     /// Comic book archive in a 7z container.
     Cb7,
+    /// Windows Imaging Format archive.
+    Wim,
     /// Raw RGBA samples.
     Rgba,
     /// Aperture Picture Format.
@@ -425,7 +429,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 320] = [
+    pub const ALL: [Self; 322] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -443,6 +447,7 @@ impl OutputFormat {
         Self::Farbfeld,
         Self::Pdf,
         Self::Pclm,
+        Self::Pwg,
         Self::Text,
         Self::TextUtf8NoBom,
         Self::TextUtf8Bom,
@@ -710,6 +715,7 @@ impl OutputFormat {
         Self::Brarchive,
         Self::Cbt,
         Self::Cb7,
+        Self::Wim,
         Self::Rgba,
         Self::Apf,
         Self::Otb,
@@ -767,6 +773,7 @@ impl OutputFormat {
             Self::Farbfeld => "Farbfeld image",
             Self::Pdf => "Portable Document Format",
             Self::Pclm => "PCLm raster",
+            Self::Pwg => "PWG raster",
             Self::Text => "Plain Text",
             Self::TextUtf8NoBom => "Plain Text (UTF-8 without BOM)",
             Self::TextUtf8Bom => "Plain Text (UTF-8 with BOM)",
@@ -949,6 +956,7 @@ impl OutputFormat {
             Self::Brarchive => "Minecraft Bedrock archive",
             Self::Cbt => "Comic book archive (CBT)",
             Self::Cb7 => "Comic book archive (CB7)",
+            Self::Wim => "WIM archive",
             Self::Rgba => "Raw RGBA image",
             Self::Apf => "Aperture Picture Format",
             Self::Otb => "Over The Air bitmap",
@@ -1199,6 +1207,7 @@ impl OutputFormat {
             Self::Farbfeld => "ff",
             Self::Pdf => "pdf",
             Self::Pclm => "pclm",
+            Self::Pwg => "pwg",
             Self::Text => "txt",
             Self::TextUtf8NoBom
             | Self::TextUtf8Bom
@@ -1234,6 +1243,7 @@ impl OutputFormat {
             Self::Cbt => "cbt",
             Self::Cb7 => "cb7",
             Self::Brarchive => "brarchive",
+            Self::Wim => "wim",
             Self::SevenZip => "7z",
             Self::Bz2 => "bz2",
             Self::Xz => "xz",
@@ -1638,7 +1648,7 @@ impl OutputFormat {
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
             }
-            Self::Pclm => {
+            Self::Pclm | Self::Pwg => {
                 is_pdf_extension(&extension)
                     || is_data_extension(&extension)
                     || is_image_input_extension(&extension)
@@ -1793,7 +1803,8 @@ impl OutputFormat {
             | Self::SevenZip
             | Self::Bz2
             | Self::Xz
-            | Self::Brarchive => true,
+            | Self::Brarchive
+            | Self::Wim => true,
             Self::Cbz | Self::Cbt | Self::Cb7 => {
                 is_archive_name(file_name)
                     || is_pdf_extension(&extension)
@@ -2110,6 +2121,7 @@ pub fn native_format_registry() -> Vec<FormatHandler> {
                     OutputFormat::Bz2,
                     OutputFormat::Xz,
                     OutputFormat::Lzh,
+                    OutputFormat::Wim,
                 ]
             } else {
                 let sample = canonical_extension
@@ -2998,7 +3010,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 320);
+        assert_eq!(OutputFormat::ALL.len(), 322);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

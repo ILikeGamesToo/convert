@@ -241,6 +241,7 @@ pub fn convert_bytes_with_video_control(
             | OutputFormat::Xz
             | OutputFormat::Cb7
             | OutputFormat::Lzh
+            | OutputFormat::Wim
     ) {
         let entries = archive_entries(input_name, input)?;
         let bytes = match target {
@@ -251,6 +252,14 @@ pub fn convert_bytes_with_video_control(
                 crate::archive::create_seven_zip(&entries, options.archive_compression)?
             }
             OutputFormat::Lzh => crate::archive_formats::create_lzh(&entries)?,
+            OutputFormat::Wim => {
+                let output = output_name(input_name, target.extension());
+                let image_name = output
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .unwrap_or("Image");
+                crate::wim::create_wim(&entries, image_name)?
+            }
             _ => unreachable!("only the new archive targets reach this branch"),
         };
         return Ok(vec![ConvertedFile {
@@ -472,10 +481,15 @@ pub fn convert_bytes_with_video_control(
                 bytes: crate::office_write::pdf_to_pptx(input)?,
             }]);
         }
-        if target == OutputFormat::Pclm {
+        if matches!(target, OutputFormat::Pclm | OutputFormat::Pwg) {
+            let bytes = match target {
+                OutputFormat::Pclm => crate::pclm::from_pdf(input)?,
+                OutputFormat::Pwg => crate::pwg::from_pdf(input)?,
+                _ => unreachable!("only printer raster targets reach this branch"),
+            };
             return Ok(vec![ConvertedFile {
                 name: output_name(input_name, target.extension()),
-                bytes: crate::pclm::from_pdf(input)?,
+                bytes,
             }]);
         }
         let text = extract_pdf_text(input)?;
@@ -625,7 +639,7 @@ pub fn convert_bytes_with_video_control(
         }]);
     }
 
-    if target == OutputFormat::Pclm {
+    if matches!(target, OutputFormat::Pclm | OutputFormat::Pwg) {
         let bytes = if is_image_input_extension(&extension)
             && !matches!(extension.as_str(), "eps" | "ps" | "epi")
         {
@@ -634,7 +648,11 @@ pub fn convert_bytes_with_video_control(
             } else {
                 load_image_with_extension(input, Some(&extension), options)?
             };
-            crate::pclm::from_image(&image, options)?
+            match target {
+                OutputFormat::Pclm => crate::pclm::from_image(&image, options)?,
+                OutputFormat::Pwg => crate::pwg::from_image(&image, options)?,
+                _ => unreachable!("only printer raster targets reach this branch"),
+            }
         } else {
             let pdf = if is_pdf_extension(&extension) {
                 input.to_vec()
@@ -650,7 +668,11 @@ pub fn convert_bytes_with_video_control(
                     .bytes
                     .clone()
             };
-            crate::pclm::from_pdf(&pdf)?
+            match target {
+                OutputFormat::Pclm => crate::pclm::from_pdf(&pdf)?,
+                OutputFormat::Pwg => crate::pwg::from_pdf(&pdf)?,
+                _ => unreachable!("only printer raster targets reach this branch"),
+            }
         };
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),
@@ -1377,6 +1399,7 @@ pub fn convert_batch_with_video_config(
             | OutputFormat::SevenZip
             | OutputFormat::Bz2
             | OutputFormat::Xz
+            | OutputFormat::Wim
     ) {
         if inputs.len() > MAX_ARCHIVE_ENTRIES {
             return Err(ConvertError::ArchiveTooManyEntries {
@@ -1440,6 +1463,10 @@ pub fn convert_batch_with_video_config(
             OutputFormat::Xz => (
                 "converted.xz",
                 create_tar_xz(&entries, options.archive_compression)?,
+            ),
+            OutputFormat::Wim => (
+                "converted.wim",
+                crate::wim::create_wim(&entries, "converted")?,
             ),
             _ => unreachable!("only archive targets reach this branch"),
         };

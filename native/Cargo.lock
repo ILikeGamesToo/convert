@@ -1524,6 +1524,7 @@ dependencies = [
  "wbmp",
  "webbrowser",
  "webp-lossy",
+ "wim-format",
  "winit",
  "wuff",
  "xara",
@@ -4449,6 +4450,21 @@ checksum = "a01c8bcc75d256a40b8e3c8dfefbbebe704eef1615cab5025bf362ba2a55f0c0"
 dependencies = [
  "cc",
 ]
+
+[[package]]
+name = "ms-compress"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "319b99243f88f9fd7cc338135241d91b711be88fb2ce2a4a3ee0fb09ae283d05"
+dependencies = [
+ "ms-compress-ruzstd",
+]
+
+[[package]]
+name = "ms-compress-ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3713af486ad3232ebd7bf988bbece755be1dd6848cef701038ada611b88a532"
 
 [[package]]
 name = "multiversion"
@@ -8238,6 +8254,24 @@ dependencies = [
  "log",
  "web-sys",
 ]
+
+[[package]]
+name = "wim-format"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82d7573b46cd265b9c3153b1554a2593523268602e9b51e3cc9a0e6186818302"
+dependencies = [
+ "hashbrown 0.15.5",
+ "ms-compress",
+ "sha1 0.10.7",
+ "wim-types",
+]
+
+[[package]]
+name = "wim-types"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c963ed0fafae8179d51dc435bb942fb067e7e8e8c53e3c1d9880f424faeff7b"
 
 [[package]]
 name = "winapi"
