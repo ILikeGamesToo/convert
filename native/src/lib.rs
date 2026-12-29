@@ -21,6 +21,7 @@ mod error;
 mod extra_images;
 mod ffmpeg;
 mod ffmpeg_formats;
+mod filesystem_images;
 mod fonts;
 mod format;
 mod html_pdf;

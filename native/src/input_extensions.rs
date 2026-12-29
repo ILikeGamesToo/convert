@@ -914,7 +914,9 @@ pub const MARKUP_INPUT_EXTENSIONS: &[&str] = &[
 
 /// Archive extensions accepted for extraction and re-packing. The comic
 /// extensions name the same four containers: CBR is a RAR, CBZ a ZIP, CBT a
-/// TAR and CB7 a 7z.
+/// TAR and CB7 a 7z. The filesystem image extensions (apfs, cramfs, ext, fat,
+/// hfs, ntfs, squashfs, udf) are input-only archive containers too: their files
+/// are re-packed into the chosen archive target.
 pub const ARCHIVE_INPUT_EXTENSIONS: &[&str] = &[
     "zip",
     "tar",
@@ -956,6 +958,14 @@ pub const ARCHIVE_INPUT_EXTENSIONS: &[&str] = &[
     "rpm",
     "simg",
     "xar",
+    "apfs",
+    "cramfs",
+    "ext",
+    "fat",
+    "hfs",
+    "ntfs",
+    "squashfs",
+    "udf",
 ];
 
 /// Office documents. DOCX, XLSX and PPTX are ZIP packages of XML parts, XLS is

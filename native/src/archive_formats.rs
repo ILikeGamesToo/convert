@@ -220,6 +220,7 @@ pub(crate) fn is_archive_bytes(bytes: &[u8]) -> bool {
         || is_pmd(bytes)
         || is_mslz(bytes)
         || is_simg(bytes)
+        || crate::filesystem_images::is_filesystem_image(bytes)
 }
 
 /// Magic-only archive sniffing for inputs whose extension is unknown. Formats
@@ -236,6 +237,9 @@ pub(crate) fn extract_known(
     input_name: &str,
     input: &[u8],
 ) -> Option<Result<Vec<ConvertedFile>, ConvertError>> {
+    if let Some(result) = crate::filesystem_images::extract_known(input_name, input) {
+        return Some(result);
+    }
     let lower = input_name.to_ascii_lowercase();
     if is_bzip2(input)
         || lower.ends_with(".bz2")

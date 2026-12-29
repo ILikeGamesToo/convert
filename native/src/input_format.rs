@@ -748,7 +748,9 @@ impl InputFormat {
             Self::Video => {
                 "MP4, MOV, MKV, WebM, AVI, WMV, MPEG, FLV, 3GP, TS, MXF, or raw video bitstreams"
             }
-            Self::Archive => "ZIP, TAR, compressed TAR, and other archive containers",
+            Self::Archive => {
+                "ZIP, TAR, compressed TAR, other archive containers, and filesystem images (ext, FAT, NTFS, HFS+, APFS, SquashFS, CramFS, UDF)"
+            }
             Self::Rar => "RAR version 4 or 5; extraction and re-packing only",
             Self::SevenZip => "7z; extraction, re-packing and creation",
             Self::Ttf => "TrueType Font",
@@ -1719,7 +1721,8 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "zip" | "tar" | "gz" | "tgz" | "cbz" | "cbt" | "bz2" | "tbz2" | "xz" | "txz" | "zst"
         | "tzst" | "z" | "taz" | "ar" | "arj" | "b64" | "cab" | "chm" | "cpio" | "hex" | "ihex"
         | "iso" | "lha" | "lzh" | "lzma" | "lzma86" | "msi" | "mslz" | "mub" | "pmd" | "rpm"
-        | "simg" | "xar" => InputFormat::Archive,
+        | "simg" | "xar" | "apfs" | "cramfs" | "ext" | "fat" | "hfs" | "ntfs" | "squashfs"
+        | "udf" => InputFormat::Archive,
         "rar" | "cbr" => InputFormat::Rar,
         "7z" | "cb7" => InputFormat::SevenZip,
         "ttf" => InputFormat::Ttf,
@@ -2202,6 +2205,14 @@ mod tests {
             ("song.alac", InputFormat::M4a),
             ("archive.zip", InputFormat::Archive),
             ("archive.tar", InputFormat::Archive),
+            ("image.ext", InputFormat::Archive),
+            ("image.fat", InputFormat::Archive),
+            ("image.ntfs", InputFormat::Archive),
+            ("image.hfs", InputFormat::Archive),
+            ("image.apfs", InputFormat::Archive),
+            ("image.cramfs", InputFormat::Archive),
+            ("image.squashfs", InputFormat::Archive),
+            ("image.udf", InputFormat::Archive),
             ("archive.tar.gz", InputFormat::Archive),
             ("archive.tgz", InputFormat::Archive),
             ("archive.gz", InputFormat::Archive),
