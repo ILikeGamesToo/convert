@@ -1056,6 +1056,9 @@ fn progress_args(tracked: bool) -> &'static [&'static str] {
 /// probe from the bytes or the extension alone (raw PCM, ADPCM, headerless
 /// video). Existing containers return an empty list and keep probing.
 fn input_format_args(extension: &str) -> Vec<&'static str> {
+    if crate::shared::is_module_extension(extension) {
+        return vec!["-f", "libopenmpt"];
+    }
     match crate::ffmpeg_formats::input_demuxer(extension) {
         Some(demuxer) => vec!["-f", demuxer],
         None => Vec::new(),
@@ -2335,6 +2338,32 @@ mod tests {
         }
         if std::env::var("CONVERT2IT_REQUIRE_FFMPEG").is_ok_and(|value| value == "1") {
             panic!("{notice} (CONVERT2IT_REQUIRE_FFMPEG is set)");
+        }
+        None
+    }
+
+    fn ffmpeg_supports_libopenmpt(ffmpeg: &Path) -> bool {
+        let output = std::process::Command::new(ffmpeg)
+            .args(["-hide_banner", "-demuxers"])
+            .output();
+        output.is_ok_and(|output| {
+            output.status.success()
+                && String::from_utf8_lossy(&output.stdout).contains("libopenmpt")
+        })
+    }
+
+    /// Module music needs an ffmpeg built with `--enable-libopenmpt`. A
+    /// distro or custom ffmpeg can be present without it, so that is an
+    /// explicit skip rather than a panic under `CONVERT2IT_REQUIRE_FFMPEG`.
+    fn ffmpeg_with_libopenmpt_for_real_test(test: &str) -> Option<PathBuf> {
+        let ffmpeg = ffmpeg_for_real_test(test)?;
+        if ffmpeg_supports_libopenmpt(&ffmpeg) {
+            return Some(ffmpeg);
+        }
+        let notice = format!("skipped real-ffmpeg {test}: ffmpeg was built without libopenmpt");
+        {
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stderr(), "{notice}");
         }
         None
     }
@@ -5733,6 +5762,153 @@ mod tests {
                 );
             }
         }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn module_inputs_force_the_libopenmpt_demuxer() {
+        for extension in crate::input_extensions::MODULE_INPUT_EXTENSIONS {
+            assert_eq!(
+                input_format_args(extension),
+                vec!["-f", "libopenmpt"],
+                "{extension}"
+            );
+        }
+        assert_eq!(input_format_args("wav"), Vec::<&str>::new());
+        assert_eq!(input_format_args("s16le"), vec!["-f", "s16le"]);
+    }
+
+    #[test]
+    fn module_inputs_route_through_the_ffmpeg_audio_path() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let directory =
+            std::env::temp_dir().join(format!("convert2it-module-inputs-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let log = directory.join("args.log");
+        let prepared = directory.join("prepared.wav");
+        let wav = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x44\xac\x00\x00\x88\x58\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00";
+        std::fs::write(&prepared, wav).unwrap();
+        for extension in crate::input_extensions::MODULE_INPUT_EXTENSIONS {
+            let mut env = EnvVars::new();
+            env.set("STUB_LOG", &log)
+                .set("STUB_OUTPUT", &prepared)
+                .remove("STUB_EXIT")
+                .remove("STUB_EMPTY");
+            let name = format!("song.{extension}");
+            let converted = convert_bytes_with_video_config(
+                &name,
+                b"not-a-real-module",
+                OutputFormat::Wav,
+                ConversionOptions::default(),
+                &VideoToolConfig::with_ffmpeg(ffmpeg_stub()),
+            )
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(converted[0].bytes, wav, "{name}");
+            let log_text = std::fs::read_to_string(&log).unwrap();
+            let args: Vec<&str> = log_text.lines().collect();
+            assert_args_in_order(&args, &["-f", "libopenmpt"]);
+            let input_index = args.iter().position(|arg| *arg == "-i").unwrap();
+            assert!(
+                args[input_index + 1].ends_with(&format!(".{extension}")),
+                "{name}: {args:?}"
+            );
+            assert_args_in_order(&args, &["-map", "0:a:0", "-vn"]);
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn real_ffmpeg_decodes_module_music_to_audio_targets() {
+        let _lock = VIDEO_ENV_LOCK.lock().unwrap();
+        let Some(ffmpeg) = ffmpeg_with_libopenmpt_for_real_test("module music test") else {
+            return;
+        };
+        let config = VideoToolConfig::with_ffmpeg(&ffmpeg);
+        let module = video_testdata("sample.mod");
+        for target in [
+            OutputFormat::Wav,
+            OutputFormat::Mp3,
+            OutputFormat::Flac,
+            OutputFormat::Ogg,
+            OutputFormat::Opus,
+        ] {
+            let converted = convert_bytes_with_video_config(
+                "sample.mod",
+                &module,
+                target,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap_or_else(|error| panic!("sample.mod -> {target:?}: {error}"));
+            let bytes = &converted[0].bytes;
+            assert_eq!(
+                converted[0].name,
+                PathBuf::from(format!("sample.{}", target.extension())),
+                "{target:?}"
+            );
+            assert!(bytes.len() > 100, "{target:?} output was empty");
+            match target {
+                OutputFormat::Wav => assert!(bytes.starts_with(b"RIFF")),
+                OutputFormat::Mp3 => {
+                    assert!(bytes.starts_with(b"ID3") || bytes[0] == 0xFF, "mp3")
+                }
+                OutputFormat::Flac => assert!(bytes.starts_with(b"fLaC")),
+                OutputFormat::Ogg | OutputFormat::Opus => assert!(bytes.starts_with(b"OggS")),
+                _ => unreachable!(),
+            }
+        }
+        let wav = convert_bytes_with_video_config(
+            "sample.mod",
+            &module,
+            OutputFormat::Wav,
+            ConversionOptions::default(),
+            &config,
+        )
+        .unwrap();
+        let audio = crate::audio::decode_audio(&wav[0].bytes, "wav", None).unwrap();
+        assert_eq!(audio.sample_rate, 48_000);
+        assert_eq!(audio.channels, 2);
+        assert!(
+            audio.samples.iter().any(|sample| sample.abs() > 0.01),
+            "the rendered module was silent"
+        );
+
+        // Every module extension is forced through the libopenmpt demuxer,
+        // including ones the probe would not know by extension alone.
+        for extension in ["xm", "s3m", "it", "mdl", "mus", "xpk"] {
+            let converted = convert_bytes_with_video_config(
+                &format!("song.{extension}"),
+                &module,
+                OutputFormat::Wav,
+                ConversionOptions::default(),
+                &config,
+            )
+            .unwrap_or_else(|error| panic!("song.{extension} -> wav: {error}"));
+            assert!(converted[0].bytes.starts_with(b"RIFF"), "{extension}");
+        }
+
+        // The GUI directory conversion streams audio through
+        // `convert_audio_file_to_writer`, which delegates modules to ffmpeg.
+        let directory = std::env::temp_dir().join(format!(
+            "convert2it-real-module-stream-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("sample.mod");
+        std::fs::write(&path, &module).unwrap();
+        let mut output = std::io::Cursor::new(Vec::new());
+        crate::streaming::convert_audio_file_to_writer(
+            &path,
+            "sample.mod",
+            OutputFormat::Wav,
+            ConversionOptions::default(),
+            &mut output,
+        )
+        .unwrap();
+        let streamed = output.into_inner();
+        assert!(streamed.starts_with(b"RIFF"));
+        let audio = crate::audio::decode_audio(&streamed, "wav", None).unwrap();
+        assert!(audio.samples.iter().any(|sample| sample.abs() > 0.01));
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

@@ -9,7 +9,9 @@ use crate::container::{
 use crate::error::ConvertError;
 use crate::format::OutputFormat;
 use crate::options::ConversionOptions;
-use crate::shared::{file_extension, is_audio_extension, output_name, unsupported};
+use crate::shared::{
+    file_extension, is_audio_extension, is_module_extension, output_name, unsupported,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
@@ -238,6 +240,9 @@ pub(crate) fn audio_track_entries_from_path(
     path: &Path,
 ) -> Result<Vec<AudioTrackEntry>, ConvertError> {
     let extension = file_extension(&path.to_string_lossy());
+    if is_module_extension(&extension) {
+        return Ok(vec![module_track_entry()]);
+    }
     let mut file = File::open(path)?;
     let mut head = [0_u8; 64 * 1024];
     let read = file.read(&mut head)?;
@@ -358,10 +363,33 @@ pub(crate) fn skip_id3v2_file(file: &mut File) -> Result<(), ConvertError> {
     Ok(())
 }
 
+/// Tracker modules are rendered by ffmpeg's libopenmpt demuxer, which always
+/// produces one stereo 48 kHz stream by default.
+fn module_track_entry() -> AudioTrackEntry {
+    AudioTrackEntry {
+        info: AudioTrackInfo {
+            index: 0,
+            id: 1,
+            codec: "Tracker module".to_owned(),
+            language: None,
+            title: None,
+            channels: 2,
+            sample_rate: 48_000,
+            default: true,
+        },
+        kind: AudioCodecKind::Symphonia,
+        track_index: 0,
+        pre_skip: 0,
+    }
+}
+
 pub(crate) fn audio_track_entries(
     input: &[u8],
     extension: &str,
 ) -> Result<Vec<AudioTrackEntry>, ConvertError> {
+    if is_module_extension(extension) {
+        return Ok(vec![module_track_entry()]);
+    }
     if extension == "flo" || input.starts_with(b"FLO!") {
         let (sample_rate, channels) = crate::niche::flo::probe(input)?;
         return Ok(vec![AudioTrackEntry {
@@ -3472,6 +3500,20 @@ mod tests {
             wav_output_name("tone.wav"),
             std::path::PathBuf::from("tone.wav")
         );
+    }
+    #[test]
+    fn reports_a_stereo_48k_track_for_module_music() {
+        for extension in ["mod", "xm", "s3m", "it", "mdl"] {
+            let tracks = super::audio_tracks(b"", extension).unwrap();
+            assert_eq!(tracks.len(), 1, "{extension}");
+            assert_eq!(tracks[0].codec, "Tracker module");
+            assert_eq!(tracks[0].channels, 2);
+            assert_eq!(tracks[0].sample_rate, 48_000);
+            assert!(tracks[0].default);
+        }
+        let tracks = super::audio_tracks_from_path(&fixture_path("sample.mod")).unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].codec, "Tracker module");
     }
     #[test]
     fn lists_tracks_from_a_file_without_loading_it() {

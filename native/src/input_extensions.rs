@@ -827,6 +827,20 @@ pub const FFMPEG_AUDIO_INPUT_EXTENSIONS: &[&str] = &[
     "yop",
 ];
 
+/// Tracker module music formats from the website's libopenmpt handler. There
+/// is no pure-Rust module player in the tree, so these are decoded by ffmpeg's
+/// `libopenmpt` demuxer and feed the shared audio targets. `mod` is also in the
+/// video and ffmpeg audio lists from the earlier FFmpeg slice; `ppm` is left to
+/// the PNM image input it already is.
+pub const MODULE_INPUT_EXTENSIONS: &[&str] = &[
+    "667", "669", "amf", "ams", "c67", "cba", "dbm", "digi", "dmf", "dsm", "dsym", "dtm", "etx",
+    "far", "fc", "fc13", "fc14", "fmt", "fst", "ftm", "gdm", "gmc", "gt2", "gtk", "ice", "imf",
+    "ims", "it", "j2b", "m15", "mdl", "med", "mmcmp", "mms", "mo3", "mod", "mptm", "mt2", "mtm",
+    "mus", "nst", "okt", "oxm", "plm", "psm", "pt36", "ptm", "puma", "rtm", "s3m", "sfx", "sfx2",
+    "smod", "st26", "stk", "stm", "stp", "stx", "symmod", "tcb", "ult", "umx", "unic", "wow", "xm",
+    "xmf", "xpk",
+];
+
 /// Font extensions accepted by the conversion engine. Collections are listed
 /// because their first face is converted.
 pub const FONT_INPUT_EXTENSIONS: &[&str] = &["ttf", "otf", "woff", "woff2", "ttc", "otc"];
@@ -950,6 +964,7 @@ pub fn supported_input_extensions() -> Vec<&'static str> {
         .chain(DATABASE_INPUT_EXTENSIONS)
         .chain(PDF_INPUT_EXTENSIONS)
         .chain(AUDIO_INPUT_EXTENSIONS)
+        .chain(MODULE_INPUT_EXTENSIONS)
         .chain(VIDEO_INPUT_EXTENSIONS)
         .chain(ARCHIVE_INPUT_EXTENSIONS)
         .chain(FONT_INPUT_EXTENSIONS)

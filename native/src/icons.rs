@@ -122,7 +122,13 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         | "f32le" | "f64be" | "f64le" | "g722" | "latm" | "lbc" | "mulaw" | "oga" | "oma"
         | "qoa" | "rtttl" | "s16be" | "s16le" | "s24be" | "s24le" | "s32be" | "s32le" | "s8"
         | "sbc" | "spx" | "tco" | "tta" | "u16be" | "u16le" | "u24be" | "u24le" | "u32be"
-        | "u32le" | "u8" | "vidc" | "flo" => FormatIcon::Audio,
+        | "u32le" | "u8" | "vidc" | "flo" | "667" | "669" | "amf" | "ams" | "c67" | "cba"
+        | "dbm" | "digi" | "dmf" | "dsm" | "dsym" | "dtm" | "etx" | "fc" | "fc13" | "fc14"
+        | "fmt" | "fst" | "ftm" | "gdm" | "gmc" | "gt2" | "gtk" | "ice" | "imf" | "ims" | "j2b"
+        | "m15" | "mdl" | "med" | "mmcmp" | "mms" | "mo3" | "mptm" | "mt2" | "nst" | "okt"
+        | "oxm" | "plm" | "psm" | "pt36" | "puma" | "rtm" | "s3m" | "sfx" | "sfx2" | "smod"
+        | "st26" | "stk" | "stm" | "stx" | "symmod" | "tcb" | "ult" | "umx" | "unic" | "wow"
+        | "xm" | "xmf" | "xpk" => FormatIcon::Audio,
         // application/vnd.comicbook+zip
         "cbz" | "cbt" | "cb7" | "sb3" | "lzh" => FormatIcon::Zip,
         // image/x-brarchive: the site's MIME fallback maps image/* to the image icon

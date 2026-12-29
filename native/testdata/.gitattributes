@@ -36,3 +36,6 @@ sample.mub -text
 sample-le.mub -text
 sample.simg -text
 sample-abc.txt.zst -text
+
+# Module fixture: binary ProTracker header, pattern and sample data.
+sample.mod -text

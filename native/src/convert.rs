@@ -1196,6 +1196,7 @@ fn media_mime(extension: &str) -> &'static str {
         "yuv4mpegpipe" => "video/yuv4mpegpipe",
         "gxf" => "application/gxf",
         "amv" => "video/amv",
+        _ if crate::shared::is_module_extension(extension) => "audio/x-mod",
         _ => "application/octet-stream",
     }
 }

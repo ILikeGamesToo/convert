@@ -2558,6 +2558,40 @@ mod tests {
     }
 
     #[test]
+    fn module_music_inputs_reach_the_existing_audio_targets() {
+        for extension in crate::input_extensions::MODULE_INPUT_EXTENSIONS {
+            let name = format!("song.{extension}");
+            for target in [
+                OutputFormat::Wav,
+                OutputFormat::Flac,
+                OutputFormat::Aiff,
+                OutputFormat::Au,
+                OutputFormat::Opus,
+                OutputFormat::Mp3,
+                OutputFormat::Ogg,
+                OutputFormat::M4a,
+                OutputFormat::Aac,
+                OutputFormat::Ac3,
+            ] {
+                assert!(
+                    target.supports_input(&name),
+                    "{extension} should reach {target:?}"
+                );
+            }
+            assert!(
+                OutputFormat::from_extension("mp2")
+                    .unwrap()
+                    .supports_input(&name),
+                "{extension} should reach the ffmpeg audio targets"
+            );
+            if *extension != "mod" {
+                assert!(!OutputFormat::Png.supports_input(&name), "{extension}");
+                assert!(!OutputFormat::Mp4.supports_input(&name), "{extension}");
+            }
+        }
+    }
+
+    #[test]
     fn apng_is_an_animated_png_target_for_image_inputs() {
         assert_eq!(OutputFormat::Apng.extension(), "apng");
         assert_eq!(

@@ -690,7 +690,9 @@ impl InputFormat {
             Self::Aac => "raw ADTS AAC (Advanced Audio Coding)",
             Self::Aiff => "Audio IFF",
             Self::Ac3 => "raw AC-3 or raw E-AC-3",
-            Self::Audio => "AMR, AAX, CAF, APE, WV, TTA, DTS, MP2, MKA or AC-4 audio",
+            Self::Audio => {
+                "AMR, AAX, CAF, APE, WV, TTA, DTS, MP2, MKA, AC-4 audio or tracker modules"
+            }
             Self::Video => {
                 "MP4, MOV, MKV, WebM, AVI, WMV, MPEG, FLV, 3GP, TS, MXF, or raw video bitstreams"
             }
@@ -2107,6 +2109,44 @@ mod tests {
             assert_ne!(format, InputFormat::Any, ".{extension} was not mapped");
             assert_ne!(format, InputFormat::Mixed, ".{extension} mapped to mixed");
         }
+    }
+
+    #[test]
+    fn module_music_extensions_are_audio_inputs() {
+        const ADDED: &[&str] = &[
+            "667", "669", "amf", "ams", "c67", "cba", "dbm", "digi", "dmf", "dsm", "dsym", "dtm",
+            "etx", "far", "fc", "fc13", "fc14", "fmt", "fst", "ftm", "gdm", "gmc", "gt2", "gtk",
+            "ice", "imf", "ims", "it", "j2b", "m15", "mdl", "med", "mmcmp", "mms", "mo3", "mptm",
+            "mt2", "mtm", "mus", "nst", "okt", "oxm", "plm", "psm", "pt36", "ptm", "puma", "rtm",
+            "s3m", "sfx", "sfx2", "smod", "st26", "stk", "stm", "stp", "stx", "symmod", "tcb",
+            "ult", "umx", "unic", "wow", "xm", "xmf", "xpk",
+        ];
+        for extension in ADDED {
+            assert!(
+                crate::input_extensions::MODULE_INPUT_EXTENSIONS.contains(extension),
+                "{extension} is missing from the module list"
+            );
+            assert!(crate::shared::is_audio_extension(extension), "{extension}");
+            assert!(
+                crate::shared::is_ffmpeg_audio_extension(extension),
+                "{extension}"
+            );
+            assert!(
+                crate::supported_input_extensions().contains(extension),
+                "{extension} is missing from the file picker"
+            );
+            assert_eq!(
+                from_extension(&format!("song.{extension}")),
+                Some(InputFormat::Audio),
+                "{extension}"
+            );
+        }
+        // `mod` was already an ffmpeg audio/video input before this slice.
+        assert!(crate::shared::is_module_extension("mod"));
+        assert_eq!(from_extension("song.mod"), Some(InputFormat::Video));
+        // `ppm` is the website's Disorder Tracker extension as well as PNM's,
+        // and the existing PNM image input keeps it.
+        assert!(!crate::shared::is_module_extension("ppm"));
     }
 
     #[test]

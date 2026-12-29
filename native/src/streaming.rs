@@ -72,6 +72,31 @@ pub fn convert_audio_file_to_writer_with_cancel<W: Write + Seek>(
     writer: &mut W,
     cancel: &AtomicBool,
 ) -> Result<(), ConvertError> {
+    let extension = file_extension(input_name);
+    if crate::shared::is_module_extension(&extension) {
+        let input = std::fs::read(input_path)?;
+        let video = crate::video::VideoToolConfig::default();
+        let mut on_progress = |_: crate::video::VideoProgress| {};
+        let mut control = crate::video::VideoControl {
+            cancel,
+            on_progress: &mut on_progress,
+        };
+        let converted = crate::video::convert_audio_target(
+            input_name,
+            &input,
+            target,
+            &video,
+            Some(&mut control),
+            options,
+        )?;
+        let bytes = converted
+            .into_iter()
+            .next()
+            .map(|file| file.bytes)
+            .ok_or(ConvertError::FfmpegEmptyOutput)?;
+        writer.write_all(&bytes)?;
+        return Ok(());
+    }
     if !matches!(
         target,
         OutputFormat::Wav
@@ -84,7 +109,6 @@ pub fn convert_audio_file_to_writer_with_cancel<W: Write + Seek>(
     ) {
         return Err(unsupported(&file_extension(input_name), target));
     }
-    let extension = file_extension(input_name);
     if !is_audio_extension(&extension) {
         return Err(unsupported(&extension, target));
     }
