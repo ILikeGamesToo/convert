@@ -247,10 +247,20 @@ pub enum InputFormat {
     Jxr,
     Bat,
     Sh,
+    /// C source file, compiled to assembly with an external compiler.
+    C,
+    /// C++ source file, compiled to assembly with an external compiler.
+    Cpp,
+    /// Assembly source file, passed through or assembled.
+    Asm,
+    /// Typst document, read as a structural markup subset.
+    Typst,
+    /// Portal 2 / Source engine demo file.
+    Dem,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 196] = [
+    pub const SELECTABLE: [Self; 201] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -447,6 +457,11 @@ impl InputFormat {
         Self::Jxr,
         Self::Bat,
         Self::Sh,
+        Self::C,
+        Self::Cpp,
+        Self::Asm,
+        Self::Typst,
+        Self::Dem,
     ];
 
     pub fn label(self) -> &'static str {
@@ -646,6 +661,11 @@ impl InputFormat {
             Self::Jxr => "JPEG XR",
             Self::Bat => "Windows Batch file",
             Self::Sh => "Shell Script",
+            Self::C => "C Source File",
+            Self::Cpp => "C++ Source File",
+            Self::Asm => "Assembly Source File",
+            Self::Typst => "Typst Document",
+            Self::Dem => "Portal 2 Demo File",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -850,6 +870,11 @@ impl InputFormat {
             Self::Jxr => "JPEG XR image",
             Self::Bat => "Windows batch file",
             Self::Sh => "Shell script",
+            Self::C => "C source file",
+            Self::Cpp => "C++ source file",
+            Self::Asm => "Assembly source file",
+            Self::Typst => "Typst document",
+            Self::Dem => "Portal 2 / Source engine demo",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -1051,6 +1076,11 @@ impl InputFormat {
             Self::Jxr => "JXR",
             Self::Bat => "BAT",
             Self::Sh => "SH",
+            Self::C => "C",
+            Self::Cpp => "CPP",
+            Self::Asm => "S",
+            Self::Typst => "TYP",
+            Self::Dem => "DEM",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -1253,6 +1283,11 @@ impl InputFormat {
             Self::Jxr => "jxr",
             Self::Bat => "bat",
             Self::Sh => "sh",
+            Self::C => "c",
+            Self::Cpp => "cpp",
+            Self::Asm => "s",
+            Self::Typst => "typ",
+            Self::Dem => "dem",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -1783,6 +1818,11 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "jxr" => InputFormat::Jxr,
         "bat" => InputFormat::Bat,
         "sh" => InputFormat::Sh,
+        "c" => InputFormat::C,
+        "cpp" => InputFormat::Cpp,
+        "s" => InputFormat::Asm,
+        "typ" => InputFormat::Typst,
+        "dem" => InputFormat::Dem,
         "webp_anim" => InputFormat::Webp,
         _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
         _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,

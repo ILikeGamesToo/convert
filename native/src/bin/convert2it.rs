@@ -246,6 +246,17 @@ fn print_format_registry() {
          its ASCII and binary containers, and glTF/GLB buffers must be embedded (GLB or data \
          URIs). 3D models do not render to images."
     );
+    println!();
+    println!(
+        "Source and demos: c, cpp and s compile to assembly (s) with clang/gcc on PATH \
+         (CONVERT2IT_CC / CONVERT2IT_CXX override the compiler); s passes through to s. \
+         Cross-compiling to executables or WebAssembly is not implemented. typ is read as a \
+         structural Typst markup subset into the HTML/PDF pipeline (headings, paragraphs, \
+         emphasis, raw blocks, lists, links, page breaks; #set/#show/#let directives are \
+         skipped and math stays literal). dem parses the PBDEMS2 demo container into JSON or \
+         text and plots the camera path as SVG or a raster image; full 3D scene playback is \
+         not implemented."
+    );
 }
 
 /// The name a target is asked for on the command line.

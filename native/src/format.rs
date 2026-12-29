@@ -237,6 +237,8 @@ pub enum OutputFormat {
     Rs,
     /// Shell script.
     Sh,
+    /// Assembly source file, compiled from C or C++ or passed through.
+    Asm,
     /// Windows Media Video (ASF container, MS-MPEG4 v3 + WMA2).
     Wmv,
     /// Flash Video (Sorenson Spark + MP3).
@@ -425,7 +427,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 320] = [
+    pub const ALL: [Self; 321] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -746,6 +748,7 @@ impl OutputFormat {
         Self::Exe,
         Self::Elf,
         Self::Lzh,
+        Self::Asm,
     ];
 
     pub fn label(self) -> &'static str {
@@ -878,6 +881,7 @@ impl OutputFormat {
             Self::Py => "Python Script",
             Self::Rs => "Rust Source File",
             Self::Sh => "Shell Script",
+            Self::Asm => "Assembly Source File",
             Self::Wmv => "Windows Media Video",
             Self::Flv => "FLV (Flash Video)",
             Self::Mpg => "MPEG-1 Systems / MPEG program stream",
@@ -1310,6 +1314,7 @@ impl OutputFormat {
             Self::Py => "py",
             Self::Rs => "rs",
             Self::Sh => "sh",
+            Self::Asm => "s",
             Self::Exr => "exr",
             Self::Jp2 => "jp2",
             Self::J2k => "j2k",
@@ -1506,6 +1511,23 @@ impl OutputFormat {
             return matches!(self, Self::Png | Self::Jpeg) || self.supports_input("sample.bin");
         }
         if is_markup_extension(&extension) && self.supports_markup_input() {
+            return true;
+        }
+        if extension == "dem"
+            && matches!(
+                self,
+                Self::Json
+                    | Self::Text
+                    | Self::Svg
+                    | Self::Svgz
+                    | Self::Png
+                    | Self::Jpeg
+                    | Self::Webp
+                    | Self::Gif
+                    | Self::Bmp
+                    | Self::Tiff
+            )
+        {
             return true;
         }
         match self {
@@ -1712,6 +1734,7 @@ impl OutputFormat {
             | Self::Py
             | Self::Rs
             | Self::Sh => extension == "txt" || (self == Self::Bat && extension == "exe"),
+            Self::Asm => matches!(extension.as_str(), "c" | "cpp" | "s"),
             Self::TextUtf8NoBom
             | Self::TextUtf8Bom
             | Self::TextUtf16Le
@@ -2998,7 +3021,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 320);
+        assert_eq!(OutputFormat::ALL.len(), 321);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

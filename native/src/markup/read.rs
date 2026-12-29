@@ -38,6 +38,7 @@ pub(crate) fn to_html(extension: &str, input: &[u8]) -> Result<String, ConvertEr
         "muse" => Ok(wiki::to_html(WikiKind::Muse, &decode_text(input)?)),
         "t2t" => Ok(wiki::to_html(WikiKind::T2t, &decode_text(input)?)),
         "textile" => Ok(wiki::to_html(WikiKind::Textile, &decode_text(input)?)),
+        "typ" => Ok(super::typst::to_html(&decode_text(input)?)),
         _ => Err(ConvertError::Unsupported {
             input_extension: extension.to_owned(),
             target: "markup",

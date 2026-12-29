@@ -32,6 +32,25 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     assert!(stdout.contains("HTTP Archive\thar\t"), "{stdout}");
     assert!(stdout.contains("SQLite3\tdb\t"), "{stdout}");
     assert!(stdout.contains("iTunes Database\titdb\t"), "{stdout}");
+    for (row, targets) in [
+        ("C Source File\tc\t", &["s"][..]),
+        ("C++ Source File\tcpp\t", &["s"][..]),
+        ("Assembly Source File\ts\t", &["s"][..]),
+        ("Typst Document\ttyp\t", &["pdf", "html", "svg"][..]),
+        (
+            "Portal 2 Demo File\tdem\t",
+            &["json", "txt", "svg", "png", "jpg"][..],
+        ),
+    ] {
+        let line = stdout
+            .lines()
+            .find(|line| line.starts_with(row))
+            .unwrap_or_else(|| panic!("{row} is missing from\n{stdout}"));
+        let outputs: Vec<&str> = line.split('\t').nth(2).unwrap().split(',').collect();
+        for target in targets {
+            assert!(outputs.contains(target), "{target} missing from {line}");
+        }
+    }
     let text = stdout
         .lines()
         .find(|line| line.starts_with("Plain Text\ttxt\t"))
@@ -339,6 +358,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
             || line.starts_with("Ebooks:")
             || line.starts_with("SVG:")
             || line.starts_with("Models:")
+            || line.starts_with("Source and demos:")
             || line.is_empty()
         {
             continue;

@@ -1,7 +1,7 @@
 use std::io::{Cursor, Write};
 
 use base64::Engine as _;
-use convert_to_it_native::{convert_bytes, extract_archive, OutputFormat};
+use convert_to_it_native::{convert_bytes, extract_archive, ConvertError, OutputFormat};
 
 fn wav(samples: &[i16], sample_rate: u32) -> Vec<u8> {
     let data_len = (samples.len() * 2) as u32;
@@ -154,4 +154,89 @@ fn lzh_archive_round_trips_entries() {
     let entries = extract_archive("notes.lzh", &files[0].bytes).unwrap();
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].bytes, b"hello from lzh\n");
+}
+
+#[test]
+fn typst_subset_converts_to_html_text_and_svg() {
+    let input = "\
+= Hello
+
+A *bold* paragraph with _emphasis_ and `code`.
+
+- one
+- two
+
+#pagebreak()
+";
+    let html = convert_bytes("note.typ", input.as_bytes(), OutputFormat::Html).unwrap();
+    let html = String::from_utf8(html[0].bytes.clone()).unwrap();
+    assert!(html.contains("<h1>Hello</h1>"), "{html}");
+    assert!(html.contains("<strong>bold</strong>"), "{html}");
+    assert!(html.contains("<em>emphasis</em>"), "{html}");
+    assert!(html.contains("<li>one</li>"), "{html}");
+    assert!(html.contains("<hr>"), "{html}");
+
+    let text = convert_bytes("note.typ", input.as_bytes(), OutputFormat::Text).unwrap();
+    let text = String::from_utf8(text[0].bytes.clone()).unwrap();
+    assert!(text.contains("Hello"), "{text}");
+    assert!(text.contains("bold"), "{text}");
+
+    let svg = convert_bytes("note.typ", input.as_bytes(), OutputFormat::Svg).unwrap();
+    assert!(String::from_utf8_lossy(&svg[0].bytes).starts_with("<svg"));
+}
+
+fn minimal_demo() -> Vec<u8> {
+    let mut bytes = vec![0u8; 1072];
+    bytes[..8].copy_from_slice(b"PBDEMS2\0");
+    bytes[8..12].copy_from_slice(&4i32.to_le_bytes());
+    bytes[12..16].copy_from_slice(&2001i32.to_le_bytes());
+    let map = b"sp_test";
+    bytes[536..536 + map.len()].copy_from_slice(map);
+    bytes[1056..1060].copy_from_slice(&12.5f32.to_le_bytes());
+    bytes[1060..1064].copy_from_slice(&30i32.to_le_bytes());
+    bytes.push(7);
+    bytes.extend_from_slice(&1i32.to_le_bytes());
+    bytes.push(0);
+    bytes
+}
+
+#[test]
+fn portal2_demo_converts_to_json_text_and_svg() {
+    let demo = minimal_demo();
+    let json = convert_bytes("clip.dem", &demo, OutputFormat::Json).unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&json[0].bytes).unwrap();
+    assert_eq!(value["header"]["map_name"], "sp_test");
+    assert_eq!(value["message_counts"]["stop"], 1);
+
+    let text = convert_bytes("clip.dem", &demo, OutputFormat::Text).unwrap();
+    let text = String::from_utf8(text[0].bytes.clone()).unwrap();
+    assert!(text.contains("map: sp_test"), "{text}");
+
+    let svg = convert_bytes("clip.dem", &demo, OutputFormat::Svg).unwrap();
+    let svg = String::from_utf8(svg[0].bytes.clone()).unwrap();
+    assert!(svg.contains("sp_test"), "{svg}");
+    assert!(svg.contains("No camera path"), "{svg}");
+}
+
+#[test]
+fn source_formats_compile_to_assembly() {
+    let asm = convert_bytes("add.s", b".globl add\nadd:\n  ret\n", OutputFormat::Asm).unwrap();
+    assert_eq!(asm[0].name.to_string_lossy(), "add.s");
+    assert_eq!(asm[0].bytes, b".globl add\nadd:\n  ret\n");
+
+    for (name, source) in [
+        ("add.c", "int add(int a, int b) { return a + b; }"),
+        ("add.cpp", "int add(int a, int b) { return a + b; }"),
+    ] {
+        match convert_bytes(name, source.as_bytes(), OutputFormat::Asm) {
+            Ok(files) => {
+                assert_eq!(files[0].name.to_string_lossy(), "add.s");
+                assert!(!files[0].bytes.is_empty());
+            }
+            Err(ConvertError::CompilerNotFound { .. }) => {
+                eprintln!("skipping {name} -> .s: no compiler on PATH");
+            }
+            Err(error) => panic!("{name} -> .s failed: {error}"),
+        }
+    }
 }
