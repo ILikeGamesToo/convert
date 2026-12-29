@@ -160,6 +160,9 @@ fn open_reader(
             entry.info.id,
             entry.info.channels,
         )?)),
+        AudioCodecKind::Flo => Err(ConvertError::Audio(
+            "Flo audio is decoded in one pass and cannot be streamed".to_owned(),
+        )),
     }
 }
 

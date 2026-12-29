@@ -406,10 +406,26 @@ pub enum OutputFormat {
     Glb,
     /// Polygon File Format mesh.
     Ply,
+    /// Editable Celaria map.
+    Ecmap,
+    /// Opus Magnum puzzle.
+    Puzzle,
+    /// Opus Magnum molecule.
+    Molecule,
+    /// Flo audio.
+    Flo,
+    /// Scratch 3 project archive.
+    Sb3,
+    /// Windows executable wrapping a batch script.
+    Exe,
+    /// Linux executable wrapping a shell script.
+    Elf,
+    /// LZH/LHA archive.
+    Lzh,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 312] = [
+    pub const ALL: [Self; 320] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -722,6 +738,14 @@ impl OutputFormat {
         Self::Obj,
         Self::Glb,
         Self::Ply,
+        Self::Ecmap,
+        Self::Puzzle,
+        Self::Molecule,
+        Self::Flo,
+        Self::Sb3,
+        Self::Exe,
+        Self::Elf,
+        Self::Lzh,
     ];
 
     pub fn label(self) -> &'static str {
@@ -953,6 +977,14 @@ impl OutputFormat {
             Self::Obj => "Wavefront OBJ",
             Self::Glb => "GL Transmission Format Binary",
             Self::Ply => "Polygon File Format",
+            Self::Ecmap => "Editable Celaria Map",
+            Self::Puzzle => "Opus Magnum puzzle",
+            Self::Molecule => "Opus Magnum molecule",
+            Self::Flo => "Flo Audio",
+            Self::Sb3 => "Scratch 3 Project",
+            Self::Exe => "x86-64 Windows Portable Executable",
+            Self::Elf => "x86-64 Linux Executable and Linkable Format",
+            Self::Lzh => "LZH/LHA Archive",
         }
     }
 
@@ -1060,6 +1092,7 @@ impl OutputFormat {
                 | Self::M4a
                 | Self::Aac
                 | Self::Ac3
+                | Self::Flo
         ) || matches!(self, Self::Ffmpeg(format) if format.spec().kind == FfmpegKind::Audio)
     }
 
@@ -1336,6 +1369,14 @@ impl OutputFormat {
             Self::Obj => "obj",
             Self::Glb => "glb",
             Self::Ply => "ply",
+            Self::Ecmap => "ecmap",
+            Self::Puzzle => "puzzle",
+            Self::Molecule => "molecule",
+            Self::Flo => "flo",
+            Self::Sb3 => "sb3",
+            Self::Exe => "exe",
+            Self::Elf => "elf",
+            Self::Lzh => "lzh",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -1426,6 +1467,7 @@ impl OutputFormat {
             "mcmap" => "dat",
             "midi" => "mid",
             "nokring" => "rtttl",
+            "lha" => "lzh",
             _ => extension.as_str(),
         };
         Self::ALL
@@ -1453,6 +1495,16 @@ impl OutputFormat {
     /// Whether files with this name can be used as input for the format.
     pub fn supports_input(self, file_name: &str) -> bool {
         let extension = file_extension(file_name);
+        if extension == "hwpx" {
+            return self.supports_input("sample.txt");
+        }
+        if extension == "wld" {
+            return (self.is_image_target() && !self.is_ffmpeg_target())
+                || self.supports_input("sample.bin");
+        }
+        if extension == "bsor" {
+            return matches!(self, Self::Png | Self::Jpeg) || self.supports_input("sample.bin");
+        }
         if is_markup_extension(&extension) && self.supports_markup_input() {
             return true;
         }
@@ -1767,6 +1819,7 @@ impl OutputFormat {
                     || extension == "txt"
                     || extension == "svg"
                     || extension == "svgz"
+                    || matches!(extension.as_str(), "molecule" | "puzzle")
             }
             Self::Docx => {
                 is_pdf_extension(&extension)
@@ -1945,9 +1998,21 @@ impl OutputFormat {
             Self::Ic => extension == "txt",
             Self::Cgp | Self::Ics => extension == "png",
             Self::Qoa => matches!(extension.as_str(), "qoa" | "wav"),
-            Self::Stl | Self::Obj | Self::Glb | Self::Ply => {
+            Self::Stl | Self::Glb | Self::Ply => crate::shared::is_model_extension(&extension),
+            Self::Obj => {
                 crate::shared::is_model_extension(&extension)
+                    || matches!(extension.as_str(), "bbmodel" | "ecmap")
             }
+            Self::Ecmap => matches!(extension.as_str(), "ecmap" | "cmap"),
+            Self::Puzzle => matches!(extension.as_str(), "puzzle" | "molecule"),
+            Self::Molecule => matches!(extension.as_str(), "molecule" | "puzzle"),
+            Self::Flo => is_audio_extension(&extension),
+            Self::Sb3 => {
+                is_html_extension(&extension) || matches!(extension.as_str(), "sb3" | "zip")
+            }
+            Self::Exe => extension == "bat",
+            Self::Elf => extension == "sh",
+            Self::Lzh => true,
             Self::Ffmpeg(format) => match format.spec().kind {
                 FfmpegKind::Audio => is_audio_extension(&extension),
                 FfmpegKind::Video => {
@@ -2044,6 +2109,7 @@ pub fn native_format_registry() -> Vec<FormatHandler> {
                     OutputFormat::SevenZip,
                     OutputFormat::Bz2,
                     OutputFormat::Xz,
+                    OutputFormat::Lzh,
                 ]
             } else {
                 let sample = canonical_extension
@@ -2932,7 +2998,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 312);
+        assert_eq!(OutputFormat::ALL.len(), 320);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

@@ -152,6 +152,9 @@ pub(crate) fn sniff(bytes: &[u8]) -> Option<InputFormat> {
     if bytes.len() >= 4 && bytes[0..4] == [0x76, 0x2F, 0x31, 0x01] {
         return Some(InputFormat::Exr);
     }
+    if bytes.starts_with(&[0x49, 0x49, 0xBC]) {
+        return Some(InputFormat::Jxr);
+    }
     if bytes.len() >= 132 && &bytes[128..132] == b"DICM" {
         return Some(InputFormat::Dcm);
     }

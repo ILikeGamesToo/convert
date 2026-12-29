@@ -18,7 +18,11 @@ use crate::convert::ConvertedFile;
 use crate::error::ConvertError;
 use crate::format::OutputFormat;
 use crate::shared::{output_name, unsupported};
-use mesh::Mesh;
+pub(crate) use mesh::Mesh;
+
+pub(crate) fn write_obj(mesh: &Mesh) -> Vec<u8> {
+    obj::write(mesh)
+}
 
 pub(crate) fn convert(
     input_name: &str,

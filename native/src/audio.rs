@@ -201,6 +201,7 @@ pub(crate) enum AudioCodecKind {
     /// has no AC-3 codec feature. They still use the same track selection,
     /// trim and downmix code as every other codec.
     Ac3,
+    Flo,
 }
 
 pub(crate) struct AudioTrackEntry {
@@ -242,6 +243,25 @@ pub(crate) fn audio_track_entries_from_path(
     let read = file.read(&mut head)?;
     let head = &head[..read];
 
+    if extension == "flo" || head.starts_with(b"FLO!") {
+        let bytes = std::fs::read(path)?;
+        let (sample_rate, channels) = crate::niche::flo::probe(&bytes)?;
+        return Ok(vec![AudioTrackEntry {
+            info: AudioTrackInfo {
+                index: 0,
+                id: 1,
+                codec: "Flo".to_owned(),
+                language: None,
+                title: None,
+                channels,
+                sample_rate,
+                default: true,
+            },
+            kind: AudioCodecKind::Flo,
+            track_index: 0,
+            pre_skip: 0,
+        }]);
+    }
     if extension == "flac" || head.starts_with(b"fLaC") {
         let mut file = File::open(path)?;
         skip_id3v2_file(&mut file)?;
@@ -342,6 +362,24 @@ pub(crate) fn audio_track_entries(
     input: &[u8],
     extension: &str,
 ) -> Result<Vec<AudioTrackEntry>, ConvertError> {
+    if extension == "flo" || input.starts_with(b"FLO!") {
+        let (sample_rate, channels) = crate::niche::flo::probe(input)?;
+        return Ok(vec![AudioTrackEntry {
+            info: AudioTrackInfo {
+                index: 0,
+                id: 1,
+                codec: "Flo".to_owned(),
+                language: None,
+                title: None,
+                channels,
+                sample_rate,
+                default: true,
+            },
+            kind: AudioCodecKind::Flo,
+            track_index: 0,
+            pre_skip: 0,
+        }]);
+    }
     if extension == "flac" || input.starts_with(b"fLaC") {
         let input = strip_id3v2(input);
         let reader = claxon::FlacReader::new(Cursor::new(input)).map_err(|error| {
@@ -724,6 +762,9 @@ pub(crate) fn decode_audio(
     let track_channels = entry.info.channels;
     let kind = entry.kind;
 
+    if kind == AudioCodecKind::Flo {
+        return crate::niche::flo::decode(input);
+    }
     if extension == "flac" || input.starts_with(b"fLaC") {
         return decode_flac(input);
     }

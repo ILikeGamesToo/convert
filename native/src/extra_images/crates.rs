@@ -19,6 +19,9 @@ pub(super) fn decode(
     if input.len() >= 4 && input[0..4] == [0x76, 0x2F, 0x31, 0x01] {
         return decode_exr(input).map(Some);
     }
+    if input.starts_with(&[0x49, 0x49, 0xBC]) {
+        return decode_jxr(input).map(Some);
+    }
     if input.len() >= 132 && &input[128..132] == b"DICM" {
         return decode_dcm(input).map(Some);
     }
@@ -141,6 +144,62 @@ fn encode_exr(image: &DynamicImage) -> Result<Vec<u8>, ConvertError> {
         .to_buffered(&mut cursor)
         .map_err(|error| encode_error("exr", error.to_string()))?;
     Ok(cursor.into_inner())
+}
+
+fn decode_jxr(input: &[u8]) -> Result<DynamicImage, ConvertError> {
+    let image = jpeg_xr::decode_rgba8(input, &jpeg_xr::Limits::default())
+        .map_err(|error| decode_error("jxr", error.to_string()))?;
+    check_dimensions("jxr", image.width, image.height)?;
+    let mut data = image.data;
+    if image.premultiplied {
+        for pixel in data.as_chunks_mut::<4>().0 {
+            let alpha = u32::from(pixel[3]);
+            for channel in &mut pixel[..3] {
+                *channel = (u32::from(*channel) * 255 + alpha / 2)
+                    .checked_div(alpha)
+                    .unwrap_or(0)
+                    .min(255) as u8;
+            }
+        }
+    }
+    let (data, width, height) =
+        apply_jxr_orientation(data, image.width, image.height, image.orientation);
+    rgba_image("jxr", width, height, data)
+}
+
+fn apply_jxr_orientation(
+    data: Vec<u8>,
+    width: u32,
+    height: u32,
+    orientation: u8,
+) -> (Vec<u8>, u32, u32) {
+    if orientation <= 1 || orientation > 8 {
+        return (data, width, height);
+    }
+    let (out_width, out_height) = if orientation >= 5 {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    let mut output = vec![0u8; data.len()];
+    for y in 0..height {
+        for x in 0..width {
+            let (target_x, target_y) = match orientation {
+                2 => (width - 1 - x, y),
+                3 => (width - 1 - x, height - 1 - y),
+                4 => (x, height - 1 - y),
+                5 => (y, x),
+                6 => (height - 1 - y, x),
+                7 => (height - 1 - y, width - 1 - x),
+                8 => (y, width - 1 - x),
+                _ => (x, y),
+            };
+            let source = ((y * width + x) * 4) as usize;
+            let target = ((target_y * out_width + target_x) * 4) as usize;
+            output[target..target + 4].copy_from_slice(&data[source..source + 4]);
+        }
+    }
+    (output, out_width, out_height)
 }
 
 fn decode_dcm(input: &[u8]) -> Result<DynamicImage, ConvertError> {

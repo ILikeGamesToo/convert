@@ -122,9 +122,9 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         | "f32le" | "f64be" | "f64le" | "g722" | "latm" | "lbc" | "mulaw" | "oga" | "oma"
         | "qoa" | "rtttl" | "s16be" | "s16le" | "s24be" | "s24le" | "s32be" | "s32le" | "s8"
         | "sbc" | "spx" | "tco" | "tta" | "u16be" | "u16le" | "u24be" | "u24le" | "u32be"
-        | "u32le" | "u8" | "vidc" => FormatIcon::Audio,
+        | "u32le" | "u8" | "vidc" | "flo" => FormatIcon::Audio,
         // application/vnd.comicbook+zip
-        "cbz" | "cbt" | "cb7" => FormatIcon::Zip,
+        "cbz" | "cbt" | "cb7" | "sb3" | "lzh" => FormatIcon::Zip,
         // image/x-brarchive: the site's MIME fallback maps image/* to the image icon
         "brarchive" => FormatIcon::Image,
         // text/bbcode and the pandoc markup extensions the theme's table does
@@ -136,7 +136,9 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "bbcode" | "fb2" | "org" | "wiki" | "dj" | "textile" | "t2t" | "creole" | "dokuwiki"
         | "haddock" | "jira" | "muse" | "tikiwiki" | "twiki" | "vimwiki" | "1" | "ris" | "bits"
         | "endnotexml" | "fodt" | "mml" | "icml" | "ansi" | "markua" | "texi" | "xwiki"
-        | "zimwiki" | "mobi" | "azw3" | "pclm" | "grub" | "musicxml" => FormatIcon::Document,
+        | "zimwiki" | "mobi" | "azw3" | "pclm" | "grub" | "musicxml" | "hwpx" | "bat" | "sh" => {
+            FormatIcon::Document
+        }
         // image/x-jbig2: the site's MIME fallback maps image/* to the image icon
         "jb2" => FormatIcon::Image,
         // application/x-rpgmvp is not a MIME family the site maps, so its
@@ -153,7 +155,11 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // extension table and fall through to the site's category default for
         // Category.DATA, which is the JSON icon.
         "bson" | "pbf" | "nbt" | "snbt" | "schematic" | "schem" | "litematic" | "cgp" | "level"
-        | "gmd" | "gdlvl" => FormatIcon::Json,
+        | "gmd" | "gdlvl" | "ecmap" | "cmap" | "puzzle" | "molecule" | "wld" | "bsor" => {
+            FormatIcon::Json
+        }
+        "bbmodel" | "obj" => FormatIcon::Icon3d,
+        "exe" | "elf" => FormatIcon::Javascript,
         // application/vnd.sqlite3 is not in the theme's extension table; the
         // site's category default for Category.DATABASE is the database icon.
         "itdb" => FormatIcon::Database,
@@ -191,7 +197,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "jp2" | "j2k" | "j2c" | "jpc" | "jpm" | "jpt" | "jps" | "pcx" | "xpm" | "xbm" | "wbmp"
         | "vst" | "sgi" | "sf3" | "rgb" | "ras" | "ptif" | "pfm" | "pct" | "g3" | "group4"
         | "dpx" | "ani" | "dcm" | "sti" | "mpo" | "ps" | "epi" | "xps" | "pcl" | "pfa" | "pfb"
-        | "vtf" | "rgba" | "apf" | "otb" => FormatIcon::Image,
+        | "vtf" | "rgba" | "apf" | "otb" | "jxr" => FormatIcon::Image,
         "krz" | "wad" | "ic" | "gmd2" => FormatIcon::Zip,
         _ => return None,
     })

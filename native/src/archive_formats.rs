@@ -1354,6 +1354,61 @@ pub(crate) fn xz_bytes(input: &[u8], compression: Option<u8>) -> Result<Vec<u8>,
     encoder.finish().map_err(|error| decoder_error("XZ", error))
 }
 
+fn lzh_crc16(data: &[u8]) -> u16 {
+    let mut crc = 0u16;
+    for &byte in data {
+        crc ^= u16::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xA001
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    crc
+}
+
+pub(crate) fn create_lzh(
+    entries: &[(std::path::PathBuf, Vec<u8>)],
+) -> Result<Vec<u8>, ConvertError> {
+    let mut output = Vec::new();
+    for (path, data) in entries {
+        let mut name = archive_entry_name(path);
+        if name.is_empty() {
+            name = "file".to_owned();
+        }
+        while name.len() > 233 {
+            name.pop();
+        }
+        let name_bytes = name.as_bytes();
+        let compressed_size = u32::try_from(data.len())
+            .map_err(|_| decoder_error("LZH", "entry is too large for an LZH archive"))?;
+        let header_size = 22 + name_bytes.len();
+        let mut header = Vec::with_capacity(2 + header_size);
+        header.push(header_size as u8);
+        header.push(0);
+        header.extend_from_slice(b"-lh0-");
+        header.extend_from_slice(&compressed_size.to_le_bytes());
+        header.extend_from_slice(&compressed_size.to_le_bytes());
+        header.extend_from_slice(&0u16.to_le_bytes());
+        header.extend_from_slice(&33u16.to_le_bytes());
+        header.push(0x20);
+        header.push(0);
+        header.push(name_bytes.len() as u8);
+        header.extend_from_slice(name_bytes);
+        header.extend_from_slice(&lzh_crc16(data).to_le_bytes());
+        let checksum = header[2..]
+            .iter()
+            .fold(0u8, |sum, byte| sum.wrapping_add(*byte));
+        header[1] = checksum;
+        output.extend_from_slice(&header);
+        output.extend_from_slice(data);
+    }
+    output.push(0);
+    Ok(output)
+}
+
 pub(crate) fn create_tar_bz2(
     entries: &[(std::path::PathBuf, Vec<u8>)],
     compression: Option<u8>,

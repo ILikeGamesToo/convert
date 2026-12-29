@@ -3,12 +3,22 @@
 //! Handlers for small, self-contained niche formats that do not fit the
 //! image, audio, archive or document pipelines.
 
+mod bbmodel;
+mod bsor;
+mod celaria;
 mod chess;
+mod executables;
+pub(crate) mod flo;
 mod gdlvl;
+mod hwpx;
 mod midi;
 mod misc;
 mod nbt;
+mod opus_magnum;
 mod qoa;
+mod scratch;
+mod terraria;
+mod terraria_tables;
 mod wasm;
 
 use crate::convert::ConvertedFile;
@@ -39,6 +49,33 @@ pub(crate) fn try_convert(
         return Ok(Some(files));
     }
     if let Some(files) = qoa::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = bbmodel::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = bsor::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = celaria::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = opus_magnum::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = terraria::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = flo::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = executables::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = hwpx::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = scratch::try_convert(input_name, input, &extension, target, options)? {
         return Ok(Some(files));
     }
     misc::try_convert(input_name, input, &extension, target, options)

@@ -609,7 +609,9 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Cb7
         | OutputFormat::SevenZip
         | OutputFormat::Bz2
-        | OutputFormat::Xz => FormatCategory::Archive,
+        | OutputFormat::Xz
+        | OutputFormat::Sb3
+        | OutputFormat::Lzh => FormatCategory::Archive,
         OutputFormat::Ttf | OutputFormat::Otf | OutputFormat::Woff | OutputFormat::Woff2 => {
             FormatCategory::Font
         }
@@ -628,9 +630,11 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Js
         | OutputFormat::Py
         | OutputFormat::Rs
-        | OutputFormat::Sh => FormatCategory::Text,
+        | OutputFormat::Sh
+        | OutputFormat::Exe
+        | OutputFormat::Elf => FormatCategory::Text,
         OutputFormat::Rgba | OutputFormat::Apf | OutputFormat::Otb => FormatCategory::Image,
-        OutputFormat::Mid | OutputFormat::Qoa => FormatCategory::Audio,
+        OutputFormat::Mid | OutputFormat::Qoa | OutputFormat::Flo => FormatCategory::Audio,
         OutputFormat::Rtttl
         | OutputFormat::Grub
         | OutputFormat::Pgn
@@ -646,7 +650,10 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Gmd
         | OutputFormat::Gdlvl
         | OutputFormat::Cgp
-        | OutputFormat::Ics => FormatCategory::Data,
+        | OutputFormat::Ics
+        | OutputFormat::Ecmap
+        | OutputFormat::Puzzle
+        | OutputFormat::Molecule => FormatCategory::Data,
         OutputFormat::Wad | OutputFormat::Gmd2 | OutputFormat::Ic => FormatCategory::Archive,
         OutputFormat::Stl | OutputFormat::Obj | OutputFormat::Glb | OutputFormat::Ply => {
             FormatCategory::Model
@@ -730,7 +737,8 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Vtf
         | InputFormat::Rgba
         | InputFormat::Apf
-        | InputFormat::Otb => FormatCategory::Image,
+        | InputFormat::Otb
+        | InputFormat::Jxr => FormatCategory::Image,
         InputFormat::Pdf
         | InputFormat::Docx
         | InputFormat::Xlsx
@@ -754,7 +762,8 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Mobi
         | InputFormat::Azw3
         | InputFormat::Musicxml
-        | InputFormat::Mxl => FormatCategory::Document,
+        | InputFormat::Mxl
+        | InputFormat::Hwpx => FormatCategory::Document,
         InputFormat::Text
         | InputFormat::Markdown
         | InputFormat::Css
@@ -782,7 +791,9 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Fen
         | InputFormat::Wasm
         | InputFormat::Wat
-        | InputFormat::Exe => FormatCategory::Text,
+        | InputFormat::Exe
+        | InputFormat::Bat
+        | InputFormat::Sh => FormatCategory::Text,
         InputFormat::Csv
         | InputFormat::Json
         | InputFormat::Xml
@@ -807,7 +818,14 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Mcmap
         | InputFormat::Gmd
         | InputFormat::Gdlvl
-        | InputFormat::Level => FormatCategory::Data,
+        | InputFormat::Level
+        | InputFormat::Bbmodel
+        | InputFormat::Ecmap
+        | InputFormat::Cmap
+        | InputFormat::Puzzle
+        | InputFormat::Molecule
+        | InputFormat::Wld
+        | InputFormat::Bsor => FormatCategory::Data,
         InputFormat::Wav
         | InputFormat::Mp3
         | InputFormat::Flac
@@ -819,7 +837,8 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Ac3
         | InputFormat::Audio
         | InputFormat::Mid
-        | InputFormat::Qoa => FormatCategory::Audio,
+        | InputFormat::Qoa
+        | InputFormat::Flo => FormatCategory::Audio,
         InputFormat::Video => FormatCategory::Video,
         InputFormat::Archive
         | InputFormat::Rar
@@ -829,6 +848,7 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Brarchive
         | InputFormat::Gmd2
         | InputFormat::Wad
+        | InputFormat::Sb3
         | InputFormat::Any
         | InputFormat::Mixed => FormatCategory::Archive,
         InputFormat::Ttf
@@ -1109,6 +1129,14 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Obj => "OBJ",
         OutputFormat::Glb => "GLB",
         OutputFormat::Ply => "PLY",
+        OutputFormat::Ecmap => "ECMAP",
+        OutputFormat::Puzzle => "PUZZLE",
+        OutputFormat::Molecule => "MOLECULE",
+        OutputFormat::Flo => "FLO",
+        OutputFormat::Sb3 => "SB3",
+        OutputFormat::Exe => "EXE",
+        OutputFormat::Elf => "ELF",
+        OutputFormat::Lzh => "LZH",
         OutputFormat::Ffmpeg(format) => format.spec().extension_upper,
     }
 }
@@ -1341,11 +1369,19 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Obj => "Wavefront OBJ",
         OutputFormat::Glb => "GL Transmission Format Binary",
         OutputFormat::Ply => "Polygon File Format",
+        OutputFormat::Ecmap => "Editable Celaria Map",
+        OutputFormat::Puzzle => "Opus Magnum puzzle",
+        OutputFormat::Molecule => "Opus Magnum molecule",
+        OutputFormat::Flo => "Flo Audio",
+        OutputFormat::Sb3 => "Scratch 3 Project",
+        OutputFormat::Exe => "x86-64 Windows Portable Executable",
+        OutputFormat::Elf => "x86-64 Linux Executable and Linkable Format",
+        OutputFormat::Lzh => "LZH/LHA Archive",
         OutputFormat::Ffmpeg(format) => format.spec().label,
     }
 }
 
-const ARCHIVE_TARGETS: [OutputFormat; 7] = [
+const ARCHIVE_TARGETS: [OutputFormat; 8] = [
     OutputFormat::Zip,
     OutputFormat::Tar,
     OutputFormat::TarGz,
@@ -1353,6 +1389,7 @@ const ARCHIVE_TARGETS: [OutputFormat; 7] = [
     OutputFormat::SevenZip,
     OutputFormat::Bz2,
     OutputFormat::Xz,
+    OutputFormat::Lzh,
 ];
 
 fn available_targets(input_format: Option<InputFormat>) -> Vec<OutputFormat> {
@@ -5714,7 +5751,7 @@ mod tests {
         );
         let output = render(&mut app, Vec::new());
         let (last_pos, last_size, last_clip) =
-            dialog_item(&output, ".PLY").expect("the last input format should be reachable");
+            dialog_item(&output, ".SH").expect("the last input format should be reachable");
         assert!(
             last_pos.y >= last_clip.top() - 0.5
                 && last_pos.y + last_size.y <= last_clip.bottom() + 0.5,
@@ -6799,6 +6836,7 @@ fn main() {
             OutputFormat::Apf,
             OutputFormat::Otb,
             OutputFormat::Mcmap,
+            OutputFormat::Lzh,
         ]);
         assert_eq!(available_targets(Some(InputFormat::Webp)), expected);
     }
@@ -6956,7 +6994,8 @@ fn main() {
                 OutputFormat::Rgba,
                 OutputFormat::Apf,
                 OutputFormat::Otb,
-                OutputFormat::Ic
+                OutputFormat::Ic,
+                OutputFormat::Lzh
             ]
         );
     }
@@ -7041,6 +7080,7 @@ fn main() {
                 OutputFormat::Brarchive,
                 OutputFormat::Cbt,
                 OutputFormat::Cb7,
+                OutputFormat::Lzh,
             ]
         );
     }
@@ -7177,7 +7217,8 @@ fn main() {
                 OutputFormat::Cb7,
                 OutputFormat::Rgba,
                 OutputFormat::Apf,
-                OutputFormat::Otb
+                OutputFormat::Otb,
+                OutputFormat::Lzh
             ]
         );
     }
@@ -7285,6 +7326,7 @@ fn main() {
             OutputFormat::Apf,
             OutputFormat::Otb,
             OutputFormat::Mcmap,
+            OutputFormat::Lzh,
         ]);
         for input in [InputFormat::Bmp, InputFormat::Tiff] {
             assert_eq!(available_targets(Some(input)), expected);
@@ -7307,7 +7349,8 @@ fn main() {
                 OutputFormat::Gzip,
                 OutputFormat::SevenZip,
                 OutputFormat::Bz2,
-                OutputFormat::Xz
+                OutputFormat::Xz,
+                OutputFormat::Lzh
             ]
         );
     }
@@ -7323,7 +7366,8 @@ fn main() {
                 OutputFormat::Gzip,
                 OutputFormat::SevenZip,
                 OutputFormat::Bz2,
-                OutputFormat::Xz
+                OutputFormat::Xz,
+                OutputFormat::Lzh
             ]
         );
     }
@@ -7343,7 +7387,9 @@ fn main() {
                 OutputFormat::Xz,
                 OutputFormat::Brarchive,
                 OutputFormat::Cbt,
-                OutputFormat::Cb7
+                OutputFormat::Cb7,
+                OutputFormat::Sb3,
+                OutputFormat::Lzh
             ]
         );
     }
@@ -7363,7 +7409,9 @@ fn main() {
                 OutputFormat::Xz,
                 OutputFormat::Brarchive,
                 OutputFormat::Cbt,
-                OutputFormat::Cb7
+                OutputFormat::Cb7,
+                OutputFormat::Sb3,
+                OutputFormat::Lzh
             ]
         );
     }
@@ -7384,7 +7432,8 @@ fn main() {
                     OutputFormat::Xz,
                     OutputFormat::Brarchive,
                     OutputFormat::Cbt,
-                    OutputFormat::Cb7
+                    OutputFormat::Cb7,
+                    OutputFormat::Lzh
                 ]
             );
         }
@@ -7816,6 +7865,8 @@ fn main() {
             ]);
             expected.extend(ffmpeg_audio_targets());
             expected.push(OutputFormat::Brarchive);
+            expected.push(OutputFormat::Flo);
+            expected.push(OutputFormat::Lzh);
             assert_eq!(available_targets(Some(input)), expected, "{input:?}");
         }
         for input in [
@@ -7837,6 +7888,8 @@ fn main() {
             ]);
             expected.extend(ffmpeg_audio_targets());
             expected.push(OutputFormat::Brarchive);
+            expected.push(OutputFormat::Flo);
+            expected.push(OutputFormat::Lzh);
             assert_eq!(available_targets(Some(input)), expected, "{input:?}");
         }
     }
@@ -7915,6 +7968,8 @@ fn main() {
         ];
         expected.extend(ffmpeg_targets());
         expected.push(OutputFormat::Brarchive);
+        expected.push(OutputFormat::Flo);
+        expected.push(OutputFormat::Lzh);
         assert_eq!(available_targets(Some(InputFormat::Video)), expected);
     }
 
@@ -8220,6 +8275,7 @@ fn main() {
             OutputFormat::Pbf,
             OutputFormat::Lang,
             OutputFormat::Brarchive,
+            OutputFormat::Lzh,
         ];
         for input in [InputFormat::Yaml, InputFormat::Toml] {
             assert_eq!(available_targets(Some(input)), expected);
@@ -8261,6 +8317,8 @@ fn main() {
         ];
         expected.extend(ffmpeg_audio_targets());
         expected.push(OutputFormat::Brarchive);
+        expected.push(OutputFormat::Flo);
+        expected.push(OutputFormat::Lzh);
         assert_eq!(available_targets(app.effective_input_format()), expected);
     }
 

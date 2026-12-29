@@ -236,7 +236,11 @@ pub fn convert_bytes_with_video_control(
     }
     if matches!(
         target,
-        OutputFormat::SevenZip | OutputFormat::Bz2 | OutputFormat::Xz | OutputFormat::Cb7
+        OutputFormat::SevenZip
+            | OutputFormat::Bz2
+            | OutputFormat::Xz
+            | OutputFormat::Cb7
+            | OutputFormat::Lzh
     ) {
         let entries = archive_entries(input_name, input)?;
         let bytes = match target {
@@ -246,6 +250,7 @@ pub fn convert_bytes_with_video_control(
             OutputFormat::Cb7 => {
                 crate::archive::create_seven_zip(&entries, options.archive_compression)?
             }
+            OutputFormat::Lzh => crate::archive_formats::create_lzh(&entries)?,
             _ => unreachable!("only the new archive targets reach this branch"),
         };
         return Ok(vec![ConvertedFile {

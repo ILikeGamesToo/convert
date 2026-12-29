@@ -234,10 +234,23 @@ pub enum InputFormat {
     Dae,
     /// Polygon File Format mesh.
     Ply,
+    Bbmodel,
+    Ecmap,
+    Cmap,
+    Puzzle,
+    Molecule,
+    Flo,
+    Wld,
+    Bsor,
+    Sb3,
+    Hwpx,
+    Jxr,
+    Bat,
+    Sh,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 183] = [
+    pub const SELECTABLE: [Self; 196] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -421,6 +434,19 @@ impl InputFormat {
         Self::Gltf,
         Self::Dae,
         Self::Ply,
+        Self::Bbmodel,
+        Self::Ecmap,
+        Self::Cmap,
+        Self::Puzzle,
+        Self::Molecule,
+        Self::Flo,
+        Self::Wld,
+        Self::Bsor,
+        Self::Sb3,
+        Self::Hwpx,
+        Self::Jxr,
+        Self::Bat,
+        Self::Sh,
     ];
 
     pub fn label(self) -> &'static str {
@@ -607,6 +633,19 @@ impl InputFormat {
             Self::Gltf => "GL Transmission Format",
             Self::Dae => "COLLADA",
             Self::Ply => "Polygon File Format",
+            Self::Bbmodel => "Blockbench Project",
+            Self::Ecmap => "Editable Celaria Map",
+            Self::Cmap => "Celaria Map",
+            Self::Puzzle => "Opus Magnum puzzle",
+            Self::Molecule => "Opus Magnum molecule",
+            Self::Flo => "Flo Audio",
+            Self::Wld => "Terraria World",
+            Self::Bsor => "Beat Saber Open Replay",
+            Self::Sb3 => "Scratch 3 Project",
+            Self::Hwpx => "Hancom Office Hangul Document",
+            Self::Jxr => "JPEG XR",
+            Self::Bat => "Windows Batch file",
+            Self::Sh => "Shell Script",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -798,6 +837,19 @@ impl InputFormat {
             Self::Gltf => "GL Transmission Format (glTF)",
             Self::Dae => "COLLADA (DAE) XML scene",
             Self::Ply => "Polygon File Format (PLY) mesh",
+            Self::Bbmodel => "Blockbench project",
+            Self::Ecmap => "Editable Celaria map",
+            Self::Cmap => "Celaria map",
+            Self::Puzzle => "Opus Magnum puzzle",
+            Self::Molecule => "Opus Magnum molecule",
+            Self::Flo => "Flo audio",
+            Self::Wld => "Terraria world",
+            Self::Bsor => "Beat Saber Open Replay",
+            Self::Sb3 => "Scratch 3 project",
+            Self::Hwpx => "Hancom Office Hangul document",
+            Self::Jxr => "JPEG XR image",
+            Self::Bat => "Windows batch file",
+            Self::Sh => "Shell script",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -986,6 +1038,19 @@ impl InputFormat {
             Self::Gltf => "GLTF",
             Self::Dae => "DAE",
             Self::Ply => "PLY",
+            Self::Bbmodel => "BBMODEL",
+            Self::Ecmap => "ECMAP",
+            Self::Cmap => "CMAP",
+            Self::Puzzle => "PUZZLE",
+            Self::Molecule => "MOLECULE",
+            Self::Flo => "FLO",
+            Self::Wld => "WLD",
+            Self::Bsor => "BSOR",
+            Self::Sb3 => "SB3",
+            Self::Hwpx => "HWPX",
+            Self::Jxr => "JXR",
+            Self::Bat => "BAT",
+            Self::Sh => "SH",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -1175,6 +1240,19 @@ impl InputFormat {
             Self::Gltf => "gltf",
             Self::Dae => "dae",
             Self::Ply => "ply",
+            Self::Bbmodel => "bbmodel",
+            Self::Ecmap => "ecmap",
+            Self::Cmap => "cmap",
+            Self::Puzzle => "puzzle",
+            Self::Molecule => "molecule",
+            Self::Flo => "flo",
+            Self::Wld => "wld",
+            Self::Bsor => "bsor",
+            Self::Sb3 => "sb3",
+            Self::Hwpx => "hwpx",
+            Self::Jxr => "jxr",
+            Self::Bat => "bat",
+            Self::Sh => "sh",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -1255,6 +1333,7 @@ impl InputFormat {
                 | Self::Rgba
                 | Self::Apf
                 | Self::Otb
+                | Self::Jxr
         )
     }
 
@@ -1475,6 +1554,12 @@ fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
     if lower_name.ends_with(".exe") {
         return InputFormat::Exe;
     }
+    if lower_name.ends_with(".sb3") && bytes.starts_with(b"PK\x03\x04") {
+        return InputFormat::Sb3;
+    }
+    if lower_name.ends_with(".hwpx") && bytes.starts_with(b"PK\x03\x04") {
+        return InputFormat::Hwpx;
+    }
     if let Some(format) = sniff(bytes) {
         return format;
     }
@@ -1685,6 +1770,20 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "gltf" => InputFormat::Gltf,
         "dae" => InputFormat::Dae,
         "ply" => InputFormat::Ply,
+        "bbmodel" => InputFormat::Bbmodel,
+        "ecmap" => InputFormat::Ecmap,
+        "cmap" => InputFormat::Cmap,
+        "puzzle" => InputFormat::Puzzle,
+        "molecule" => InputFormat::Molecule,
+        "flo" => InputFormat::Flo,
+        "wld" => InputFormat::Wld,
+        "bsor" => InputFormat::Bsor,
+        "sb3" => InputFormat::Sb3,
+        "hwpx" => InputFormat::Hwpx,
+        "jxr" => InputFormat::Jxr,
+        "bat" => InputFormat::Bat,
+        "sh" => InputFormat::Sh,
+        "webp_anim" => InputFormat::Webp,
         _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
         _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,
         _ => return None,
