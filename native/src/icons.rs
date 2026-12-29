@@ -161,7 +161,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // extension table and fall through to the site's category default for
         // Category.DATA, which is the JSON icon.
         "bson" | "pbf" | "nbt" | "snbt" | "schematic" | "schem" | "litematic" | "cgp" | "level"
-        | "gmd" | "gdlvl" | "ecmap" | "cmap" | "puzzle" | "molecule" | "wld" | "bsor" => {
+        | "gmd" | "gdlvl" | "ecmap" | "cmap" | "puzzle" | "molecule" | "wld" | "bsor" | "dem" => {
             FormatIcon::Json
         }
         "bbmodel" | "obj" => FormatIcon::Icon3d,

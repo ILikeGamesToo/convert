@@ -7,6 +7,7 @@ mod bbmodel;
 mod bsor;
 mod celaria;
 mod chess;
+mod dem;
 mod executables;
 pub(crate) mod flo;
 mod gdlvl;
@@ -17,6 +18,7 @@ mod nbt;
 mod opus_magnum;
 mod qoa;
 mod scratch;
+mod source_compile;
 mod terraria;
 mod terraria_tables;
 mod wasm;
@@ -33,6 +35,12 @@ pub(crate) fn try_convert(
     options: ConversionOptions,
 ) -> Result<Option<Vec<ConvertedFile>>, ConvertError> {
     let extension = crate::shared::file_extension(input_name);
+    if let Some(files) = source_compile::try_convert(input_name, input, &extension, target)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = dem::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
     if let Some(files) = nbt::try_convert(input_name, input, &extension, target)? {
         return Ok(Some(files));
     }

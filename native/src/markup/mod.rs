@@ -14,6 +14,7 @@ mod pod;
 mod read;
 mod roff;
 mod rst;
+mod typst;
 mod wiki;
 mod write;
 

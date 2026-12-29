@@ -91,8 +91,8 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
 
 /// Niche formats handled by the dedicated parsers in `src/niche/`: Minecraft
 /// NBT and schematics, MIDI and ringtone text, MusicXML, chess notation,
-/// WebAssembly, Geometry Dash levels, Doom WAD, QOA audio and Windows
-/// executables.
+/// WebAssembly, Geometry Dash levels, Doom WAD, QOA audio, Windows
+/// executables, C/C++/assembly source and Portal 2 demos.
 pub const NICHE_INPUT_EXTENSIONS: &[&str] = &[
     "nbt",
     "snbt",
@@ -127,6 +127,10 @@ pub const NICHE_INPUT_EXTENSIONS: &[&str] = &[
     "hwpx",
     "bat",
     "sh",
+    "c",
+    "cpp",
+    "s",
+    "dem",
 ];
 
 /// Text and data extensions accepted by the conversion engine. HAR is a JSON
@@ -896,6 +900,7 @@ pub const MARKUP_INPUT_EXTENSIONS: &[&str] = &[
     "textile",
     "tikiwiki",
     "twiki",
+    "typ",
     "vimwiki",
     "wiki",
 ];

@@ -1261,6 +1261,12 @@ fn convert_svg_target(
         return render_pdf_svg_pages(input_name, &pdf[0].bytes, target, options);
     }
 
+    if crate::markup::is_markup_input_extension(&extension) {
+        let pdf =
+            crate::markup::convert(input_name, input, &extension, OutputFormat::Pdf, options)?;
+        return render_pdf_svg_pages(input_name, &pdf[0].bytes, target, options);
+    }
+
     if extension == "svg" {
         return Ok(vec![ConvertedFile {
             name: output_name(input_name, target.extension()),

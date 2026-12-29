@@ -87,6 +87,24 @@ pub enum ConvertError {
     },
     #[error("could not read or write the 3D model: {0}")]
     Model(String),
+    #[error(
+        "no {language} compiler was found (tried {tried}); install clang or gcc, or set {variable} to its path"
+    )]
+    CompilerNotFound {
+        language: &'static str,
+        tried: String,
+        variable: &'static str,
+    },
+    #[error("{tool} exited with {status}: {stderr}")]
+    CompilerFailed {
+        tool: String,
+        status: String,
+        stderr: String,
+    },
+    #[error("could not start {tool}: {message}")]
+    CompilerSpawn { tool: String, message: String },
+    #[error("could not compile the source: {0}")]
+    Source(String),
     #[error("could not read the RTF document: {0}")]
     Rtf(String),
     #[error("could not read or write the font: {0}")]

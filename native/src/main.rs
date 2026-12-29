@@ -642,6 +642,7 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         | OutputFormat::Py
         | OutputFormat::Rs
         | OutputFormat::Sh
+        | OutputFormat::Asm
         | OutputFormat::Exe
         | OutputFormat::Elf => FormatCategory::Text,
         OutputFormat::Rgba | OutputFormat::Apf | OutputFormat::Otb => FormatCategory::Image,
@@ -774,7 +775,8 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Azw3
         | InputFormat::Musicxml
         | InputFormat::Mxl
-        | InputFormat::Hwpx => FormatCategory::Document,
+        | InputFormat::Hwpx
+        | InputFormat::Typst => FormatCategory::Document,
         InputFormat::Text
         | InputFormat::Markdown
         | InputFormat::Css
@@ -804,7 +806,10 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Wat
         | InputFormat::Exe
         | InputFormat::Bat
-        | InputFormat::Sh => FormatCategory::Text,
+        | InputFormat::Sh
+        | InputFormat::C
+        | InputFormat::Cpp
+        | InputFormat::Asm => FormatCategory::Text,
         InputFormat::Csv
         | InputFormat::Json
         | InputFormat::Xml
@@ -836,7 +841,8 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Puzzle
         | InputFormat::Molecule
         | InputFormat::Wld
-        | InputFormat::Bsor => FormatCategory::Data,
+        | InputFormat::Bsor
+        | InputFormat::Dem => FormatCategory::Data,
         InputFormat::Wav
         | InputFormat::Mp3
         | InputFormat::Flac
@@ -1006,6 +1012,7 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Py => "PY",
         OutputFormat::Rs => "RS",
         OutputFormat::Sh => "SH",
+        OutputFormat::Asm => "S",
         OutputFormat::Wav => "WAV",
         OutputFormat::Flac => "FLAC",
         OutputFormat::Aiff => "AIFF",
@@ -1246,6 +1253,7 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Py => "Python Script",
         OutputFormat::Rs => "Rust Source File",
         OutputFormat::Sh => "Shell Script",
+        OutputFormat::Asm => "Assembly Source File",
         OutputFormat::Wav => "Waveform Audio File Format",
         OutputFormat::Flac => "Free Lossless Audio Codec",
         OutputFormat::Aiff => "Audio IFF",
@@ -5762,7 +5770,7 @@ mod tests {
         );
         let output = render(&mut app, Vec::new());
         let (last_pos, last_size, last_clip) =
-            dialog_item(&output, ".SH").expect("the last input format should be reachable");
+            dialog_item(&output, ".DEM").expect("the last input format should be reachable");
         assert!(
             last_pos.y >= last_clip.top() - 0.5
                 && last_pos.y + last_size.y <= last_clip.bottom() + 0.5,
