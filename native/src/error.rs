@@ -87,6 +87,8 @@ pub enum ConvertError {
     },
     #[error("could not read or write the 3D model: {0}")]
     Model(String),
+    #[error("could not read or write the disk image: {0}")]
+    Disk(String),
     #[error("could not read the RTF document: {0}")]
     Rtf(String),
     #[error("could not read or write the font: {0}")]

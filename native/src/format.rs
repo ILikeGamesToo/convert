@@ -422,10 +422,26 @@ pub enum OutputFormat {
     Elf,
     /// LZH/LHA archive.
     Lzh,
+    /// Master Boot Record partition table.
+    Mbr,
+    /// GUID Partition Table.
+    Gpt,
+    /// Microsoft Virtual Hard Disk.
+    Vhd,
+    /// Hyper-V Virtual Hard Disk v2.
+    Vhdx,
+    /// VMware Virtual Machine Disk.
+    Vmdk,
+    /// VirtualBox Virtual Disk Image.
+    Vdi,
+    /// QEMU Copy-On-Write v2 disk image.
+    Qcow,
+    /// Apple Disk Image (UDIF).
+    Dmg,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 320] = [
+    pub const ALL: [Self; 328] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -746,6 +762,14 @@ impl OutputFormat {
         Self::Exe,
         Self::Elf,
         Self::Lzh,
+        Self::Mbr,
+        Self::Gpt,
+        Self::Vhd,
+        Self::Vhdx,
+        Self::Vmdk,
+        Self::Vdi,
+        Self::Qcow,
+        Self::Dmg,
     ];
 
     pub fn label(self) -> &'static str {
@@ -985,6 +1009,14 @@ impl OutputFormat {
             Self::Exe => "x86-64 Windows Portable Executable",
             Self::Elf => "x86-64 Linux Executable and Linkable Format",
             Self::Lzh => "LZH/LHA Archive",
+            Self::Mbr => "Master Boot Record",
+            Self::Gpt => "GUID Partition Table",
+            Self::Vhd => "Virtual Hard Disk",
+            Self::Vhdx => "Hyper-V Virtual Hard Disk v2",
+            Self::Vmdk => "VMware Virtual Machine Disk",
+            Self::Vdi => "VirtualBox Virtual Disk Image",
+            Self::Qcow => "QEMU QCOW2 Disk Image",
+            Self::Dmg => "Apple Disk Image",
         }
     }
 
@@ -1377,6 +1409,14 @@ impl OutputFormat {
             Self::Exe => "exe",
             Self::Elf => "elf",
             Self::Lzh => "lzh",
+            Self::Mbr => "mbr",
+            Self::Gpt => "gpt",
+            Self::Vhd => "vhd",
+            Self::Vhdx => "vhdx",
+            Self::Vmdk => "vmdk",
+            Self::Vdi => "vdi",
+            Self::Qcow => "qcow",
+            Self::Dmg => "dmg",
             Self::Epub => "epub",
             Self::Html => "html",
             Self::Markdown => "md",
@@ -2013,6 +2053,10 @@ impl OutputFormat {
             Self::Exe => extension == "bat",
             Self::Elf => extension == "sh",
             Self::Lzh => true,
+            Self::Mbr | Self::Gpt => matches!(extension.as_str(), "mbr" | "gpt"),
+            Self::Vhd | Self::Vhdx | Self::Vmdk | Self::Vdi | Self::Qcow | Self::Dmg => {
+                crate::disks::is_disk_container_extension(&extension)
+            }
             Self::Ffmpeg(format) => match format.spec().kind {
                 FfmpegKind::Audio => is_audio_extension(&extension),
                 FfmpegKind::Video => {
@@ -2998,7 +3042,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 320);
+        assert_eq!(OutputFormat::ALL.len(), 328);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

@@ -319,6 +319,32 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
             "Polygon File Format	ply	",
             &["stl", "obj", "glb", "ply"][..],
         ),
+        ("Master Boot Record	mbr	", &["mbr", "gpt"][..]),
+        ("GUID Partition Table	gpt	", &["mbr", "gpt"][..]),
+        (
+            "Virtual Hard Disk	vhd	",
+            &["vhd", "vhdx", "vmdk", "vdi", "qcow", "dmg"][..],
+        ),
+        (
+            "Hyper-V Virtual Hard Disk v2	vhdx	",
+            &["vhd", "vhdx", "vmdk", "vdi", "qcow", "dmg"][..],
+        ),
+        (
+            "VMware Virtual Machine Disk	vmdk	",
+            &["vhd", "vhdx", "vmdk", "vdi", "qcow", "dmg"][..],
+        ),
+        (
+            "VirtualBox Virtual Disk Image	vdi	",
+            &["vhd", "vhdx", "vmdk", "vdi", "qcow", "dmg"][..],
+        ),
+        (
+            "QEMU QCOW2 Disk Image	qcow	",
+            &["vhd", "vhdx", "vmdk", "vdi", "qcow", "dmg"][..],
+        ),
+        (
+            "Apple Disk Image	dmg	",
+            &["vhd", "vhdx", "vmdk", "vdi", "qcow", "dmg"][..],
+        ),
     ] {
         let line = stdout
             .lines()
@@ -339,6 +365,7 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
             || line.starts_with("Ebooks:")
             || line.starts_with("SVG:")
             || line.starts_with("Models:")
+            || line.starts_with("Disks:")
             || line.is_empty()
         {
             continue;

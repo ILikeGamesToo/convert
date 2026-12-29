@@ -143,6 +143,9 @@ pub fn convert_bytes_with_video_control(
             control,
         );
     }
+    if let Some(files) = crate::disks::convert(input_name, input, &extension, target, options)? {
+        return Ok(files);
+    }
     if let Some(files) = crate::niche::try_convert(input_name, input, target, options)? {
         return Ok(files);
     }

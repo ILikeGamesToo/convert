@@ -669,6 +669,14 @@ fn format_category(format: OutputFormat) -> FormatCategory {
         OutputFormat::Stl | OutputFormat::Obj | OutputFormat::Glb | OutputFormat::Ply => {
             FormatCategory::Model
         }
+        OutputFormat::Mbr
+        | OutputFormat::Gpt
+        | OutputFormat::Vhd
+        | OutputFormat::Vhdx
+        | OutputFormat::Vmdk
+        | OutputFormat::Vdi
+        | OutputFormat::Qcow
+        | OutputFormat::Dmg => FormatCategory::Archive,
         OutputFormat::Ffmpeg(format) => match format.spec().kind {
             FfmpegKind::Image => FormatCategory::Image,
             FfmpegKind::Audio => FormatCategory::Audio,
@@ -876,6 +884,14 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Gltf
         | InputFormat::Dae
         | InputFormat::Ply => FormatCategory::Model,
+        InputFormat::Mbr
+        | InputFormat::Gpt
+        | InputFormat::Vhd
+        | InputFormat::Vhdx
+        | InputFormat::Vmdk
+        | InputFormat::Vdi
+        | InputFormat::Qcow
+        | InputFormat::Dmg => FormatCategory::Archive,
     }
 }
 
@@ -1148,6 +1164,14 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Exe => "EXE",
         OutputFormat::Elf => "ELF",
         OutputFormat::Lzh => "LZH",
+        OutputFormat::Mbr => "MBR",
+        OutputFormat::Gpt => "GPT",
+        OutputFormat::Vhd => "VHD",
+        OutputFormat::Vhdx => "VHDX",
+        OutputFormat::Vmdk => "VMDK",
+        OutputFormat::Vdi => "VDI",
+        OutputFormat::Qcow => "QCOW",
+        OutputFormat::Dmg => "DMG",
         OutputFormat::Ffmpeg(format) => format.spec().extension_upper,
     }
 }
@@ -1388,6 +1412,14 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Exe => "x86-64 Windows Portable Executable",
         OutputFormat::Elf => "x86-64 Linux Executable and Linkable Format",
         OutputFormat::Lzh => "LZH/LHA Archive",
+        OutputFormat::Mbr => "Master Boot Record",
+        OutputFormat::Gpt => "GUID Partition Table",
+        OutputFormat::Vhd => "Virtual Hard Disk",
+        OutputFormat::Vhdx => "Hyper-V Virtual Hard Disk v2",
+        OutputFormat::Vmdk => "VMware Virtual Machine Disk",
+        OutputFormat::Vdi => "VirtualBox Virtual Disk Image",
+        OutputFormat::Qcow => "QEMU QCOW2 Disk Image",
+        OutputFormat::Dmg => "Apple Disk Image",
         OutputFormat::Ffmpeg(format) => format.spec().label,
     }
 }
@@ -5761,8 +5793,14 @@ mod tests {
             ],
         );
         let output = render(&mut app, Vec::new());
+        let last_format = InputFormat::SELECTABLE
+            .iter()
+            .rev()
+            .find(|format| !matches!(format, InputFormat::Any | InputFormat::Mixed))
+            .expect("a selectable input format");
+        let last_label = format!(".{}", last_format.extension_label());
         let (last_pos, last_size, last_clip) =
-            dialog_item(&output, ".SH").expect("the last input format should be reachable");
+            dialog_item(&output, &last_label).expect("the last input format should be reachable");
         assert!(
             last_pos.y >= last_clip.top() - 0.5
                 && last_pos.y + last_size.y <= last_clip.bottom() + 0.5,

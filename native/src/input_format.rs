@@ -247,10 +247,26 @@ pub enum InputFormat {
     Jxr,
     Bat,
     Sh,
+    /// Master Boot Record partition table.
+    Mbr,
+    /// GUID Partition Table.
+    Gpt,
+    /// Microsoft Virtual Hard Disk.
+    Vhd,
+    /// Hyper-V Virtual Hard Disk v2.
+    Vhdx,
+    /// VMware Virtual Machine Disk.
+    Vmdk,
+    /// VirtualBox Virtual Disk Image.
+    Vdi,
+    /// QEMU QCOW2 disk image.
+    Qcow,
+    /// Apple Disk Image (UDIF).
+    Dmg,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 196] = [
+    pub const SELECTABLE: [Self; 204] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -447,6 +463,14 @@ impl InputFormat {
         Self::Jxr,
         Self::Bat,
         Self::Sh,
+        Self::Mbr,
+        Self::Gpt,
+        Self::Vhd,
+        Self::Vhdx,
+        Self::Vmdk,
+        Self::Vdi,
+        Self::Qcow,
+        Self::Dmg,
     ];
 
     pub fn label(self) -> &'static str {
@@ -646,6 +670,14 @@ impl InputFormat {
             Self::Jxr => "JPEG XR",
             Self::Bat => "Windows Batch file",
             Self::Sh => "Shell Script",
+            Self::Mbr => "Master Boot Record",
+            Self::Gpt => "GUID Partition Table",
+            Self::Vhd => "Virtual Hard Disk",
+            Self::Vhdx => "Hyper-V Virtual Hard Disk v2",
+            Self::Vmdk => "VMware Virtual Machine Disk",
+            Self::Vdi => "VirtualBox Virtual Disk Image",
+            Self::Qcow => "QEMU QCOW2 Disk Image",
+            Self::Dmg => "Apple Disk Image",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -850,6 +882,14 @@ impl InputFormat {
             Self::Jxr => "JPEG XR image",
             Self::Bat => "Windows batch file",
             Self::Sh => "Shell script",
+            Self::Mbr => "Master Boot Record partition table",
+            Self::Gpt => "GUID Partition Table",
+            Self::Vhd => "Microsoft Virtual Hard Disk",
+            Self::Vhdx => "Hyper-V Virtual Hard Disk v2",
+            Self::Vmdk => "VMware Virtual Machine Disk",
+            Self::Vdi => "VirtualBox Virtual Disk Image",
+            Self::Qcow => "QEMU QCOW2 disk image",
+            Self::Dmg => "Apple Disk Image (UDIF)",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -1051,6 +1091,14 @@ impl InputFormat {
             Self::Jxr => "JXR",
             Self::Bat => "BAT",
             Self::Sh => "SH",
+            Self::Mbr => "MBR",
+            Self::Gpt => "GPT",
+            Self::Vhd => "VHD",
+            Self::Vhdx => "VHDX",
+            Self::Vmdk => "VMDK",
+            Self::Vdi => "VDI",
+            Self::Qcow => "QCOW",
+            Self::Dmg => "DMG",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -1253,6 +1301,14 @@ impl InputFormat {
             Self::Jxr => "jxr",
             Self::Bat => "bat",
             Self::Sh => "sh",
+            Self::Mbr => "mbr",
+            Self::Gpt => "gpt",
+            Self::Vhd => "vhd",
+            Self::Vhdx => "vhdx",
+            Self::Vmdk => "vmdk",
+            Self::Vdi => "vdi",
+            Self::Qcow => "qcow",
+            Self::Dmg => "dmg",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -1783,6 +1839,14 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "jxr" => InputFormat::Jxr,
         "bat" => InputFormat::Bat,
         "sh" => InputFormat::Sh,
+        "mbr" => InputFormat::Mbr,
+        "gpt" => InputFormat::Gpt,
+        "vhd" => InputFormat::Vhd,
+        "vhdx" => InputFormat::Vhdx,
+        "vmdk" => InputFormat::Vmdk,
+        "vdi" => InputFormat::Vdi,
+        "qcow" | "qcow2" => InputFormat::Qcow,
+        "dmg" => InputFormat::Dmg,
         "webp_anim" => InputFormat::Webp,
         _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
         _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,
@@ -1800,6 +1864,26 @@ fn sniff(bytes: &[u8]) -> Option<InputFormat> {
     }
     if bytes.starts_with(b"SQLite format 3\0") {
         return Some(InputFormat::Sqlite);
+    }
+    if bytes.starts_with(b"vhdxfile") {
+        return Some(InputFormat::Vhdx);
+    }
+    if bytes.starts_with(b"KDMV") || bytes.starts_with(b"# Disk DescriptorFile") {
+        return Some(InputFormat::Vmdk);
+    }
+    if bytes.starts_with(b"QFI\xfb") {
+        return Some(InputFormat::Qcow);
+    }
+    if bytes.len() >= 512
+        && u32::from_le_bytes(bytes[64..68].try_into().expect("four bytes")) == 0xBEDA_107F
+    {
+        return Some(InputFormat::Vdi);
+    }
+    if bytes.starts_with(b"conectix") {
+        return Some(InputFormat::Vhd);
+    }
+    if bytes.len() >= 520 && &bytes[512..520] == b"EFI PART" {
+        return Some(InputFormat::Gpt);
     }
     if let Some(format) = crate::extra_images::sniff(bytes) {
         return Some(format);

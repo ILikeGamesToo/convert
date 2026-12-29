@@ -246,6 +246,14 @@ fn print_format_registry() {
          its ASCII and binary containers, and glTF/GLB buffers must be embedded (GLB or data \
          URIs). 3D models do not render to images."
     );
+    println!();
+    println!(
+        "Disks: mbr and gpt partition tables convert between each other (partition starts, \
+         lengths, type families and boot flags are preserved; MBR is limited to 4 primary \
+         partitions and 2 TiB). vhd, vhdx, vmdk, vdi, qcow and dmg virtual disk containers \
+         convert between each other's logical disk bytes, including dynamic VHD/VHDX, sparse \
+         VMDK, dynamic VDI, QCOW2 and UDIF DMG output; no filesystem is read."
+    );
 }
 
 /// The name a target is asked for on the command line.
