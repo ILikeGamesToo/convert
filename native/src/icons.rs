@@ -205,6 +205,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         | "dpx" | "ani" | "dcm" | "sti" | "mpo" | "ps" | "epi" | "xps" | "pcl" | "pfa" | "pfb"
         | "vtf" | "rgba" | "apf" | "otb" | "jxr" => FormatIcon::Image,
         "krz" | "wad" | "ic" | "gmd2" => FormatIcon::Zip,
+        "mbr" | "gpt" => FormatIcon::Disc,
         _ => return None,
     })
 }

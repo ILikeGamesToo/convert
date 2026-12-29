@@ -29,6 +29,7 @@ The same data is available from the library as `native_format_registry()`.
 | Fonts | TTF, OTF, WOFF, WOFF2, TTC/OTC | TTF, OTF, WOFF, WOFF2, SVG, SVGZ | Every font table is copied verbatim and only the container is rewritten, so outlines, advance widths, units-per-em, the cmap and the name table survive a conversion. TTF and OTF output relabel the container and keep the source outline format, so they differ only in file name; there is no `glyf`↔`CFF ` outline conversion (see Known gaps). A `.ttc`/`.otc` collection is converted from its first face. WOFF2 input reverses the `glyf`/`loca` transform; WOFF2 output uses the null transform the format allows. SVG output for a font is the web handler's font specimen (one `<glyph>` per mapped codepoint), not a rasterisable text document; SVGZ is the same specimen gzip-compressed. The one `svg` target also serves raster tracing and PDF pages by input kind. |
 
 | Niche formats | VTF, RGBA, APF, OTB, NBT, SNBT, schematic, schem, litematic, dat (Minecraft map), MID, RTTTL, GRUB, MusicXML, MXL, PGN, FEN, WASM, WAT, GMD, GMD2, GDLVL, WAD, QOA, EXE, LEVEL, BBMODEL, ECMAP, CMAP, PUZZLE, MOLECULE, FLO, WLD, BSOR, SB3, HWPX, JXR, BAT, SH, WEBP_ANIM, C, CPP, S, DEM, TYP | RGBA, APF, OTB, NBT, SNBT, schematic, schem, litematic, dat (Minecraft map), MID, RTTTL, GRUB, PGN, FEN, WASM, WAT, GMD, GMD2, GDLVL, WAD, IC, CGP, ICS, QOA, BAT (from EXE), PNG (from LEVEL, MID/RTTTL/GRUB/MusicXML, dat), OBJ, ECMAP, PUZZLE, MOLECULE, FLO, SB3, EXE, ELF, LZH, S | VTF is decoded in pure Rust (uncompressed layouts and DXT1/DXT3/DXT5/ATI1N/ATI2N). RGBA, APF and OTB are pure-Rust image codecs. NBT, SNBT, schematics and maps use `fastnbt` plus a small SNBT parser; Litematica converts to Sponge Schematic V2 and back, and a Minecraft map becomes PNG and back. MIDI, RTTTL, GRUB and MusicXML/MXL use `midly` and small parsers; MIDI also converts to and from a piano-roll PNG. Chess notation uses the `chess` crate for legal moves and SAN, with PGN/FEN/TXT targets. WASM/WAT use `wat` and `wasmprinter`. Geometry Dash GMD/GMD2/GDLVL use zip, gzip and base64url. WAD is parsed and rebuilt (no extraction). QOA is a pure-Rust port of the MIT reference codec and converts to and from WAV. EXE becomes a base64 batch wrapper, and a Bunburrows LEVEL becomes a PNG. TXT becomes an Infinite Craft save, and PNG becomes a CyberGrind pattern or an iCalendar file. The newer niche handlers cover BBMODEL→OBJ, ECMAP↔ECMAP, CMAP→ECMAP, ECMAP→OBJ, Opus Magnum puzzle/molecule/SVG, Terraria WLD→image, BSOR→PNG/JPEG frames, FLO audio, BAT→EXE and SH→ELF (with vendored stubs), HWPX text extraction, HTML→SB3, JXR decoding, and LZH output. BBMODEL and ECMAP export OBJ through the shared 3D model writer. C, C++ and assembly source compile to `.s` assembly through an installed clang/gcc (`CONVERT2IT_CC` / `CONVERT2IT_CXX` override it; `.s` passes through to `.s`), and a missing compiler is reported by name; cross-compiling to executables and WebAssembly is not implemented. Typst input is a structural subset reader into the HTML/PDF pipeline (headings, paragraphs, emphasis, raw blocks, lists, term lists, quotes, links, images and page breaks; `#set`/`#show`/`#let` directives are skipped and math stays literal). Portal 2 `.dem` input parses the PBDEMS2 header, message framing, camera records, console commands and user commands into JSON/text and plots the top-down camera path as SVG or a raster image; entity/network decoding and 3D scene playback are not implemented. Not yet ported: MIDI↔WAV/MP3 synthesis, SB3→HTML, MusicXML→HTML, PNG/TXT→Opus Magnum molecule, PWG output, and full 3D demo playback. |
+| Disk images | MBR, GPT, VHD, VHDX, VMDK, VDI, QCOW/QCOW2, DMG | MBR, GPT, VHD, VHDX, VMDK, VDI, QCOW, DMG | Partition tables convert between MBR and GPT (up to 4 primary MBR partitions and 2 TiB; extended-partition EBR chains are walked on input). VHD, VHDX, VMDK, VDI, QCOW2 and UDIF DMG virtual disk containers convert between each other's logical disk bytes, read and written in pure Rust; no filesystem is interpreted and no extraction path exists. See [Disk images](#disk-images). |
 | 3D models | 3MF, STL, GLB, glTF, OBJ, PLY, FBX, COLLADA (DAE) | STL, OBJ, GLB, PLY | Mesh-to-mesh conversions in pure Rust: STL uses `stl_io`, OBJ uses `tobj`, glTF/GLB uses `gltf`, PLY uses `ply-rs` for reading and a direct binary writer, 3MF is ZIP+XML, COLLADA is XML, and FBX is parsed in both ASCII and binary containers. STL and 3MF are Z-up and rotate into the Y-up frame the other formats use; COLLADA's `<up_axis>` and `<unit>` are applied. 3D models do not render to raster images (the site's three.js renderer is out of scope), and glTF files with external buffers, Draco-compressed meshes and FBX animation/skinning are not read. |
 
 ## Archives
@@ -43,11 +44,48 @@ input with the compression suffix removed. Container readers cover AR, CPIO
 (gzip, bzip2, XZ, Zstandard, LZMA or stored CPIO payloads), MSI (OLE2 streams),
 Mub universal binaries and Android sparse images. The writers produce 7z
 (LZMA2), bzip2-compressed TAR and XZ-compressed TAR, and the existing archive
-targets also accept the new inputs for re-packing. Disk and filesystem images
-(APFS, cramfs, DMG, ext, FAT, GPT, HFS, HXS, lpimg, MBR, NSIS, NTFS, qcow, scap,
-squashfs, UDF, VDI, VHD, VHDX, VMDK, WIM, 001) are not implemented because they
-are projects of their own rather than archive containers; WIM output is also
-not implemented.
+targets also accept the new inputs for re-packing. Partition tables and virtual
+disk containers are handled by the separate disk-image path (see
+[Disk images](#disk-images)), not as archives. The remaining filesystem and
+disk-image formats (APFS, cramfs, ext, FAT, HFS, NTFS, squashfs, UDF, HXS,
+lpimg, NSIS, scap, WIM, 001) are not implemented; WIM output is also not
+implemented.
+
+## Disk images
+
+The disk-image readers and writers live in `src/disks/`. Every conversion is
+one partition-table or disk-container format to one other: the logical disk
+bytes are streamed from the source container into the target container, and no
+filesystem is interpreted, mounted or extracted. Partition conversions keep
+each partition's start LBA, length, type family and boot flag.
+
+- **MBR ↔ GPT** (`partition.rs`) is pure Rust with its own CRC-32 and GUID
+  generation. MBR input can be a 512-byte sector or a full disk image; extended
+  partitions are walked through their EBR chain on input. GPT output carries the
+  protective MBR, primary and backup headers and partition entries, and a
+  partition that would collide with the GPT header area is refused. GPT → MBR
+  refuses more than four partitions or any partition past the 2 TiB / 32-bit
+  LBA limit, and clears the old GPT structures from a full disk image.
+- **VHD** (`vhd.rs`) reads fixed and dynamic disks and writes dynamic disks
+  with 2 MiB blocks. Differencing disks are refused.
+- **VHDX** (`vhdx.rs`) reads dynamic and fixed disks through `dsk-vm` (dirty
+  logs and differencing disks are refused) and writes dynamic 1 MiB-block
+  VHDX images with CRC-32C headers, region tables and metadata.
+- **VMDK** (`vmdk.rs`) reads monolithic sparse, streamOptimized and embedded
+  flat descriptors through `vmdk-core` (external multi-file extents are
+  refused), and writes monolithic sparse images through `dsk-vm`.
+- **VDI** (`vdi.rs`) reads VDI 1.1 images through `dsk-vm` and writes dynamic
+  1 MiB-block images with its own header and block map.
+- **QCOW2** (`qcow.rs`) reads and writes QCOW2 v2/v3 through `dsk-vm`; QCOW
+  v1, backing files, snapshots and compressed clusters are refused with a
+  message.
+- **DMG** (`dmg.rs`) reads UDIF images and writes zlib-compressed UDIF images
+  through `udif`; the raw disk is limited to 1 GiB in memory for the DMG
+  writer.
+
+Not implemented here: filesystem drivers (APFS, ext, FAT, HFS, NTFS, squashfs,
+UDF, cramfs), the archive-like 7-Zip formats (WIM, NSIS, HXS, LP disc image,
+UEFI capsule `scap`, split `001`), and QCOW v1 / compressed QCOW2 clusters.
 
 ## 3D models
 

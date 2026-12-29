@@ -256,6 +256,11 @@ fn print_format_registry() {
          skipped and math stays literal). dem parses the PBDEMS2 demo container into JSON or \
          text and plots the camera path as SVG or a raster image; full 3D scene playback is \
          not implemented."
+        "Disks: mbr and gpt partition tables convert between each other (partition starts, \
+         lengths, type families and boot flags are preserved; MBR is limited to 4 primary \
+         partitions and 2 TiB). vhd, vhdx, vmdk, vdi, qcow and dmg virtual disk containers \
+         convert between each other's logical disk bytes, including dynamic VHD/VHDX, sparse \
+         VMDK, dynamic VDI, QCOW2 and UDIF DMG output; no filesystem is read."
     );
 }
 

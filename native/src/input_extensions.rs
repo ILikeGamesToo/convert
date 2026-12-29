@@ -849,6 +849,13 @@ pub const MODULE_INPUT_EXTENSIONS: &[&str] = &[
 /// because their first face is converted.
 pub const FONT_INPUT_EXTENSIONS: &[&str] = &["ttf", "otf", "woff", "woff2", "ttc", "otc"];
 
+/// Partition tables and virtual disk containers. Partition tables convert
+/// between MBR and GPT; the disk containers stream one virtual disk into
+/// another.
+pub const DISK_INPUT_EXTENSIONS: &[&str] = &[
+    "mbr", "gpt", "vhd", "vhdx", "vmdk", "vdi", "qcow", "qcow2", "dmg",
+];
+
 /// 3D model extensions handled by the mesh readers in `src/models/`.
 pub const MODEL_INPUT_EXTENSIONS: &[&str] =
     &["3mf", "stl", "glb", "obj", "fbx", "gltf", "dae", "ply"];
@@ -983,6 +990,7 @@ pub fn supported_input_extensions() -> Vec<&'static str> {
         .chain(MARKUP_INPUT_EXTENSIONS)
         .chain(NICHE_INPUT_EXTENSIONS)
         .chain(MODEL_INPUT_EXTENSIONS)
+        .chain(DISK_INPUT_EXTENSIONS)
     {
         // The video containers that carry audio appear in both lists, and the
         // file picker filter must not name an extension twice.

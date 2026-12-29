@@ -11,6 +11,7 @@ mod container;
 mod convert;
 mod data;
 mod dds;
+mod disks;
 mod document;
 mod docx_write;
 mod ebook;

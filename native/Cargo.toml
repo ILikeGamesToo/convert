@@ -285,6 +285,15 @@ chess = "3.2"
 libflo-audio = { version = "0.1.3", default-features = false, features = ["fft-rustfft"] }
 # JPEG XR (`.jxr`) decoding, pure Rust with no dependencies (MIT OR Apache-2.0).
 jpeg-xr = "0.1"
+# Virtual-machine disk images. `dsk-vm` reads and writes VHD (fixed/dynamic),
+# VMDK sparse and QCOW2, and reads VDI and VHDX in pure Rust (MIT).
+dsk-vm = "0.2"
+# VMDK reading for streamOptimized/compressed grains and monolithic sparse
+# extents, pure Rust (Apache-2.0).
+vmdk-core = "0.8"
+# Apple disk images (UDIF `.dmg`): zlib/bzip2/LZFSE/XZ/ADC runs and UDIF
+# creation, pure Rust (MIT).
+udif = "0.7"
 
 [dev-dependencies]
 # Builds the AVIF container the EXIF-orientation test reads, so that test does
