@@ -447,7 +447,7 @@ pub(crate) fn push_reference(text: &mut String, reference: BytesRef<'_>) {
 // ---- Documents and presentations ------------------------------------------
 
 #[derive(Debug, PartialEq)]
-enum Block {
+pub(crate) enum Block {
     Heading { level: u8, text: String },
     Paragraph(String),
     ListItem { level: u8, text: String },
@@ -1131,7 +1131,7 @@ fn odp_text(input: &[u8]) -> Result<String, ConvertError> {
     Ok(rendered)
 }
 
-fn odp_pages_of(input: &[u8]) -> Result<Vec<Vec<Block>>, ConvertError> {
+pub(crate) fn odp_pages_of(input: &[u8]) -> Result<Vec<Vec<Block>>, ConvertError> {
     let mut archive = package_of(input, "ODP")?;
     let part = read_required_part(&mut archive, "content.xml", "ODP")?;
     let content = decode_part(&part, "ODP")?;
@@ -1241,7 +1241,7 @@ fn odp_page_blocks(
     }
 }
 
-fn odt_blocks_of(input: &[u8]) -> Result<Vec<Block>, ConvertError> {
+pub(crate) fn odt_blocks_of(input: &[u8]) -> Result<Vec<Block>, ConvertError> {
     let mut archive = package_of(input, "ODT")?;
     let part = read_required_part(&mut archive, "content.xml", "ODT")?;
     let content = decode_part(&part, "ODT")?;

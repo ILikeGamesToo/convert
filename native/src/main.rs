@@ -751,6 +751,7 @@ fn input_format_category(format: InputFormat) -> FormatCategory {
         | InputFormat::Eps
         | InputFormat::Ps
         | InputFormat::Epi
+        | InputFormat::Ai
         | InputFormat::Xps
         | InputFormat::Pcl
         | InputFormat::Pkm

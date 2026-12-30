@@ -1910,6 +1910,7 @@ impl OutputFormat {
             Self::Pptx => {
                 is_pdf_extension(&extension)
                     || matches!(extension.as_str(), "docx" | "pptx" | "xlsx")
+                    || crate::office_pdf::supports_extension(&extension)
                     || is_html_extension(&extension)
                     || is_markdown_extension(&extension)
                     || extension == "txt"
@@ -1931,7 +1932,14 @@ impl OutputFormat {
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
             }
-            Self::Ai => is_pdf_extension(&extension) || is_image_input_extension(&extension),
+            Self::Ai => {
+                is_pdf_extension(&extension)
+                    || is_image_input_extension(&extension)
+                    || matches!(
+                        extension.as_str(),
+                        "docx" | "pptx" | "html" | "htm" | "xhtml"
+                    )
+            }
             Self::Eps => {
                 is_pdf_extension(&extension)
                     || is_image_input_extension(&extension)
@@ -2245,6 +2253,35 @@ mod tests {
             .find(|handler| handler.input == input_format::InputFormat::Archive)
             .unwrap();
         assert!(archive.outputs.contains(&OutputFormat::Zip));
+
+        let odt = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Odt)
+            .unwrap();
+        assert!(odt.outputs.contains(&OutputFormat::Pdf));
+        assert!(odt.outputs.contains(&OutputFormat::Png));
+
+        let ai = registry
+            .iter()
+            .find(|handler| handler.input == input_format::InputFormat::Ai)
+            .unwrap();
+        for target in [
+            OutputFormat::Png,
+            OutputFormat::Jpeg,
+            OutputFormat::Svg,
+            OutputFormat::Pdf,
+            OutputFormat::Psd,
+            OutputFormat::Eps,
+            OutputFormat::Html,
+            OutputFormat::Pptx,
+            OutputFormat::Ico,
+        ] {
+            assert!(
+                ai.outputs.contains(&target),
+                "AI should offer {} output",
+                target.label()
+            );
+        }
 
         let video = registry
             .iter()
@@ -2868,6 +2905,9 @@ mod tests {
         assert!(OutputFormat::Ai.supports_input("report.pdf"));
         assert!(OutputFormat::Ai.supports_input("photo.png"));
         assert!(OutputFormat::Ai.supports_input("icon.svg"));
+        assert!(OutputFormat::Ai.supports_input("report.docx"));
+        assert!(OutputFormat::Ai.supports_input("page.html"));
+        assert!(!OutputFormat::Ai.supports_input("notes.odt"));
         assert!(!OutputFormat::Ai.supports_input("song.mp3"));
 
         let pdf =

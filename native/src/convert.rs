@@ -107,6 +107,40 @@ fn archive_entries(
         .collect())
 }
 
+/// Adobe Illustrator inputs are either PDF-compatible or legacy PostScript.
+/// Route them through the existing PDF and PostScript handlers by the content
+/// rather than the `.ai` name, except for AI to PDF which keeps the bytes.
+fn convert_ai(
+    input_name: &str,
+    input: &[u8],
+    target: OutputFormat,
+    options: ConversionOptions,
+    video: &VideoToolConfig,
+    control: Option<&mut VideoControl<'_>>,
+) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let Some(kind) = crate::shared::ai_input_kind(input) else {
+        return Err(ConvertError::Unsupported {
+            input_extension: "ai".to_owned(),
+            target: target.label(),
+        });
+    };
+    if target == OutputFormat::Pdf {
+        let bytes = if kind == "pdf" {
+            input.to_vec()
+        } else {
+            crate::extra_images::ps_to_pdf(input, "ai")?
+        };
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes,
+        }]);
+    }
+    let mut normalized = PathBuf::from(input_name);
+    normalized.set_extension(kind);
+    let normalized = normalized.to_string_lossy().into_owned();
+    convert_bytes_with_video_control(&normalized, input, target, options, video, control)
+}
+
 /// Conversion entry point that accepts the progress and cancellation hooks the
 /// ffmpeg encode path uses. A stream-copy remux and a thumbnail are single fast
 /// invocations and ignore them; every other conversion ignores them as well.
@@ -119,6 +153,9 @@ pub fn convert_bytes_with_video_control(
     mut control: Option<&mut VideoControl<'_>>,
 ) -> Result<Vec<ConvertedFile>, ConvertError> {
     let extension = file_extension(input_name);
+    if extension == "ai" {
+        return convert_ai(input_name, input, target, options, video, control);
+    }
     if crate::mobi::is_mobi_container(input) || is_mobi_extension(&extension) {
         if !crate::mobi::is_mobi_container(input) {
             return Err(ConvertError::EbookCorrupt {
@@ -393,6 +430,20 @@ pub fn convert_bytes_with_video_control(
             input.to_vec()
         } else if is_image_input_extension(&extension) {
             image_to_pdf(input, &extension, options)?
+        } else if matches!(
+            extension.as_str(),
+            "docx" | "pptx" | "html" | "htm" | "xhtml"
+        ) {
+            convert_bytes_with_video_control(
+                input_name,
+                input,
+                OutputFormat::Pdf,
+                options,
+                video,
+                control,
+            )?[0]
+                .bytes
+                .clone()
         } else {
             return Err(unsupported(&extension, target));
         };
@@ -1567,6 +1618,91 @@ mod tests {
             assert_eq!(entries[0].name, PathBuf::from("page_001.png"));
             assert!(entries[0].bytes.starts_with(b"\x89PNG"));
         }
+    }
+
+    #[test]
+    fn illustrator_inputs_route_pdf_and_postscript_content() {
+        let pdf =
+            crate::document::text_to_pdf(b"vector art", ConversionOptions::default()).unwrap();
+        let png = convert_bytes("art.ai", &pdf, OutputFormat::Png).unwrap();
+        assert_eq!(png[0].name, PathBuf::from("art_0.png"));
+        assert!(png[0].bytes.starts_with(b"\x89PNG"));
+
+        let svg = convert_bytes("art.ai", &pdf, OutputFormat::Svg).unwrap();
+        assert_eq!(svg[0].name, PathBuf::from("art_0.svg"));
+        assert!(String::from_utf8_lossy(&svg[0].bytes).contains("<svg"));
+
+        let passthrough = convert_bytes("art.ai", &pdf, OutputFormat::Pdf).unwrap();
+        assert_eq!(passthrough[0].name, PathBuf::from("art.pdf"));
+        assert_eq!(passthrough[0].bytes, pdf);
+
+        for target in [
+            OutputFormat::Jpeg,
+            OutputFormat::Psd,
+            OutputFormat::Ico,
+            OutputFormat::Eps,
+        ] {
+            let files = convert_bytes("art.ai", &pdf, target).unwrap();
+            assert_eq!(
+                files[0].name,
+                PathBuf::from(format!("art_0.{}", target.extension()))
+            );
+        }
+
+        let html = convert_bytes("art.ai", &pdf, OutputFormat::Html).unwrap();
+        assert!(String::from_utf8_lossy(&html[0].bytes).contains("vector art"));
+
+        let pptx = convert_bytes("art.ai", &pdf, OutputFormat::Pptx).unwrap();
+        assert_eq!(pptx[0].name, PathBuf::from("art.pptx"));
+        assert!(pptx[0].bytes.starts_with(b"PK"));
+
+        let png_fixture = crate::test_support::png_fixture();
+        let eps = convert_bytes("logo.png", &png_fixture, OutputFormat::Eps).unwrap()[0]
+            .bytes
+            .clone();
+        let ps_png = convert_bytes("logo.ai", &eps, OutputFormat::Png).unwrap();
+        assert_eq!(ps_png[0].name, PathBuf::from("logo.png"));
+        assert!(ps_png[0].bytes.starts_with(b"\x89PNG"));
+        let ps_pdf = convert_bytes("logo.ai", &eps, OutputFormat::Pdf).unwrap();
+        assert_eq!(ps_pdf[0].name, PathBuf::from("logo.pdf"));
+        assert!(ps_pdf[0].bytes.starts_with(b"%PDF-"));
+        let ps_svg = convert_bytes("logo.ai", &eps, OutputFormat::Svg).unwrap();
+        assert_eq!(ps_svg[0].name, PathBuf::from("logo.svg"));
+        assert!(String::from_utf8_lossy(&ps_svg[0].bytes).contains("<svg"));
+        let ps_pptx = convert_bytes("logo.ai", &eps, OutputFormat::Pptx).unwrap();
+        assert_eq!(ps_pptx[0].name, PathBuf::from("logo.pptx"));
+        assert!(ps_pptx[0].bytes.starts_with(b"PK"));
+
+        let invalid =
+            convert_bytes("broken.ai", b"not an illustrator file", OutputFormat::Png).unwrap_err();
+        assert!(matches!(invalid, ConvertError::Unsupported { .. }));
+    }
+
+    #[test]
+    fn documents_and_html_become_pdf_compatible_ai() {
+        let docx = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/sample-office.docx"),
+        )
+        .unwrap();
+        let ai = convert_bytes("report.docx", &docx, OutputFormat::Ai).unwrap();
+        assert_eq!(ai[0].name, PathBuf::from("report.ai"));
+        assert!(ai[0].bytes.starts_with(b"%PDF-"));
+
+        let html = convert_bytes("page.html", b"<h1>Hello</h1>", OutputFormat::Ai).unwrap();
+        assert_eq!(html[0].name, PathBuf::from("page.ai"));
+        assert!(html[0].bytes.starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn mrpack_is_repacked_as_zip() {
+        let inputs = vec![(PathBuf::from("mod.json"), b"{}".to_vec())];
+        let zip = convert_batch(&inputs, OutputFormat::Zip).unwrap();
+        let repacked = convert_bytes("pack.mrpack", &zip[0].bytes, OutputFormat::Zip).unwrap();
+        assert_eq!(repacked[0].name, PathBuf::from("pack.zip"));
+        let entries = extract_archive("pack.zip", &repacked[0].bytes).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, PathBuf::from("mod.json"));
+        assert_eq!(entries[0].bytes, b"{}");
     }
 
     #[test]

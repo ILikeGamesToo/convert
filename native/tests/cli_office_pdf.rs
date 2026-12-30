@@ -15,6 +15,7 @@ fn cli_renders_docx_pptx_and_xlsx_to_pdf() {
         "sample-office.docx",
         "sample-office.pptx",
         "sample-office.xlsx",
+        "sample-office.odt",
     ] {
         let out = temp_dir(input);
         let output = Command::new(env!("CARGO_BIN_EXE_convert2it"))
@@ -37,7 +38,7 @@ fn cli_renders_docx_pptx_and_xlsx_to_pdf() {
 }
 
 #[test]
-fn list_formats_offers_pdf_for_docx_pptx_and_xlsx_only() {
+fn list_formats_offers_pdf_for_rendered_office_formats() {
     let output = Command::new(env!("CARGO_BIN_EXE_convert2it"))
         .arg("--list-formats")
         .output()
@@ -52,6 +53,8 @@ fn list_formats_offers_pdf_for_docx_pptx_and_xlsx_only() {
         ("WordprocessingML Document", "docx"),
         ("SpreadsheetML Workbook", "xlsx"),
         ("PresentationML Presentation", "pptx"),
+        ("OpenDocument Text", "odt"),
+        ("OpenDocument Presentation", "odp"),
     ] {
         let row = format!("{label}\t{extension}\t");
         let line = stdout
@@ -63,7 +66,6 @@ fn list_formats_offers_pdf_for_docx_pptx_and_xlsx_only() {
     }
     for (label, extension) in [
         ("Excel 97 workbook", "xls"),
-        ("OpenDocument Text", "odt"),
         ("OpenDocument Spreadsheet", "ods"),
     ] {
         let row = format!("{label}\t{extension}\t");

@@ -74,6 +74,7 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
     "eps",
     "ps",
     "epi",
+    "ai",
     "xps",
     "pcl",
     "pfa",
@@ -919,6 +920,7 @@ pub const MARKUP_INPUT_EXTENSIONS: &[&str] = &[
 /// are re-packed into the chosen archive target.
 pub const ARCHIVE_INPUT_EXTENSIONS: &[&str] = &[
     "zip",
+    "mrpack",
     "tar",
     "gz",
     "tgz",
