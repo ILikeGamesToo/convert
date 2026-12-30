@@ -2,20 +2,30 @@
 
 //! Windows Imaging Format (`.wim`) archives.
 //!
-//! The site's `sevenZip` handler creates WIM images with 7-Zip, which only
-//! stores entries uncompressed. This module writes the same single-image,
-//! uncompressed WIM in pure Rust through `wim-format`: the header, lookup
-//! table, XML data, metadata tree and file blobs are all built in memory, with
-//! no external tool. File names keep their relative paths as a directory tree
-//! under the image root, and an empty file uses the format's zero hash.
+//! The site's `sevenZip` handler reads and writes WIM images with 7-Zip, which
+//! only stores entries uncompressed when writing. This module reads WIM images
+//! in pure Rust through `wim-format` — including XPRESS, LZX and LZMS
+//! compressed resources and solid streams — and writes the same single-image,
+//! uncompressed WIM: the header, lookup table, XML data, metadata tree and file
+//! blobs are all built in memory, with no external tool. File names keep their
+//! relative paths as a directory tree under the image root, and an empty file
+//! uses the format's zero hash.
+//!
+//! Reading extracts the files of image 1, matching 7-Zip's default image
+//! selection. Alternate data streams and reparse points are skipped; encrypted
+//! files are reported as unsupported.
 
-use crate::archive::{MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES};
+use crate::archive::{MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_ENTRY_BYTES};
+use crate::archive_readers::MemberSink;
+use crate::convert::ConvertedFile;
 use crate::error::ConvertError;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
+use wim_format::archive::Archive;
 use wim_format::image_build::{ImageBuilder, NewImage};
+use wim_format::metadata::{Metadata, StreamType};
 use wim_format::metadata_write::{OwnedDentry, OwnedMetadata};
 use wim_format::repack::WriteOptions;
 use wim_format::Compression;
@@ -25,6 +35,81 @@ fn wim_error(error: impl std::fmt::Display) -> ConvertError {
         format: "WIM",
         message: error.to_string(),
     }
+}
+
+/// Whether the bytes begin with the WIM signature.
+pub(crate) fn is_wim(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"MSWIM\0\0\0")
+}
+
+fn metadata_name(bytes: &[u8]) -> String {
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .collect();
+    let mut name = String::from_utf16_lossy(&units);
+    while name.ends_with('\0') {
+        name.pop();
+    }
+    name
+}
+
+/// Extracts the files of the first image in a WIM archive into the standard
+/// member list, enforcing the shared archive entry and byte budgets.
+pub(crate) fn extract_wim(input: &[u8]) -> Result<Vec<ConvertedFile>, ConvertError> {
+    let archive = Archive::open(input).map_err(wim_error)?;
+    if archive.header.image_count == 0 {
+        return Err(wim_error("WIM archive has no images"));
+    }
+    let raw = archive.read_metadata(1).map_err(wim_error)?;
+    let metadata = Metadata::parse(&raw).map_err(wim_error)?;
+    let mut sink = MemberSink::default();
+    let mut stack = vec![(0_usize, String::new())];
+    while let Some((index, prefix)) = stack.pop() {
+        let node = &metadata.nodes[index];
+        if index != 0 {
+            if node.entry.attributes & 0x4000 != 0 {
+                return Err(ConvertError::ArchiveEncrypted);
+            }
+            if !node.entry.is_directory() {
+                let stream = node
+                    .entry
+                    .streams
+                    .iter()
+                    .find(|stream| stream.kind == StreamType::Data && stream.name.is_empty());
+                if let Some(stream) = stream {
+                    let data = if stream.hash == [0; 20] {
+                        Vec::new()
+                    } else {
+                        if let Some(blob) = archive.lookup.find(&stream.hash) {
+                            if blob.size > MAX_ARCHIVE_ENTRY_BYTES {
+                                return Err(ConvertError::ArchiveTooLarge {
+                                    max: MAX_ARCHIVE_ENTRY_BYTES,
+                                });
+                            }
+                        }
+                        archive.read_blob(&stream.hash).map_err(wim_error)?
+                    };
+                    sink.push(&prefix, data)?;
+                }
+            }
+        }
+        for &child in node.children.iter().rev() {
+            let name = metadata_name(metadata.nodes[child].entry.name);
+            if name.is_empty() {
+                continue;
+            }
+            let path = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
+            stack.push((child, path));
+        }
+    }
+    sink.finish()
 }
 
 fn utf16_name(name: &str) -> Vec<u8> {
@@ -202,6 +287,102 @@ mod tests {
             archive.check_integrity().unwrap(),
             wim_format::integrity::IntegrityStatus::Ok
         );
+    }
+
+    fn extract_names_and_bytes(files: &[ConvertedFile]) -> Vec<(String, Vec<u8>)> {
+        let mut entries: Vec<(String, Vec<u8>)> = files
+            .iter()
+            .map(|file| (file.name.to_string_lossy().into_owned(), file.bytes.clone()))
+            .collect();
+        entries.sort();
+        entries
+    }
+
+    #[test]
+    fn extracts_entries_from_wim_archives() {
+        let entries = vec![
+            (PathBuf::from("folder/one.txt"), b"one".to_vec()),
+            (PathBuf::from("folder/empty.txt"), Vec::new()),
+            (PathBuf::from("two.bin"), vec![0, 1, 2, 3]),
+        ];
+        let bytes = create_wim(&entries, "sample").unwrap();
+        assert!(crate::archive::is_archive_bytes(&bytes));
+        assert!(crate::archive_formats::sniff_archive(&bytes));
+        let extracted = extract_wim(&bytes).unwrap();
+        assert_eq!(
+            extract_names_and_bytes(&extracted),
+            vec![
+                ("folder/empty.txt".to_owned(), Vec::new()),
+                ("folder/one.txt".to_owned(), b"one".to_vec()),
+                ("two.bin".to_owned(), vec![0, 1, 2, 3]),
+            ]
+        );
+    }
+
+    fn compressed_wim(compression: Compression) -> Vec<u8> {
+        let mut builder = ImageBuilder::new([7; 16]);
+        let first = builder.add_blob(b"first image payload").unwrap();
+        let second = builder.add_blob(b"second image payload").unwrap();
+        let mut first_nodes = vec![OwnedDentry::new(Vec::new(), 0x10)];
+        let mut first_file = OwnedDentry::new(utf16_name("first.txt"), 0x80);
+        first_file.main_hash = first;
+        first_nodes.push(first_file);
+        first_nodes[0].children.push(1);
+        builder
+            .add_image(NewImage {
+                metadata: OwnedMetadata {
+                    security_descriptors: Vec::new(),
+                    nodes: first_nodes,
+                },
+                name: Some("First".to_owned()),
+                description: None,
+                properties: Vec::new(),
+            })
+            .unwrap();
+        let mut second_nodes = vec![OwnedDentry::new(Vec::new(), 0x10)];
+        let mut second_file = OwnedDentry::new(utf16_name("second.txt"), 0x80);
+        second_file.main_hash = second;
+        second_nodes.push(second_file);
+        second_nodes[0].children.push(1);
+        builder
+            .add_image(NewImage {
+                metadata: OwnedMetadata {
+                    security_descriptors: Vec::new(),
+                    nodes: second_nodes,
+                },
+                name: Some("Second".to_owned()),
+                description: None,
+                properties: Vec::new(),
+            })
+            .unwrap();
+        builder
+            .write(WriteOptions {
+                compression,
+                chunk_size: 32_768,
+                integrity: true,
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn extracts_compressed_multi_image_wims_first_image() {
+        for compression in [Compression::Xpress, Compression::Lzx, Compression::Lzms] {
+            let bytes = compressed_wim(compression);
+            let extracted = extract_wim(&bytes).unwrap();
+            assert_eq!(
+                extract_names_and_bytes(&extracted),
+                vec![("first.txt".to_owned(), b"first image payload".to_vec())],
+                "{compression:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_non_wim_bytes() {
+        assert!(matches!(
+            extract_wim(b"not a wim archive"),
+            Err(ConvertError::ArchiveDecoder { format: "WIM", .. })
+        ));
     }
 
     #[test]

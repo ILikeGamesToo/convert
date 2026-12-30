@@ -201,6 +201,18 @@ fn is_simg(bytes: &[u8]) -> bool {
     bytes.starts_with(&[0x3A, 0xFF, 0x26, 0xED])
 }
 
+fn is_wim(bytes: &[u8]) -> bool {
+    crate::wim::is_wim(bytes)
+}
+
+fn is_lpimg(bytes: &[u8]) -> bool {
+    crate::lpimg::is_lpimg(bytes)
+}
+
+fn is_nsis(bytes: &[u8]) -> bool {
+    crate::nsis::is_nsis(bytes)
+}
+
 /// Whether `bytes` carry the magic of one of the archive formats this module
 /// reads. Used by the archive-target path to decide whether an input should be
 /// unpacked and re-packed instead of nested whole.
@@ -220,6 +232,9 @@ pub(crate) fn is_archive_bytes(bytes: &[u8]) -> bool {
         || is_pmd(bytes)
         || is_mslz(bytes)
         || is_simg(bytes)
+        || is_wim(bytes)
+        || is_lpimg(bytes)
+        || is_nsis(bytes)
         || crate::filesystem_images::is_filesystem_image(bytes)
 }
 
@@ -322,6 +337,15 @@ pub(crate) fn extract_known(
     }
     if is_simg(input) || lower.ends_with(".simg") {
         return Some(extract_simg(input_name, input));
+    }
+    if is_wim(input) || lower.ends_with(".wim") {
+        return Some(crate::wim::extract_wim(input));
+    }
+    if is_lpimg(input) || lower.ends_with(".lpimg") {
+        return Some(crate::lpimg::extract_lpimg(input));
+    }
+    if is_nsis(input) || lower.ends_with(".nsis") {
+        return Some(crate::nsis::extract_nsis(input));
     }
     None
 }
@@ -1943,6 +1967,7 @@ mod tests {
             "sample.rpm",
             "sample.mslz",
             "sample.simg",
+            "sample.nsis",
         ] {
             let bytes = fixture(name);
             assert!(is_archive_bytes(&bytes), "{name}");
