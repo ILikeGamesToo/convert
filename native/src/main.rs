@@ -25,8 +25,8 @@ use convert_to_it_native::{
     input_format::InputFormat,
     planned_output_count, supported_input_extensions, AudioBitDepth, AudioChannels,
     AudioContainerCodec, AudioContainerPath, AudioTrackInfo, ConversionOptions, ConvertError,
-    FfmpegKind, Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation, PdfPageSize, TracePreset,
-    VideoControl, VideoProgress, VideoToolConfig,
+    FfmpegFormat, FfmpegKind, Mp3Bitrate, OutputFormat, PdfImageFit, PdfOrientation, PdfPageSize,
+    TracePreset, VideoControl, VideoProgress, VideoToolConfig,
 };
 use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, Stroke, Vec2};
 use input_format::{common_format, detect};
@@ -295,6 +295,7 @@ struct ConvertApp {
     inputs: Vec<PathBuf>,
     input_formats: Vec<InputFormat>,
     input_format_override: Option<InputFormat>,
+    input_format_override_entry: Option<&'static InputFormatEntry>,
     show_input_format_picker: bool,
     input_format_search: String,
     input_format_show_all: bool,
@@ -403,533 +404,4493 @@ enum AppPage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FormatCategory {
     Image,
-    Document,
+    Vector,
+    Video,
+    Audio,
     Text,
     Data,
-    Audio,
-    Video,
+    Code,
+    Document,
+    Spreadsheet,
+    Presentation,
     Archive,
     Font,
     Model,
+    Database,
 }
 
 impl FormatCategory {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 14] = [
         Self::Image,
-        Self::Document,
+        Self::Vector,
+        Self::Video,
+        Self::Audio,
         Self::Text,
         Self::Data,
-        Self::Audio,
-        Self::Video,
+        Self::Code,
+        Self::Document,
+        Self::Spreadsheet,
+        Self::Presentation,
         Self::Archive,
         Self::Font,
         Self::Model,
+        Self::Database,
     ];
 
     fn label(self) -> &'static str {
         match self {
             Self::Image => "Image",
-            Self::Document => "Document",
+            Self::Vector => "Vector",
+            Self::Video => "Video",
+            Self::Audio => "Audio",
             Self::Text => "Text",
             Self::Data => "Data",
-            Self::Audio => "Audio",
-            Self::Video => "Video",
+            Self::Code => "Code",
+            Self::Document => "Document",
+            Self::Spreadsheet => "Spreadsheet",
+            Self::Presentation => "Presentation",
             Self::Archive => "Archive",
             Self::Font => "Font",
             Self::Model => "3D Model",
+            Self::Database => "Database",
         }
     }
 }
 
-fn format_category(format: OutputFormat) -> FormatCategory {
+const CAT_NONE: &[FormatCategory] = &[];
+const CAT_IMAGE: &[FormatCategory] = &[FormatCategory::Image];
+const CAT_IMAGE_VECTOR: &[FormatCategory] = &[FormatCategory::Image, FormatCategory::Vector];
+const CAT_IMAGE_VIDEO: &[FormatCategory] = &[FormatCategory::Image, FormatCategory::Video];
+const CAT_VIDEO: &[FormatCategory] = &[FormatCategory::Video];
+const CAT_AUDIO: &[FormatCategory] = &[FormatCategory::Audio];
+const CAT_IMAGE_AUDIO: &[FormatCategory] = &[FormatCategory::Image, FormatCategory::Audio];
+const CAT_TEXT: &[FormatCategory] = &[FormatCategory::Text];
+const CAT_DATA: &[FormatCategory] = &[FormatCategory::Data];
+const CAT_DATA_DOCUMENT: &[FormatCategory] = &[FormatCategory::Data, FormatCategory::Document];
+const CAT_CODE: &[FormatCategory] = &[FormatCategory::Code];
+const CAT_DOCUMENT: &[FormatCategory] = &[FormatCategory::Document];
+const CAT_IMAGE_DOCUMENT: &[FormatCategory] = &[FormatCategory::Image, FormatCategory::Document];
+const CAT_IMAGE_VECTOR_DOCUMENT: &[FormatCategory] = &[
+    FormatCategory::Image,
+    FormatCategory::Vector,
+    FormatCategory::Document,
+];
+const CAT_TEXT_DOCUMENT: &[FormatCategory] = &[FormatCategory::Text, FormatCategory::Document];
+const CAT_DOCUMENT_SPREADSHEET: &[FormatCategory] =
+    &[FormatCategory::Document, FormatCategory::Spreadsheet];
+const CAT_DOCUMENT_PRESENTATION: &[FormatCategory] =
+    &[FormatCategory::Document, FormatCategory::Presentation];
+const CAT_SPREADSHEET: &[FormatCategory] = &[FormatCategory::Spreadsheet];
+const CAT_PRESENTATION: &[FormatCategory] = &[FormatCategory::Presentation];
+const CAT_ARCHIVE: &[FormatCategory] = &[FormatCategory::Archive];
+const CAT_VIDEO_ARCHIVE: &[FormatCategory] = &[FormatCategory::Video, FormatCategory::Archive];
+const CAT_AUDIO_ARCHIVE: &[FormatCategory] = &[FormatCategory::Audio, FormatCategory::Archive];
+const CAT_DATA_ARCHIVE: &[FormatCategory] = &[FormatCategory::Data, FormatCategory::Archive];
+const CAT_FONT: &[FormatCategory] = &[FormatCategory::Font];
+const CAT_MODEL: &[FormatCategory] = &[FormatCategory::Model];
+const CAT_DATABASE: &[FormatCategory] = &[FormatCategory::Database];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct InputFormatEntry {
+    format: InputFormat,
+    format_name: &'static str,
+    extension: &'static str,
+    description: &'static str,
+}
+
+impl InputFormatEntry {
+    fn categories(self) -> &'static [FormatCategory] {
+        site_format_categories(self.format_name)
+    }
+
+    fn matches_search(self, term: &str) -> bool {
+        term.is_empty()
+            || self.description.to_ascii_lowercase().contains(term)
+            || self.extension.to_ascii_lowercase().contains(term)
+            || self.format_name.to_ascii_lowercase().contains(term)
+    }
+}
+
+const INPUT_FORMATS: &[InputFormatEntry] = &[
+    InputFormatEntry {
+        format: InputFormat::Png,
+        format_name: "png",
+        extension: "PNG",
+        description: "Portable Network Graphics",
+    },
+    InputFormatEntry {
+        format: InputFormat::Png,
+        format_name: "cgbi-png",
+        extension: "PNG",
+        description: "iPhone optimized CgBI PNG",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jpeg,
+        format_name: "jpeg",
+        extension: "JPG",
+        description: "Joint Photographic Experts Group JFIF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Webp,
+        format_name: "webp",
+        extension: "WEBP",
+        description: "WebP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Webp,
+        format_name: "webp_anim",
+        extension: "WEBP_ANIM",
+        description: "Animated WebP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Gif,
+        format_name: "gif",
+        extension: "GIF",
+        description: "CompuServe Graphics Interchange Format (GIF)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Gif,
+        format_name: "gif87",
+        extension: "GIF87",
+        description: "CompuServe Graphics Interchange Format (GIF)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Bmp,
+        format_name: "bmp",
+        extension: "BMP",
+        description: "Microsoft Windows bitmap image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Tiff,
+        format_name: "tiff",
+        extension: "TIFF",
+        description: "Tagged Image File Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ico,
+        format_name: "ico",
+        extension: "ICO",
+        description: "Microsoft Windows ICO",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pnm,
+        format_name: "pam",
+        extension: "PAM",
+        description: "Common 2-dimensional bitmap format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pnm,
+        format_name: "pbm",
+        extension: "PBM",
+        description: "Portable bitmap format (black and white)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pnm,
+        format_name: "pgm",
+        extension: "PGM",
+        description: "Portable graymap format (gray scale)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pnm,
+        format_name: "pnm",
+        extension: "PNM",
+        description: "Portable anymap",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pnm,
+        format_name: "ppm",
+        extension: "PPM",
+        description: "Portable pixmap format (color)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pnm,
+        format_name: "ppm",
+        extension: "PPM",
+        description: "Disorder Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Tga,
+        format_name: "tga",
+        extension: "TGA",
+        description: "Truevision Targa image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Qoi,
+        format_name: "qoi",
+        extension: "QOI",
+        description: "Quite OK Image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Hdr,
+        format_name: "hdr_unknown",
+        extension: "HDR",
+        description: "Radiance HDR image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Farbfeld,
+        format_name: "ff_unknown",
+        extension: "FF",
+        description: "Farbfeld image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Dds,
+        format_name: "dds",
+        extension: "DDS",
+        description: "Microsoft DirectDraw Surface",
+    },
+    InputFormatEntry {
+        format: InputFormat::Svg,
+        format_name: "svg",
+        extension: "SVG",
+        description: "Scalable Vector Graphics",
+    },
+    InputFormatEntry {
+        format: InputFormat::Svg,
+        format_name: "svgz",
+        extension: "SVGZ",
+        description: "Compressed Scalable Vector Graphics",
+    },
+    InputFormatEntry {
+        format: InputFormat::Avif,
+        format_name: "avif",
+        extension: "AVIF",
+        description: "AV1 Image File Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Heic,
+        format_name: "heic",
+        extension: "HEIC",
+        description: "High Efficiency Image Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Heic,
+        format_name: "heif",
+        extension: "HEIF",
+        description: "High Efficiency Image Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Apng,
+        format_name: "apng",
+        extension: "APNG",
+        description: "Animated Portable Network Graphics",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jxl,
+        format_name: "jxl",
+        extension: "JXL",
+        description: "JPEG XL (ISO/IEC 18181)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jng,
+        format_name: "jng",
+        extension: "JNG",
+        description: "JPEG Network Graphics",
+    },
+    InputFormatEntry {
+        format: InputFormat::Psd,
+        format_name: "psd",
+        extension: "PSD",
+        description: "Adobe Photoshop bitmap",
+    },
+    InputFormatEntry {
+        format: InputFormat::Rpgmvp,
+        format_name: "rpgmvp",
+        extension: "RPGMVP",
+        description: "RPG Maker MV PNG (RPGMVP)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Text,
+        format_name: "text",
+        extension: "TXT",
+        description: "Plain Text",
+    },
+    InputFormatEntry {
+        format: InputFormat::Text,
+        format_name: "UTF-16 LE",
+        extension: "TXT",
+        description: "Plain Text (UTF-16 LE)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Text,
+        format_name: "UTF-16 BE",
+        extension: "TXT",
+        description: "Plain Text (UTF-16 BE)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Text,
+        format_name: "UTF-32 LE",
+        extension: "TXT",
+        description: "Plain Text (UTF-32 LE)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Text,
+        format_name: "UTF-32 BE",
+        extension: "TXT",
+        description: "Plain Text (UTF-32 BE)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Csv,
+        format_name: "csv",
+        extension: "CSV",
+        description: "Comma Separated Values",
+    },
+    InputFormatEntry {
+        format: InputFormat::Csv,
+        format_name: "tsv",
+        extension: "TSV",
+        description: "TSV table",
+    },
+    InputFormatEntry {
+        format: InputFormat::Json,
+        format_name: "csljson",
+        extension: "JSON",
+        description: "CSL JSON bibliography",
+    },
+    InputFormatEntry {
+        format: InputFormat::Json,
+        format_name: "json",
+        extension: "JSON",
+        description: "JavaScript Object Notation",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xml,
+        format_name: "docbook",
+        extension: "XML",
+        description: "DocBook v4",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xml,
+        format_name: "jats",
+        extension: "XML",
+        description: "JATS XML",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xml,
+        format_name: "vectordrawable",
+        extension: "XML",
+        description: "Android Vector Drawable",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xml,
+        format_name: "xml",
+        extension: "XML",
+        description: "Extensible Markup Language",
+    },
+    InputFormatEntry {
+        format: InputFormat::Yaml,
+        format_name: "yaml",
+        extension: "YML",
+        description: "YAML Ain't Markup Language",
+    },
+    InputFormatEntry {
+        format: InputFormat::Toml,
+        format_name: "toml",
+        extension: "TOML",
+        description: "Tom's Obvious, Minimal Language",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pdf,
+        format_name: "pdf",
+        extension: "PDF",
+        description: "Portable Document Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pdf,
+        format_name: "pclm",
+        extension: "PCLM",
+        description: "PCLm raster",
+    },
+    InputFormatEntry {
+        format: InputFormat::Wav,
+        format_name: "wav",
+        extension: "WAV",
+        description: "Waveform Audio File Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Mp3,
+        format_name: "mp3",
+        extension: "MP3",
+        description: "MP3 Audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Flac,
+        format_name: "flac",
+        extension: "FLAC",
+        description: "Free Lossless Audio Codec",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ogg,
+        format_name: "ogg",
+        extension: "OGG",
+        description: "Ogg Audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Opus,
+        format_name: "opus",
+        extension: "OPUS",
+        description: "Ogg Opus",
+    },
+    InputFormatEntry {
+        format: InputFormat::M4a,
+        format_name: "m4a",
+        extension: "M4A",
+        description: "MPEG-4 Audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Aac,
+        format_name: "aac",
+        extension: "AAC",
+        description: "raw ADTS AAC (Advanced Audio Coding)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Aiff,
+        format_name: "aiff",
+        extension: "AIF",
+        description: "Audio IFF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ac3,
+        format_name: "ac3",
+        extension: "AC3",
+        description: "raw AC-3",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ac3,
+        format_name: "eac3",
+        extension: "EAC3",
+        description: "raw E-AC-3",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mpc",
+        extension: "MPC",
+        description: "Magick Pixel Cache image format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "aa",
+        extension: "AA",
+        description: "Audible AA format files",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "aax",
+        extension: "AAX",
+        description: "CRI AAX",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ac4",
+        extension: "AC4",
+        description: "raw AC-4",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ace",
+        extension: "ACE",
+        description: "tri-Ace Audio Container",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "acm",
+        extension: "ACM",
+        description: "Interplay ACM",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "act",
+        extension: "ACT",
+        description: "ACT Voice file format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "adp",
+        extension: "ADP",
+        description: "ADP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "adx",
+        extension: "ADX",
+        description: "CRI ADX",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "aea",
+        extension: "AEA",
+        description: "MD STUDIO audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "afc",
+        extension: "AFC",
+        description: "AFC",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "aix",
+        extension: "AIX",
+        description: "CRI AIX",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "alaw",
+        extension: "ALAW",
+        description: "PCM A-law",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "alp",
+        extension: "ALP",
+        description: "LEGO Racers ALP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "amr",
+        extension: "AMR",
+        description: "3GPP AMR",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "amrnb",
+        extension: "AMRNB",
+        description: "raw AMR-NB",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "amrwb",
+        extension: "AMRWB",
+        description: "raw AMR-WB",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ape",
+        extension: "APE",
+        description: "Monkey's Audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "apm",
+        extension: "APM",
+        description: "Ubisoft Rayman 2 APM",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "aptx",
+        extension: "APTX",
+        description: "raw aptX (Audio Processing Technology for Bluetooth)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "aptx_hd",
+        extension: "APTX_HD",
+        description: "raw aptX HD (Audio Processing Technology for Bluetooth)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "argo_asf",
+        extension: "ARGO_ASF",
+        description: "Argonaut Games ASF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "argo_cvg",
+        extension: "ARGO_CVG",
+        description: "Argonaut Games CVG",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ast",
+        extension: "AST",
+        description: "AST (Audio Stream)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "au",
+        extension: "AU",
+        description: "Sun AU",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "avr",
+        extension: "AVR",
+        description: "AVR (Audio Visual Research)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "bfstm",
+        extension: "BFSTM",
+        description: "BFSTM (Binary Cafe Stream)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "binka",
+        extension: "BINKA",
+        description: "Bink Audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "bit",
+        extension: "BIT",
+        description: "G.729 BIT file format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "boa",
+        extension: "BOA",
+        description: "Black Ops Audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "bonk",
+        extension: "BONK",
+        description: "raw Bonk",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "brstm",
+        extension: "BRSTM",
+        description: "BRSTM (Binary Revolution Stream)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "c93",
+        extension: "C93",
+        description: "Interplay C93",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "caf",
+        extension: "CAF",
+        description: "Apple CAF (Core Audio Format)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "codec2",
+        extension: "CODEC2",
+        description: "codec2 .c2 muxer",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "codec2raw",
+        extension: "CODEC2RAW",
+        description: "raw codec2 muxer",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "daud",
+        extension: "DAUD",
+        description: "D-Cinema audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "dfpwm",
+        extension: "DFPWM",
+        description: "raw DFPWM1a",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "dsf",
+        extension: "DSF",
+        description: "DSD Stream File (DSF)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "dss",
+        extension: "DSS",
+        description: "Digital Speech Standard (DSS)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "dts",
+        extension: "DTS",
+        description: "raw DTS",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "dtshd",
+        extension: "DTSHD",
+        description: "raw DTS-HD",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "epaf",
+        extension: "EPAF",
+        description: "Ensoniq Paris Audio File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "f32be",
+        extension: "F32BE",
+        description: "PCM 32-bit floating-point big-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "f32le",
+        extension: "F32LE",
+        description: "PCM 32-bit floating-point little-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "f64be",
+        extension: "F64BE",
+        description: "PCM 64-bit floating-point big-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "f64le",
+        extension: "F64LE",
+        description: "PCM 64-bit floating-point little-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "fsb",
+        extension: "FSB",
+        description: "FMOD Sample Bank",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "fwse",
+        extension: "FWSE",
+        description: "Capcom's MT Framework sound",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "g722",
+        extension: "G722",
+        description: "raw G.722",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "g723_1",
+        extension: "TCO",
+        description: "raw G.723.1",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "g726",
+        extension: "G726",
+        description: "raw big-endian G.726 (\"left-justified\")",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "g726le",
+        extension: "G726LE",
+        description: "raw little-endian G.726 (\"right-justified\")",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "g728",
+        extension: "G728",
+        description: "raw G.728",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "g729",
+        extension: "G729",
+        description: "G.729 raw format demuxer",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "gsm",
+        extension: "GSM",
+        description: "raw GSM",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "hca",
+        extension: "HCA",
+        description: "CRI HCA",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "hcom",
+        extension: "HCOM",
+        description: "Macintosh HCOM",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "iamf",
+        extension: "IAMF",
+        description: "Raw Immersive Audio Model and Formats",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ilbc",
+        extension: "LBC",
+        description: "iLBC storage",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ircam",
+        extension: "IRCAM",
+        description: "Berkeley/IRCAM/CARL Sound Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "kvag",
+        extension: "KVAG",
+        description: "Simon & Schuster Interactive VAG",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "laf",
+        extension: "LAF",
+        description: "LAF (Limitless Audio Format)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "lc3",
+        extension: "LC3",
+        description: "LC3 (Low Complexity Communication Codec)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "loas",
+        extension: "LOAS",
+        description: "LOAS AudioSyncStream",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mca",
+        extension: "MCA",
+        description: "MCA Audio Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mlp",
+        extension: "MLP",
+        description: "raw MLP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mmf",
+        extension: "MMF",
+        description: "Yamaha SMAF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mpc8",
+        extension: "MPC8",
+        description: "Musepack SV8",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mulaw",
+        extension: "MULAW",
+        description: "PCM mu-law",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "nistsphere",
+        extension: "NISTSPHERE",
+        description: "NIST SPeech HEader REsources",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "nsp",
+        extension: "NSP",
+        description: "Computerized Speech Lab NSP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "oma",
+        extension: "OMA",
+        description: "Sony OpenMG audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "pp_bnk",
+        extension: "PP_BNK",
+        description: "Pro Pinball Series Soundbank",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "pvf",
+        extension: "PVF",
+        description: "PVF (Portable Voice Format)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "qcp",
+        extension: "QCP",
+        description: "QCP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "rka",
+        extension: "RKA",
+        description: "RKA (RK Audio)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "rso",
+        extension: "RSO",
+        description: "Lego Mindstorms RSO",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "s16be",
+        extension: "S16BE",
+        description: "PCM signed 16-bit big-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "s16le",
+        extension: "S16LE",
+        description: "PCM signed 16-bit little-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "s24be",
+        extension: "S24BE",
+        description: "PCM signed 24-bit big-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "s24le",
+        extension: "S24LE",
+        description: "PCM signed 24-bit little-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "s32be",
+        extension: "S32BE",
+        description: "PCM signed 32-bit big-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "s32le",
+        extension: "S32LE",
+        description: "PCM signed 32-bit little-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "s337m",
+        extension: "S337M",
+        description: "SMPTE 337M",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "s8",
+        extension: "S8",
+        description: "PCM signed 8-bit",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "sbc",
+        extension: "SBC",
+        description: "raw SBC",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "sbg",
+        extension: "SBG",
+        description: "SBaGen binaural beats script",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "sds",
+        extension: "SDS",
+        description: "MIDI Sample Dump Standard",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "sdx",
+        extension: "SDX",
+        description: "Sample Dump eXchange",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "shn",
+        extension: "SHN",
+        description: "raw Shorten",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "sln",
+        extension: "SLN",
+        description: "Asterisk raw pcm",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "sox",
+        extension: "SOX",
+        description: "SoX (Sound eXchange) native",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "spdif",
+        extension: "SPDIF",
+        description: "IEC 61937 (used on S/PDIF - IEC958)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "svag",
+        extension: "SVAG",
+        description: "Konami PS2 SVAG",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "tak",
+        extension: "TAK",
+        description: "raw TAK",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "truehd",
+        extension: "TRUEHD",
+        description: "raw TrueHD",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "tta",
+        extension: "TTA",
+        description: "TTA (True Audio)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "u16be",
+        extension: "U16BE",
+        description: "PCM unsigned 16-bit big-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "u16le",
+        extension: "U16LE",
+        description: "PCM unsigned 16-bit little-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "u24be",
+        extension: "U24BE",
+        description: "PCM unsigned 24-bit big-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "u24le",
+        extension: "U24LE",
+        description: "PCM unsigned 24-bit little-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "u32be",
+        extension: "U32BE",
+        description: "PCM unsigned 32-bit big-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "u32le",
+        extension: "U32LE",
+        description: "PCM unsigned 32-bit little-endian",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "u8",
+        extension: "U8",
+        description: "PCM unsigned 8-bit",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "vag",
+        extension: "VAG",
+        description: "Sony PS2 VAG",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "vidc",
+        extension: "VIDC",
+        description: "PCM Archimedes VIDC",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "voc",
+        extension: "VOC",
+        description: "Creative Voice",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "vqf",
+        extension: "VQF",
+        description: "Nippon Telegraph and Telephone Corporation (NTT) TwinVQ",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "w64",
+        extension: "W64",
+        description: "Sony Wave64",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "wady",
+        extension: "WADY",
+        description: "Marble WADY",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "wavarc",
+        extension: "WAVARC",
+        description: "Waveform Archiver",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "wsaud",
+        extension: "WSAUD",
+        description: "Westwood Studios audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "wv",
+        extension: "WV",
+        description: "raw WavPack",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "wve",
+        extension: "WVE",
+        description: "Psion 3 audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "xa",
+        extension: "XA",
+        description: "Maxis XA",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "xmd",
+        extension: "XMD",
+        description: "Konami XMD",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "xvag",
+        extension: "XVAG",
+        description: "Sony PS3 XVAG",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "xwma",
+        extension: "XWMA",
+        description: "Microsoft xWMA",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "qta",
+        extension: "QTA",
+        description: "QuickTime Audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "apm",
+        extension: "APM",
+        description: "APM archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mptm",
+        extension: "MPTM",
+        description: "OpenMPT Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "s3m",
+        extension: "S3M",
+        description: "Scream Tracker 3 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "xm",
+        extension: "XM",
+        description: "FastTracker 2 Extended Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "it",
+        extension: "IT",
+        description: "Impulse Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "667",
+        extension: "667",
+        description: "UNIS 669 Composer Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "669",
+        extension: "669",
+        description: "UNIS 669 Composer Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "amf",
+        extension: "AMF",
+        description: "ASYLUM / DSMI Advanced Module Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ams",
+        extension: "AMS",
+        description: "Extreme Tracker / Velvet Studio Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "c67",
+        extension: "C67",
+        description: "CDFM / Composer 670 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "cba",
+        extension: "CBA",
+        description: "Chuck Biscuits AmigaTracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "dbm",
+        extension: "DBM",
+        description: "DigiBooster Pro Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "digi",
+        extension: "DIGI",
+        description: "Digital Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "dmf",
+        extension: "DMF",
+        description: "X-Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "dsm",
+        extension: "DSM",
+        description: "DSIK Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "dsym",
+        extension: "DSYM",
+        description: "Digital Symphony Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "dtm",
+        extension: "DTM",
+        description: "Digital Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "etx",
+        extension: "ETX",
+        description: "Estrayk Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "far",
+        extension: "FAR",
+        description: "Farandole Composer Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "fc",
+        extension: "FC",
+        description: "Future Composer Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "fc13",
+        extension: "FC13",
+        description: "Future Composer 1.3 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "fc14",
+        extension: "FC14",
+        description: "Future Composer 1.4 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "fmt",
+        extension: "FMT",
+        description: "FM Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "fst",
+        extension: "FST",
+        description: "Future Composer BSI Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ftm",
+        extension: "FTM",
+        description: "Face The Music Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "gdm",
+        extension: "GDM",
+        description: "General Digital Music Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "gmc",
+        extension: "GMC",
+        description: "Game Music Creator Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "gtk",
+        extension: "GTK",
+        description: "Graoumf Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "gt2",
+        extension: "GT2",
+        description: "Graoumf Tracker 2 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ice",
+        extension: "ICE",
+        description: "Imago Orpheus Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "imf",
+        extension: "IMF",
+        description: "Imago Orpheus Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ims",
+        extension: "IMS",
+        description: "Images Music System Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "j2b",
+        extension: "J2B",
+        description: "GALAXY Music System / Jazz Jackrabbit 2 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "m15",
+        extension: "M15",
+        description: "Ultimate Soundtracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mdl",
+        extension: "MDL",
+        description: "DigiTrakker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "med",
+        extension: "MED",
+        description: "OctaMED Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mmcmp",
+        extension: "MMCMP",
+        description: "Memory Music Compression Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mms",
+        extension: "MMS",
+        description: "MultiMedia Sound Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mo3",
+        extension: "MO3",
+        description: "MO3 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mt2",
+        extension: "MT2",
+        description: "MadTracker 2 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mtm",
+        extension: "MTM",
+        description: "MultiTracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mus",
+        extension: "MUS",
+        description: "Doom / Heretic / Hexen MUS Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "nst",
+        extension: "NST",
+        description: "NoiseTracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "okt",
+        extension: "OKT",
+        description: "Oktalyzer Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "oxm",
+        extension: "OXM",
+        description: "OpenXM Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "plm",
+        extension: "PLM",
+        description: "Disorder Tracker 2 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "psm",
+        extension: "PSM",
+        description: "Protracker Studio Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "pt36",
+        extension: "PT36",
+        description: "Protracker 3.6 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ptm",
+        extension: "PTM",
+        description: "PolyTracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "puma",
+        extension: "PUMA",
+        description: "Puma Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "rtm",
+        extension: "RTM",
+        description: "Real Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "sfx",
+        extension: "SFX",
+        description: "SoundFX Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "sfx2",
+        extension: "SFX2",
+        description: "SoundFX 2 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "smod",
+        extension: "SMOD",
+        description: "Soundtracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "st26",
+        extension: "ST26",
+        description: "Soundtracker 2.6 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "stk",
+        extension: "STK",
+        description: "Soundtracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "stm",
+        extension: "STM",
+        description: "Scream Tracker 2 Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "stx",
+        extension: "STX",
+        description: "Scream Tracker Music Interface Kit",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "stp",
+        extension: "STP",
+        description: "Soundtracker Pro II Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "symmod",
+        extension: "SYMMOD",
+        description: "Symphonie Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "tcb",
+        extension: "TCB",
+        description: "TC Browser Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "ult",
+        extension: "ULT",
+        description: "UltraTracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "umx",
+        extension: "UMX",
+        description: "Unreal Music Package",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "unic",
+        extension: "UNIC",
+        description: "UNIC Tracker Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "wow",
+        extension: "WOW",
+        description: "Grave Composer Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "xmf",
+        extension: "XMF",
+        description: "Extensible Music Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "xpk",
+        extension: "XPK",
+        description: "XPKF/SQSH Compressed Module",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mp2",
+        extension: "MP2",
+        description: "MP2 (MPEG audio layer 2)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Audio,
+        format_name: "mka",
+        extension: "MKA",
+        description: "Matroska Audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mp4",
+        extension: "MP4",
+        description: "MPEG-4 Part 14",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mov",
+        extension: "MOV",
+        description: "QuickTime / MOV",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "matroska",
+        extension: "MKV",
+        description: "Matroska / WebM",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "webm",
+        extension: "WEBM",
+        description: "Matroska / WebM / webm",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mpegts",
+        extension: "TS",
+        description: "MPEG-TS (MPEG-2 Transport Stream)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "3dostr",
+        extension: "3DOSTR",
+        description: "3DO STR",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "4xm",
+        extension: "4XM",
+        description: "4X Technologies",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "adf",
+        extension: "ADF",
+        description: "Artworx Data Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ads",
+        extension: "ADS",
+        description: "Sony PS2 ADS",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "alias_pix",
+        extension: "ALIAS_PIX",
+        description: "Alias/Wavefront PIX image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "anm",
+        extension: "ANM",
+        description: "Deluxe Paint Animation",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "apac",
+        extension: "APAC",
+        description: "raw APAC",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "apc",
+        extension: "APC",
+        description: "CRYO APC",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "apv",
+        extension: "APV",
+        description: "APV raw bitstream",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "argo_brp",
+        extension: "ARGO_BRP",
+        description: "Argonaut Games BRP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "asf",
+        extension: "ASF",
+        description: "Windows Media Video (WMV)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "asf_o",
+        extension: "ASF_O",
+        description: "ASF (Advanced / Active Streaming Format)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "av1",
+        extension: "AV1",
+        description: "AV1 Annex B",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "avi",
+        extension: "AVI",
+        description: "AVI (Audio Video Interleaved)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "avs",
+        extension: "AVS",
+        description: "Argonaut Games Creature Shock",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "avs2",
+        extension: "AVS2",
+        description: "raw AVS2-P2/IEEE1857.4 video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "avs3",
+        extension: "AVS3",
+        description: "AVS3-P2/IEEE1857.10",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "bethsoftvid",
+        extension: "BETHSOFTVID",
+        description: "Bethesda Softworks VID",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "bfi",
+        extension: "BFI",
+        description: "Brute Force & Ignorance",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "bik",
+        extension: "BIK",
+        description: "Bink Video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "bitpacked",
+        extension: "BITPACKED",
+        description: "Bitpacked",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "bmv",
+        extension: "BMV",
+        description: "Discworld II BMV",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "brender_pix",
+        extension: "BRENDER_PIX",
+        description: "BRender PIX image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "cavsvideo",
+        extension: "CAVSVIDEO",
+        description: "raw Chinese AVS (Audio Video Standard) video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "cdg",
+        extension: "CDG",
+        description: "CD Graphics",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "cdxl",
+        extension: "CDXL",
+        description: "Commodore CDXL video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "cine",
+        extension: "CINE",
+        description: "Phantom Cine",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "dcstr",
+        extension: "DCSTR",
+        description: "Sega DC STR",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "derf",
+        extension: "DERF",
+        description: "Xilam DERF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "dfa",
+        extension: "DFA",
+        description: "Chronomaster DFA",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "dhav",
+        extension: "DHAV",
+        description: "Video DAV",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "dirac",
+        extension: "DIRAC",
+        description: "raw Dirac",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "dnxhd",
+        extension: "DNXHD",
+        description: "raw DNxHD (SMPTE VC-3)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "dsicin",
+        extension: "DSICIN",
+        description: "Delphine Software International CIN",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "dv",
+        extension: "DV",
+        description: "DV (Digital Video)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "dvbsub",
+        extension: "DVBSUB",
+        description: "raw dvbsub",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "dvbtxt",
+        extension: "DVBTXT",
+        description: "dvbtxt",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "dxa",
+        extension: "DXA",
+        description: "DXA",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ea",
+        extension: "EA",
+        description: "Electronic Arts Multimedia",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ea_cdata",
+        extension: "EA_CDATA",
+        description: "Electronic Arts cdata",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "evc",
+        extension: "EVC",
+        description: "raw EVC video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "film_cpk",
+        extension: "FILM_CPK",
+        description: "Sega FILM / CPK",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "filmstrip",
+        extension: "FILMSTRIP",
+        description: "Adobe Filmstrip",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "flic",
+        extension: "FLIC",
+        description: "FLI/FLC/FLX animation",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "flv",
+        extension: "FLV",
+        description: "FLV (Flash Video)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "frm",
+        extension: "FRM",
+        description: "Megalux Frame",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "gdv",
+        extension: "GDV",
+        description: "Gremlin Digital Video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "genh",
+        extension: "GENH",
+        description: "GENeric Header",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "gxf",
+        extension: "GXF",
+        description: "GXF (General eXchange Format)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "h261",
+        extension: "H261",
+        description: "raw H.261",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "h263",
+        extension: "H263",
+        description: "raw H.263",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "h264",
+        extension: "H264",
+        description: "raw H.264 video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "hevc",
+        extension: "HEVC",
+        description: "raw HEVC video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "hnm",
+        extension: "HNM",
+        description: "Cryo HNM v4",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "hxvs",
+        extension: "HXVS",
+        description: "HXVF/HXVS IP camera format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "idcin",
+        extension: "IDCIN",
+        description: "id Cinematic",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "idf",
+        extension: "IDF",
+        description: "iCE Draw File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "iff",
+        extension: "IFF",
+        description: "IFF (Interchange File Format)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ifv",
+        extension: "IFV",
+        description: "IFV CCTV DVR",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ingenient",
+        extension: "INGENIENT",
+        description: "raw Ingenient MJPEG",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ipmovie",
+        extension: "IPMOVIE",
+        description: "Interplay MVE",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ipu",
+        extension: "IPU",
+        description: "raw IPU Video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "iss",
+        extension: "ISS",
+        description: "Funcom ISS",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "iv8",
+        extension: "IV8",
+        description: "IndigoVision 8000 video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ivf",
+        extension: "IVF",
+        description: "On2 IVF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ivr",
+        extension: "IVR",
+        description: "IVR (Internet Video Recording)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "jpegxl_anim",
+        extension: "JPEGXL_ANIM",
+        description: "Animated JPEG XL",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "jv",
+        extension: "JV",
+        description: "Bitmap Brothers JV",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "kux",
+        extension: "KUX",
+        description: "KUX (YouKu)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "live_flv",
+        extension: "LIVE_FLV",
+        description: "live RTMP FLV (Flash Video)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "lmlm4",
+        extension: "LMLM4",
+        description: "raw lmlm4",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "lrc",
+        extension: "LRC",
+        description: "LRC lyrics",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "luodat",
+        extension: "LUODAT",
+        description: "Video CCTV DAT",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "lvf",
+        extension: "LVF",
+        description: "LVF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "lxf",
+        extension: "LXF",
+        description: "VR native stream (LXF)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "m4v",
+        extension: "M4V",
+        description: "raw MPEG-4 video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mcc",
+        extension: "MCC",
+        description: "MacCaption",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mgsts",
+        extension: "MGSTS",
+        description: "Metal Gear Solid: The Twin Snakes",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mjpeg",
+        extension: "MJPG",
+        description: "raw MJPEG video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mjpeg_2000",
+        extension: "MJPEG_2000",
+        description: "raw MJPEG 2000 video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mlv",
+        extension: "MLV",
+        description: "Magic Lantern Video (MLV)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mm",
+        extension: "MM",
+        description: "American Laser Games MM",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mods",
+        extension: "MODS",
+        description: "MobiClip MODS",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "moflex",
+        extension: "MOFLEX",
+        description: "MobiClip MOFLEX",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "3gp",
+        extension: "3GP",
+        description: "3GPP Multimedia Container",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "3g2",
+        extension: "3G2",
+        description: "3GPP2 Multimedia Container",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mj2",
+        extension: "MJ2",
+        description: "QuickTime / MOV / mj2",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mpeg",
+        extension: "MPG",
+        description: "MPEG-1 Systems / MPEG program stream",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mpegtsraw",
+        extension: "MPEGTSRAW",
+        description: "raw MPEG-TS (MPEG-2 Transport Stream)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mpegvideo",
+        extension: "MPEGVIDEO",
+        description: "raw MPEG video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mpjpeg",
+        extension: "MJPG",
+        description: "MIME multipart JPEG",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "msf",
+        extension: "MSF",
+        description: "Sony PS3 MSF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "msnwctcp",
+        extension: "MSNWCTCP",
+        description: "MSN TCP Webcam stream",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "msp",
+        extension: "MSP",
+        description: "Microsoft Paint (MSP))",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mtaf",
+        extension: "MTAF",
+        description: "Konami PS2 MTAF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mtv",
+        extension: "MTV",
+        description: "MTV",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "musx",
+        extension: "MUSX",
+        description: "Eurocom MUSX",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mv",
+        extension: "MV",
+        description: "Silicon Graphics Movie",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mvi",
+        extension: "MVI",
+        description: "Motion Pixels MVI",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mxf",
+        extension: "MXF",
+        description: "MXF (Material eXchange Format)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mxg",
+        extension: "MXG",
+        description: "MxPEG clip",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "nc",
+        extension: "NC",
+        description: "NC camera feed",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "nsv",
+        extension: "NSV",
+        description: "Nullsoft Streaming Video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "nut",
+        extension: "NUT",
+        description: "NUT",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "nuv",
+        extension: "NUV",
+        description: "NuppelVideo",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "obu",
+        extension: "OBU",
+        description: "AV1 low overhead OBU",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "osq",
+        extension: "OSQ",
+        description: "raw OSQ",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "paf",
+        extension: "PAF",
+        description: "Amazing Studio Packed Animation File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "pdv",
+        extension: "PDV",
+        description: "PlayDate Video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "pmp",
+        extension: "PMP",
+        description: "Playstation Portable PMP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "psxstr",
+        extension: "PSXSTR",
+        description: "Sony Playstation STR",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "pva",
+        extension: "PVA",
+        description: "TechnoTrend PVA",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "r3d",
+        extension: "R3D",
+        description: "REDCODE R3D",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "rawvideo",
+        extension: "RAWVIDEO",
+        description: "raw video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "rcwt",
+        extension: "RCWT",
+        description: "RCWT (Raw Captions With Time)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "redspark",
+        extension: "REDSPARK",
+        description: "RedSpark",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "rl2",
+        extension: "RL2",
+        description: "RL2",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "rm",
+        extension: "RM",
+        description: "RealMedia",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "roq",
+        extension: "ROQ",
+        description: "raw id RoQ",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "rpl",
+        extension: "RPL",
+        description: "RPL / ARMovie",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "rsd",
+        extension: "RSD",
+        description: "GameCube RSD",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "scc",
+        extension: "SCC",
+        description: "Scenarist Closed Captions",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "scd",
+        extension: "SCD",
+        description: "Square Enix SCD",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "sdns",
+        extension: "SDNS",
+        description: "Xbox SDNS",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "sdr2",
+        extension: "SDR2",
+        description: "SDR2",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ser",
+        extension: "SER",
+        description: "SER (Simple uncompressed video format for astronomical capturing)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "sga",
+        extension: "SGA",
+        description: "Digital Pictures SGA",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "siff",
+        extension: "SIFF",
+        description: "Beam Software SIFF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "simbiosis_imx",
+        extension: "SIMBIOSIS_IMX",
+        description: "Simbiosis Interactive IMX",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "smjpeg",
+        extension: "SMJPEG",
+        description: "Loki SDL MJPEG",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "smk",
+        extension: "SMK",
+        description: "Smacker",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "smush",
+        extension: "SMUSH",
+        description: "LucasArts Smush",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "sol",
+        extension: "SOL",
+        description: "Sierra SOL",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "svs",
+        extension: "SVS",
+        description: "Square SVS",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "swf",
+        extension: "SWF",
+        description: "SWF (ShockWave Flash)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "tedcaptions",
+        extension: "TEDCAPTIONS",
+        description: "TED Talks captions",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "thp",
+        extension: "THP",
+        description: "THP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "tiertexseq",
+        extension: "TIERTEXSEQ",
+        description: "Tiertex Limited SEQ",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "tmv",
+        extension: "TMV",
+        description: "8088flex TMV",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "txd",
+        extension: "TXD",
+        description: "Renderware TeXture Dictionary",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ty",
+        extension: "TY",
+        description: "TiVo TY Stream",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "usm",
+        extension: "USM",
+        description: "CRI USM",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "v210",
+        extension: "V210",
+        description: "Uncompressed 4:2:2 10-bit",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "v210x",
+        extension: "V210X",
+        description: "Uncompressed 4:2:2 10-bit",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "vc1",
+        extension: "VC1",
+        description: "raw VC-1 video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "vc1test",
+        extension: "VC1TEST",
+        description: "VC-1 test bitstream",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "vividas",
+        extension: "VIVIDAS",
+        description: "Vividas VIV",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "vivo",
+        extension: "VIVO",
+        description: "Vivo",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "vmd",
+        extension: "VMD",
+        description: "Sierra VMD",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "vpk",
+        extension: "VPK",
+        description: "Sony PS2 VPK",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "vvc",
+        extension: "VVC",
+        description: "raw H.266/VVC video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "wc3movie",
+        extension: "WC3MOVIE",
+        description: "Wing Commander III movie",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "wsd",
+        extension: "WSD",
+        description: "Wideband Single-bit Data (WSD)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "wsvqa",
+        extension: "WSVQA",
+        description: "Westwood Studios VQA",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "wtv",
+        extension: "WTV",
+        description: "Windows Television (WTV)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "xbin",
+        extension: "XBIN",
+        description: "eXtended BINary text (XBIN)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "xmv",
+        extension: "XMV",
+        description: "Microsoft XMV",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "yop",
+        extension: "YOP",
+        description: "Psygnosis YOP",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "yuv4mpegpipe",
+        extension: "YUV4MPEGPIPE",
+        description: "YUV4MPEG pipe",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "wmv",
+        extension: "WMV",
+        description: "Windows Media Video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mts",
+        extension: "MTS",
+        description: "AVCHD Video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "m2ts",
+        extension: "M2TS",
+        description: "Blu-ray BDMV Video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "mod",
+        extension: "MOD",
+        description: "Amiga MOD",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "vob",
+        extension: "VOB",
+        description: "MPEG-2 PS (VOB)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "ogv",
+        extension: "OGV",
+        description: "Ogg Video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "f4v",
+        extension: "F4V",
+        description: "F4V Adobe Flash Video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Video,
+        format_name: "m2v",
+        extension: "M2V",
+        description: "raw MPEG-2 video",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "cbz",
+        extension: "CBZ",
+        description: "Comic Book Archive (ZIP)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "cbt",
+        extension: "CBT",
+        description: "Comic Book Archive (TAR)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "tar",
+        extension: "TAR",
+        description: "tar archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "zip",
+        extension: "ZIP",
+        description: "zip archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "apfs",
+        extension: "APFS",
+        description: "APFS archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "ar",
+        extension: "AR",
+        description: "Ar archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "arj",
+        extension: "ARJ",
+        description: "Arj archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "b64",
+        extension: "B64",
+        description: "Base64 archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "cab",
+        extension: "CAB",
+        description: "Cab archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "chm",
+        extension: "CHM",
+        description: "Chm archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "msi",
+        extension: "MSI",
+        description: "Compound archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "cpio",
+        extension: "CPIO",
+        description: "Cpio archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "cramfs",
+        extension: "CRAMFS",
+        description: "CramFS archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "ext",
+        extension: "EXT",
+        description: "Ext archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "fat",
+        extension: "FAT",
+        description: "FAT archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "hfs",
+        extension: "HFS",
+        description: "HFS archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "ihex",
+        extension: "IHEX",
+        description: "IHex archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "iso",
+        extension: "ISO",
+        description: "Iso archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "lpimg",
+        extension: "LPIMG",
+        description: "LP archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "lzh",
+        extension: "LZH",
+        description: "Lzh archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "mslz",
+        extension: "MSLZ",
+        description: "MsLZ archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "mub",
+        extension: "MUB",
+        description: "Mub archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "ntfs",
+        extension: "NTFS",
+        description: "NTFS archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "nsis",
+        extension: "NSIS",
+        description: "Nsis archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "pmd",
+        extension: "PMD",
+        description: "Ppmd archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "rpm",
+        extension: "RPM",
+        description: "Rpm archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "simg",
+        extension: "SIMG",
+        description: "Sparse archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "squashfs",
+        extension: "SQUASHFS",
+        description: "SquashFS archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "udf",
+        extension: "UDF",
+        description: "Udf archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "xar",
+        extension: "XAR",
+        description: "Xar archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "tar.z",
+        extension: "Z",
+        description: "Z compressed tar archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "tar.bz2",
+        extension: "BZ2",
+        description: "bzip2 compressed tar archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "tar.gz",
+        extension: "GZ",
+        description: "gzip compressed tar archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "lzma",
+        extension: "LZMA",
+        description: "lzma archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "lzma86",
+        extension: "LZMA86",
+        description: "lzma86 archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "wim",
+        extension: "WIM",
+        description: "wim archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "tar.xz",
+        extension: "XZ",
+        description: "xz compressed tar archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "tar.zst",
+        extension: "ZST",
+        description: "zstd compressed tar archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Archive,
+        format_name: "mrpack",
+        extension: "MRPACK",
+        description: "Modrinth Modpack",
+    },
+    InputFormatEntry {
+        format: InputFormat::Rar,
+        format_name: "cbr",
+        extension: "CBR",
+        description: "Comic Book Archive (RAR)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Rar,
+        format_name: "rar",
+        extension: "RAR",
+        description: "Rar Archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::SevenZip,
+        format_name: "cb7",
+        extension: "CB7",
+        description: "Comic Book Archive (7Z)",
+    },
+    InputFormatEntry {
+        format: InputFormat::SevenZip,
+        format_name: "7z",
+        extension: "7Z",
+        description: "7z archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ttf,
+        format_name: "ttc",
+        extension: "TTC",
+        description: "TrueType font collection",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ttf,
+        format_name: "ttf",
+        extension: "TTF",
+        description: "TrueType Font",
+    },
+    InputFormatEntry {
+        format: InputFormat::Otf,
+        format_name: "otf",
+        extension: "OTF",
+        description: "OpenType Font",
+    },
+    InputFormatEntry {
+        format: InputFormat::Woff,
+        format_name: "woff",
+        extension: "WOFF",
+        description: "Web Open Font Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Woff2,
+        format_name: "woff2",
+        extension: "WOFF2",
+        description: "Web Open Font Format 2.0",
+    },
+    InputFormatEntry {
+        format: InputFormat::Docx,
+        format_name: "docx",
+        extension: "DOCX",
+        description: "WordprocessingML Document",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xlsx,
+        format_name: "xlsx",
+        extension: "XLSX",
+        description: "SpreadsheetML Workbook",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xls,
+        format_name: "xls",
+        extension: "XLS",
+        description: "Binary Excel workbook (BIFF8)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pptx,
+        format_name: "pptx",
+        extension: "PPTX",
+        description: "PresentationML Presentation",
+    },
+    InputFormatEntry {
+        format: InputFormat::Odt,
+        format_name: "odt",
+        extension: "ODT",
+        description: "OpenDocument Text",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ods,
+        format_name: "ods",
+        extension: "ODS",
+        description: "OpenDocument Spreadsheet",
+    },
+    InputFormatEntry {
+        format: InputFormat::Epub,
+        format_name: "epub",
+        extension: "EPUB",
+        description: "Electronic Publication",
+    },
+    InputFormatEntry {
+        format: InputFormat::Rtf,
+        format_name: "rtf",
+        extension: "RTF",
+        description: "Rich Text Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Latex,
+        format_name: "latex",
+        extension: "TEX",
+        description: "LaTeX",
+    },
+    InputFormatEntry {
+        format: InputFormat::Html,
+        format_name: "html",
+        extension: "HTML",
+        description: "Hypertext Markup Language",
+    },
+    InputFormatEntry {
+        format: InputFormat::Html,
+        format_name: "xhtml",
+        extension: "XHTML",
+        description: "Extensible Hypertext Markup Language",
+    },
+    InputFormatEntry {
+        format: InputFormat::Markdown,
+        format_name: "commonmark",
+        extension: "MD",
+        description: "CommonMark Markdown",
+    },
+    InputFormatEntry {
+        format: InputFormat::Markdown,
+        format_name: "commonmark_x",
+        extension: "MD",
+        description: "CommonMark with extensions",
+    },
+    InputFormatEntry {
+        format: InputFormat::Markdown,
+        format_name: "gfm",
+        extension: "MD",
+        description: "GitHub-Flavored Markdown",
+    },
+    InputFormatEntry {
+        format: InputFormat::Markdown,
+        format_name: "markdown",
+        extension: "MD",
+        description: "Pandoc's Markdown",
+    },
+    InputFormatEntry {
+        format: InputFormat::Markdown,
+        format_name: "markdown_github",
+        extension: "MD",
+        description: "GitHub-Flavored Markdown",
+    },
+    InputFormatEntry {
+        format: InputFormat::Markdown,
+        format_name: "markdown_mmd",
+        extension: "MD",
+        description: "MultiMarkdown",
+    },
+    InputFormatEntry {
+        format: InputFormat::Markdown,
+        format_name: "markdown_phpextra",
+        extension: "MD",
+        description: "PHP Markdown Extra",
+    },
+    InputFormatEntry {
+        format: InputFormat::Markdown,
+        format_name: "markdown_strict",
+        extension: "MD",
+        description: "original unextended Markdown",
+    },
+    InputFormatEntry {
+        format: InputFormat::Json5,
+        format_name: "json5",
+        extension: "JSON5",
+        description: "JSON5",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jsonc,
+        format_name: "jsonc",
+        extension: "JSONC",
+        description: "JSON Comments",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ini,
+        format_name: "ini",
+        extension: "INI",
+        description: "Initialization file",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jsonl,
+        format_name: "jsonl",
+        extension: "JSONL",
+        description: "JSON Lines",
+    },
+    InputFormatEntry {
+        format: InputFormat::Bson,
+        format_name: "bson",
+        extension: "BSON",
+        description: "Binary JSON",
+    },
+    InputFormatEntry {
+        format: InputFormat::Toon,
+        format_name: "toon",
+        extension: "TOON",
+        description: "Token-Oriented Object Notation",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pbf,
+        format_name: "pbf",
+        extension: "PBF",
+        description: "Protobuf Binary Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Lang,
+        format_name: "minecraft-lang",
+        extension: "LANG",
+        description: "Minecraft Language Localization File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Css,
+        format_name: "css",
+        extension: "CSS",
+        description: "CSS Stylesheet",
+    },
+    InputFormatEntry {
+        format: InputFormat::Css,
+        format_name: "less",
+        extension: "LESS",
+        description: "LESS Stylesheet",
+    },
+    InputFormatEntry {
+        format: InputFormat::Css,
+        format_name: "scss",
+        extension: "SCSS",
+        description: "SCSS Stylesheet",
+    },
+    InputFormatEntry {
+        format: InputFormat::Odp,
+        format_name: "odp",
+        extension: "ODP",
+        description: "OpenDocument Presentation",
+    },
+    InputFormatEntry {
+        format: InputFormat::Har,
+        format_name: "har",
+        extension: "HAR",
+        description: "HTTP Archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Sqlite,
+        format_name: "sqlite3",
+        extension: "DB",
+        description: "SQLite3",
+    },
+    InputFormatEntry {
+        format: InputFormat::Itdb,
+        format_name: "itdb",
+        extension: "ITDB",
+        description: "iTunes Database",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ase,
+        format_name: "ase",
+        extension: "ASE",
+        description: "Aseprite Sprite Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Aseprite,
+        format_name: "aseprite",
+        extension: "ASEPRITE",
+        description: "Aseprite Sprite Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Dcm,
+        format_name: "dcm",
+        extension: "DCM",
+        description: "Digital Imaging and Communications in Medicine image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Dcr,
+        format_name: "dcr",
+        extension: "DCR",
+        description: "Kodak Digital Camera Raw Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Dng,
+        format_name: "dng",
+        extension: "DNG",
+        description: "Digital Negative Raw Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Dpx,
+        format_name: "dpx",
+        extension: "DPX",
+        description: "SMPTE 268M-2003 (DPX 2.0)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Exr,
+        format_name: "exr",
+        extension: "EXR",
+        description: "High Dynamic-range (HDR)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Fits,
+        format_name: "fits",
+        extension: "FITS",
+        description: "Flexible Image Transport System",
+    },
+    InputFormatEntry {
+        format: InputFormat::G3,
+        format_name: "g3",
+        extension: "G3",
+        description: "Group 3 FAX",
+    },
+    InputFormatEntry {
+        format: InputFormat::Group4,
+        format_name: "group4",
+        extension: "GROUP4",
+        description: "Raw CCITT Group4",
+    },
+    InputFormatEntry {
+        format: InputFormat::J2c,
+        format_name: "j2c",
+        extension: "J2C",
+        description: "JPEG-2000 Code Stream Syntax",
+    },
+    InputFormatEntry {
+        format: InputFormat::J2k,
+        format_name: "j2k",
+        extension: "J2K",
+        description: "JPEG-2000 Code Stream Syntax",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jp2,
+        format_name: "jp2",
+        extension: "JP2",
+        description: "JPEG-2000 File Format Syntax",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jpc,
+        format_name: "jpc",
+        extension: "JPC",
+        description: "JPEG-2000 Code Stream Syntax",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jpm,
+        format_name: "jpm",
+        extension: "JPM",
+        description: "JPEG-2000 File Format Syntax",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jps,
+        format_name: "jps",
+        extension: "JPS",
+        description: "Joint Photographic Experts Group JFIF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jpt,
+        format_name: "jpt",
+        extension: "JPT",
+        description: "JPEG-2000 File Format Syntax",
+    },
+    InputFormatEntry {
+        format: InputFormat::Mpo,
+        format_name: "mpo",
+        extension: "MPO",
+        description: "Multi-Picture Object",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pct,
+        format_name: "pct",
+        extension: "PCT",
+        description: "Apple Macintosh QuickDraw/PICT",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pcx,
+        format_name: "pcx",
+        extension: "PCX",
+        description: "ZSoft IBM PC Paintbrush",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pdb,
+        format_name: "pdb",
+        extension: "PDB",
+        description: "Palm Database ImageViewer Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pfm,
+        format_name: "pfm",
+        extension: "PFM",
+        description: "Portable float format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Psb,
+        format_name: "psb",
+        extension: "PSB",
+        description: "Adobe Large Document Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ptif,
+        format_name: "ptif",
+        extension: "PTIF",
+        description: "Pyramid encoded TIFF",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ras,
+        format_name: "ras",
+        extension: "RAS",
+        description: "SUN Rasterfile",
+    },
+    InputFormatEntry {
+        format: InputFormat::Rgb,
+        format_name: "rgb",
+        extension: "RGB",
+        description: "Raw red, green, and blue samples",
+    },
+    InputFormatEntry {
+        format: InputFormat::Sf3,
+        format_name: "sf3",
+        extension: "SF3",
+        description: "Simple File Format Family Images",
+    },
+    InputFormatEntry {
+        format: InputFormat::Sgi,
+        format_name: "sgi",
+        extension: "SGI",
+        description: "Irix RGB image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Sti,
+        format_name: "sti",
+        extension: "STI",
+        description: "Sinar CaptureShop Raw Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Vst,
+        format_name: "vst",
+        extension: "VST",
+        description: "Microsoft Visio Template",
+    },
+    InputFormatEntry {
+        format: InputFormat::Wbmp,
+        format_name: "wbmp",
+        extension: "WBMP",
+        description: "Wireless Bitmap (level 0) image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xbm,
+        format_name: "xbm",
+        extension: "XBM",
+        description: "X Windows system bitmap (black and white)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xpm,
+        format_name: "xpm",
+        extension: "XPM",
+        description: "X Windows system pixmap (color)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ani,
+        format_name: "ani",
+        extension: "ANI",
+        description: "Microsoft Windows ANI",
+    },
+    InputFormatEntry {
+        format: InputFormat::Cur,
+        format_name: "cur",
+        extension: "CUR",
+        description: "Microsoft Windows CUR",
+    },
+    InputFormatEntry {
+        format: InputFormat::Icns,
+        format_name: "icns",
+        extension: "ICNS",
+        description: "Apple Icon Image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Kra,
+        format_name: "kra",
+        extension: "KRA",
+        description: "Krita Raster Archive (KRA)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Krz,
+        format_name: "krz",
+        extension: "KRZ",
+        description: "Krita Raster Archive (krz)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xcf,
+        format_name: "xcf",
+        extension: "XCF",
+        description: "eXperimental Computing Facility (GIMP)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Eps,
+        format_name: "eps",
+        extension: "EPS",
+        description: "Encapsulated PostScript",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ps,
+        format_name: "ps",
+        extension: "PS",
+        description: "PostScript",
+    },
+    InputFormatEntry {
+        format: InputFormat::Epi,
+        format_name: "epi",
+        extension: "EPI",
+        description: "Encapsulated PostScript Interchange format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ai,
+        format_name: "ai",
+        extension: "AI",
+        description: "Adobe Illustrator CS2",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xps,
+        format_name: "xps",
+        extension: "XPS",
+        description: "Microsoft XML Paper Specification",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pcl,
+        format_name: "pcl",
+        extension: "PCL",
+        description: "Printer Control Language",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pfa,
+        format_name: "pfa",
+        extension: "PFA",
+        description: "Postscript Type 1 font (ASCII)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pfb,
+        format_name: "pfb",
+        extension: "PFB",
+        description: "Postscript Type 1 font (binary)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Man,
+        format_name: "man",
+        extension: "1",
+        description: "roff man",
+    },
+    InputFormatEntry {
+        format: InputFormat::AsciiDoc,
+        format_name: "asciidoc",
+        extension: "ADOC",
+        description: "modern AsciiDoc",
+    },
+    InputFormatEntry {
+        format: InputFormat::Bibtex,
+        format_name: "biblatex",
+        extension: "BIB",
+        description: "BibLaTeX bibliography",
+    },
+    InputFormatEntry {
+        format: InputFormat::Bibtex,
+        format_name: "bibtex",
+        extension: "BIB",
+        description: "BibTeX bibliography",
+    },
+    InputFormatEntry {
+        format: InputFormat::Bits,
+        format_name: "bits",
+        extension: "BITS",
+        description: "BITS XML, alias for jats",
+    },
+    InputFormatEntry {
+        format: InputFormat::Creole,
+        format_name: "creole",
+        extension: "CREOLE",
+        description: "Creole 1.0",
+    },
+    InputFormatEntry {
+        format: InputFormat::Djot,
+        format_name: "djot",
+        extension: "DJ",
+        description: "Djot markup",
+    },
+    InputFormatEntry {
+        format: InputFormat::DokuWiki,
+        format_name: "dokuwiki",
+        extension: "DOKUWIKI",
+        description: "DokuWiki markup",
+    },
+    InputFormatEntry {
+        format: InputFormat::EndNoteXml,
+        format_name: "endnotexml",
+        extension: "ENDNOTEXML",
+        description: "EndNote XML bibliography",
+    },
+    InputFormatEntry {
+        format: InputFormat::Fb2,
+        format_name: "fb2",
+        extension: "FB2",
+        description: "FictionBook2",
+    },
+    InputFormatEntry {
+        format: InputFormat::Fodt,
+        format_name: "fodt",
+        extension: "FODT",
+        description: "fodt",
+    },
+    InputFormatEntry {
+        format: InputFormat::Haddock,
+        format_name: "haddock",
+        extension: "HADDOCK",
+        description: "Haddock markup",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ipynb,
+        format_name: "ipynb",
+        extension: "IPYNB",
+        description: "Jupyter notebook",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jira,
+        format_name: "jira",
+        extension: "JIRA",
+        description: "Jira/Confluence wiki markup",
+    },
+    InputFormatEntry {
+        format: InputFormat::Mdoc,
+        format_name: "mdoc",
+        extension: "MDOC",
+        description: "mdoc manual page markup",
+    },
+    InputFormatEntry {
+        format: InputFormat::Muse,
+        format_name: "muse",
+        extension: "MUSE",
+        description: "Muse",
+    },
+    InputFormatEntry {
+        format: InputFormat::Opml,
+        format_name: "opml",
+        extension: "OPML",
+        description: "OPML",
+    },
+    InputFormatEntry {
+        format: InputFormat::Org,
+        format_name: "org",
+        extension: "ORG",
+        description: "Emacs Org mode",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pod,
+        format_name: "pod",
+        extension: "POD",
+        description: "Perl POD",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ris,
+        format_name: "ris",
+        extension: "RIS",
+        description: "RIS bibliography",
+    },
+    InputFormatEntry {
+        format: InputFormat::Rst,
+        format_name: "rst",
+        extension: "RST",
+        description: "reStructuredText",
+    },
+    InputFormatEntry {
+        format: InputFormat::T2t,
+        format_name: "t2t",
+        extension: "T2T",
+        description: "txt2tags",
+    },
+    InputFormatEntry {
+        format: InputFormat::Textile,
+        format_name: "textile",
+        extension: "TEXTILE",
+        description: "Textile",
+    },
+    InputFormatEntry {
+        format: InputFormat::TikiWiki,
+        format_name: "tikiwiki",
+        extension: "TIKIWIKI",
+        description: "TikiWiki markup",
+    },
+    InputFormatEntry {
+        format: InputFormat::Twiki,
+        format_name: "twiki",
+        extension: "TWIKI",
+        description: "TWiki markup",
+    },
+    InputFormatEntry {
+        format: InputFormat::Vimwiki,
+        format_name: "vimwiki",
+        extension: "VIMWIKI",
+        description: "Vimwiki",
+    },
+    InputFormatEntry {
+        format: InputFormat::Wiki,
+        format_name: "mediawiki",
+        extension: "WIKI",
+        description: "MediaWiki markup",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pkm,
+        format_name: "pkm",
+        extension: "PKM",
+        description: "Portable arbitrary map (CMYK)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Piskel,
+        format_name: "piskel",
+        extension: "PISKEL",
+        description: "Piskel Sprite Save File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Brarchive,
+        format_name: "brarchive",
+        extension: "BRARCHIVE",
+        description: "Minecraft Bedrock Archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Mobi,
+        format_name: "mobi",
+        extension: "MOBI",
+        description: "Mobipocket e-book",
+    },
+    InputFormatEntry {
+        format: InputFormat::Azw3,
+        format_name: "azw3",
+        extension: "AZW3",
+        description: "Amazon Kindle Format 8",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jb2,
+        format_name: "jbig2",
+        extension: "JB2",
+        description: "Joint Bi-level Image experts Group (JBIG2)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Vtf,
+        format_name: "vtf",
+        extension: "VTF",
+        description: "Valve Texture Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Rgba,
+        format_name: "rgba",
+        extension: "RGBA",
+        description: "Raw red, green, blue, and alpha samples",
+    },
+    InputFormatEntry {
+        format: InputFormat::Apf,
+        format_name: "apf",
+        extension: "APF",
+        description: "Aperture Picture Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Otb,
+        format_name: "ota",
+        extension: "OTB",
+        description: "Over The Air bitmap",
+    },
+    InputFormatEntry {
+        format: InputFormat::Nbt,
+        format_name: "nbt",
+        extension: "NBT",
+        description: "Named Binary Tag",
+    },
+    InputFormatEntry {
+        format: InputFormat::Snbt,
+        format_name: "snbt",
+        extension: "SNBT",
+        description: "String Named Binary Tag",
+    },
+    InputFormatEntry {
+        format: InputFormat::Schematic,
+        format_name: "schematic",
+        extension: "SCHEMATIC",
+        description: "Minecraft Schematic",
+    },
+    InputFormatEntry {
+        format: InputFormat::Schem,
+        format_name: "schem",
+        extension: "SCHEM",
+        description: "Sponge Schematic",
+    },
+    InputFormatEntry {
+        format: InputFormat::Litematic,
+        format_name: "litematic",
+        extension: "LITEMATIC",
+        description: "Litematica Schematic",
+    },
+    InputFormatEntry {
+        format: InputFormat::Mcmap,
+        format_name: "mcmap",
+        extension: "DAT",
+        description: "Minecraft Map File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Mid,
+        format_name: "mid",
+        extension: "MID",
+        description: "MIDI",
+    },
+    InputFormatEntry {
+        format: InputFormat::Rtttl,
+        format_name: "rtttl",
+        extension: "RTTTL",
+        description: "RTTTL",
+    },
+    InputFormatEntry {
+        format: InputFormat::Grub,
+        format_name: "grub",
+        extension: "GRUB",
+        description: "GRUB Init Tune",
+    },
+    InputFormatEntry {
+        format: InputFormat::Musicxml,
+        format_name: "musicxml",
+        extension: "MUSICXML",
+        description: "MusicXML",
+    },
+    InputFormatEntry {
+        format: InputFormat::Mxl,
+        format_name: "mxl",
+        extension: "MXL",
+        description: "MusicXML Compressed",
+    },
+    InputFormatEntry {
+        format: InputFormat::Pgn,
+        format_name: "pgn",
+        extension: "PGN",
+        description: "Portable Game Notation",
+    },
+    InputFormatEntry {
+        format: InputFormat::Fen,
+        format_name: "fen",
+        extension: "FEN",
+        description: "Forsyth–Edwards Notation",
+    },
+    InputFormatEntry {
+        format: InputFormat::Wasm,
+        format_name: "wasm",
+        extension: "WASM",
+        description: "WebAssembly Binary (Wasm)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Wat,
+        format_name: "wat",
+        extension: "WAT",
+        description: "WebAssembly Text Format (WAT)",
+    },
+    InputFormatEntry {
+        format: InputFormat::Gmd,
+        format_name: "gmd",
+        extension: "GMD",
+        description: "GDShare Level",
+    },
+    InputFormatEntry {
+        format: InputFormat::Gmd2,
+        format_name: "gmd2",
+        extension: "GMD2",
+        description: "GDShare Level Archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Gdlvl,
+        format_name: "gdlvl",
+        extension: "GDLVL",
+        description: "Geometry Dash Level",
+    },
+    InputFormatEntry {
+        format: InputFormat::Wad,
+        format_name: "wad",
+        extension: "WAD",
+        description: "Doom WAD Archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Qoa,
+        format_name: "qoa",
+        extension: "QOA",
+        description: "QOA",
+    },
+    InputFormatEntry {
+        format: InputFormat::Exe,
+        format_name: "exe",
+        extension: "EXE",
+        description: "x86-64 Windows Portable Executable",
+    },
+    InputFormatEntry {
+        format: InputFormat::Level,
+        format_name: "bunlevel",
+        extension: "LEVEL",
+        description: "Pâquerette: Down the Bunburrows Level File",
+    },
+    InputFormatEntry {
+        format: InputFormat::ThreeMf,
+        format_name: "3mf",
+        extension: "3MF",
+        description: "3D Manufacturing Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Stl,
+        format_name: "stl",
+        extension: "STL",
+        description: "Stereolithography",
+    },
+    InputFormatEntry {
+        format: InputFormat::Glb,
+        format_name: "glb",
+        extension: "GLB",
+        description: "GL Transmission Format Binary",
+    },
+    InputFormatEntry {
+        format: InputFormat::Obj,
+        format_name: "obj",
+        extension: "OBJ",
+        description: "Wavefront OBJ",
+    },
+    InputFormatEntry {
+        format: InputFormat::Fbx,
+        format_name: "fbx",
+        extension: "FBX",
+        description: "Autodesk FBX",
+    },
+    InputFormatEntry {
+        format: InputFormat::Gltf,
+        format_name: "gltf",
+        extension: "GLTF",
+        description: "GL Transmission Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Dae,
+        format_name: "dae",
+        extension: "DAE",
+        description: "COLLADA",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ply,
+        format_name: "ply",
+        extension: "PLY",
+        description: "Polygon File Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::Bbmodel,
+        format_name: "bbmodel",
+        extension: "BBMODEL",
+        description: "Blockbench Project",
+    },
+    InputFormatEntry {
+        format: InputFormat::Ecmap,
+        format_name: "ecmap",
+        extension: "ECMAP",
+        description: "Editable Celaria Map",
+    },
+    InputFormatEntry {
+        format: InputFormat::Cmap,
+        format_name: "cmap",
+        extension: "CMAP",
+        description: "Celaria Map",
+    },
+    InputFormatEntry {
+        format: InputFormat::Puzzle,
+        format_name: "puzzle",
+        extension: "PUZZLE",
+        description: "Opus Magnum puzzle",
+    },
+    InputFormatEntry {
+        format: InputFormat::Molecule,
+        format_name: "molecule",
+        extension: "MOLECULE",
+        description: "Opus Magnum molecule",
+    },
+    InputFormatEntry {
+        format: InputFormat::Flo,
+        format_name: "flo",
+        extension: "FLO",
+        description: "Flo Audio",
+    },
+    InputFormatEntry {
+        format: InputFormat::Wld,
+        format_name: "wld",
+        extension: "WLD",
+        description: "Terraria World",
+    },
+    InputFormatEntry {
+        format: InputFormat::Bsor,
+        format_name: "bsor",
+        extension: "BSOR",
+        description: "Beat Saber Open Replay",
+    },
+    InputFormatEntry {
+        format: InputFormat::Sb3,
+        format_name: "sb3",
+        extension: "SB3",
+        description: "Scratch 3 Project",
+    },
+    InputFormatEntry {
+        format: InputFormat::Hwpx,
+        format_name: "hwpx",
+        extension: "HWPX",
+        description: "Hancom Office Hangul Document",
+    },
+    InputFormatEntry {
+        format: InputFormat::Jxr,
+        format_name: "jxr",
+        extension: "JXR",
+        description: "JPEG XR",
+    },
+    InputFormatEntry {
+        format: InputFormat::Bat,
+        format_name: "batch",
+        extension: "BAT",
+        description: "Windows Batch file",
+    },
+    InputFormatEntry {
+        format: InputFormat::Sh,
+        format_name: "sh",
+        extension: "SH",
+        description: "Shell Script",
+    },
+    InputFormatEntry {
+        format: InputFormat::C,
+        format_name: "c",
+        extension: "C",
+        description: "C Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Cpp,
+        format_name: "cpp",
+        extension: "CPP",
+        description: "C++ Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Asm,
+        format_name: "asm-wasm",
+        extension: "S",
+        description: "WebAssembly Assembly Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Asm,
+        format_name: "asm-x86-64-linux",
+        extension: "S",
+        description: "x86-64 Linux Assembly Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Asm,
+        format_name: "asm-x86-linux",
+        extension: "S",
+        description: "x86 Linux Assembly Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Asm,
+        format_name: "asm-arm64-linux",
+        extension: "S",
+        description: "ARM64 Linux Assembly Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Asm,
+        format_name: "asm-arm-linux",
+        extension: "S",
+        description: "ARM Linux Assembly Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Asm,
+        format_name: "asm-riscv64-linux",
+        extension: "S",
+        description: "RISC-V 64-bit Linux Assembly Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Asm,
+        format_name: "asm-x86-64-windows",
+        extension: "S",
+        description: "x86-64 Windows Assembly Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Asm,
+        format_name: "asm-x86-windows",
+        extension: "S",
+        description: "x86 Windows Assembly Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Asm,
+        format_name: "asm-arm64-windows",
+        extension: "S",
+        description: "ARM64 Windows Assembly Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Asm,
+        format_name: "asm-arm-windows",
+        extension: "S",
+        description: "ARM Windows Assembly Source File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Typst,
+        format_name: "typst",
+        extension: "TYP",
+        description: "Typst",
+    },
+    InputFormatEntry {
+        format: InputFormat::Dem,
+        format_name: "dem",
+        extension: "DEM",
+        description: "Portal 2 Demo File",
+    },
+    InputFormatEntry {
+        format: InputFormat::Mbr,
+        format_name: "mbr",
+        extension: "MBR",
+        description: "MBR archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Gpt,
+        format_name: "gpt",
+        extension: "GPT",
+        description: "GPT archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Vhd,
+        format_name: "vhd",
+        extension: "VHD",
+        description: "VHD archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Vhdx,
+        format_name: "vhdx",
+        extension: "VHDX",
+        description: "VHDX archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Vmdk,
+        format_name: "vmdk",
+        extension: "VMDK",
+        description: "VMDK archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Vdi,
+        format_name: "vdi",
+        extension: "VDI",
+        description: "VDI archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Qcow,
+        format_name: "qcow",
+        extension: "QCOW",
+        description: "QCOW archive",
+    },
+    InputFormatEntry {
+        format: InputFormat::Dmg,
+        format_name: "dmg",
+        extension: "DMG",
+        description: "Dmg archive",
+    },
+];
+
+fn site_format_categories(format: &str) -> &'static [FormatCategory] {
     match format {
-        OutputFormat::Png
-        | OutputFormat::Jpeg
-        | OutputFormat::Webp
-        | OutputFormat::Gif
-        | OutputFormat::Bmp
-        | OutputFormat::Tiff
-        | OutputFormat::Ico
-        | OutputFormat::Ppm
-        | OutputFormat::Pbm
-        | OutputFormat::Pgm
-        | OutputFormat::Pam
-        | OutputFormat::Tga
-        | OutputFormat::Qoi
-        | OutputFormat::Hdr
-        | OutputFormat::Farbfeld
+        "ANY" => CAT_NONE,
+        "ani" | "apf" | "apng" | "ase" | "aseprite" | "avci" | "avif" | "bmp" | "bmp2" | "bmp3"
+        | "cgbi-png" | "cur" | "dcm" | "dcr" | "dds" | "dng" | "dpx" | "epi" | "eps" | "eps2"
+        | "eps3" | "epsf" | "epsi" | "exr" | "ff_unknown" | "fits" | "g3" | "gif87" | "group4"
+        | "hdr_unknown" | "heic" | "heif" | "icns" | "ico" | "j2c" | "j2k" | "jbig2" | "jng"
+        | "jp2" | "jpc" | "jpe" | "jpeg" | "jpm" | "jps" | "jpt" | "jxl" | "jxr" | "mpo"
+        | "msl" | "ota" | "pam" | "pbm" | "pct" | "pcx" | "pdb" | "pfa" | "pfb" | "pfm" | "pgm"
+        | "piskel" | "pjpeg" | "pkm" | "png" | "png00" | "png24" | "png32" | "png48" | "png64"
+        | "png8" | "pnm" | "ps2" | "ps3" | "psb" | "psd" | "ptif" | "pwg" | "qoi" | "ras"
+        | "rgb" | "rgba" | "rpgmvp" | "sf3" | "sgi" | "sti" | "svgz" | "tga" | "tiff"
+        | "tiff64" | "vst" | "vtf" | "wbinfo" | "wbmp" | "webp" | "xbm" | "xcf" | "xcur"
+        | "xpm" | "xps" => CAT_IMAGE,
+        "vectordrawable" => CAT_IMAGE_VECTOR,
+        "gif" | "mpc" => CAT_IMAGE_VIDEO,
+        "3dostr" | "3g2" | "3gp" | "4xm" | "a64" | "aa" | "aax" | "acm" | "act" | "adf" | "ads"
+        | "adx" | "aea" | "afc" | "aix" | "alias_pix" | "amrnb" | "amrwb" | "amv" | "anm"
+        | "apac" | "apc" | "ape" | "apv" | "argo_asf" | "argo_brp" | "argo_cvg" | "asf"
+        | "asf_o" | "asf_stream" | "ast" | "av1" | "avi" | "avm2" | "avr" | "avs" | "avs2"
+        | "avs3" | "bethsoftvid" | "bfi" | "bfstm" | "bik" | "bin" | "bitpacked" | "bmv"
+        | "boa" | "bonk" | "brender_pix" | "c93" | "cavsvideo" | "cdg" | "cdxl" | "cine"
+        | "concat" | "dash" | "data" | "daud" | "dcstr" | "derf" | "dfa" | "dhav" | "dirac"
+        | "dnxhd" | "dsf" | "dsicin" | "dss" | "dv" | "dvbsub" | "dvbtxt" | "dvd" | "dxa"
+        | "ea" | "ea_cdata" | "epaf" | "evc" | "f4v" | "ffmetadata" | "fifo" | "film_cpk"
+        | "filmstrip" | "flic" | "frm" | "fsb" | "fwse" | "g726" | "g726le" | "g728" | "g729"
+        | "gdv" | "genh" | "gxf" | "h261" | "h263" | "h264" | "hca" | "hcom" | "hds" | "hevc"
+        | "hls" | "hnm" | "hxvs" | "iamf" | "idcin" | "idf" | "iff" | "ifv" | "image2"
+        | "ingenient" | "ipmovie" | "ipod" | "ipu" | "ircam" | "ismv" | "iss" | "iv8" | "ivf"
+        | "ivr" | "jpegxl_anim" | "jv" | "kux" | "kvag" | "laf" | "lavfi" | "lc3" | "live_flv"
+        | "lmlm4" | "loas" | "lrc" | "luodat" | "lvf" | "lxf" | "m2ts" | "m2v" | "m4v"
+        | "matroska" | "mca" | "mcc" | "mgsts" | "mj2" | "mjpeg" | "mjpeg_2000"
+        | "mkvtimestamp_v2" | "mlp" | "mlv" | "mm" | "mmf" | "mods" | "moflex" | "mov" | "mp4"
+        | "mpc8" | "mpeg" | "mpeg1video" | "mpeg2video" | "mpegts" | "mpegtsraw" | "mpegvideo"
+        | "mpjpeg" | "msf" | "msnwctcp" | "msp" | "mtaf" | "mts" | "mtv" | "musx" | "mv"
+        | "mvi" | "mxf" | "mxf_d10" | "mxf_opatom" | "mxg" | "nc" | "nistsphere" | "nsp"
+        | "nsv" | "null" | "nut" | "nuv" | "obu" | "ogv" | "osq" | "paf" | "pdv" | "pmp"
+        | "pp_bnk" | "psp" | "psxstr" | "pva" | "pvf" | "qcp" | "r3d" | "rawvideo" | "rcwt"
+        | "redspark" | "rka" | "rl2" | "rm" | "roq" | "rpl" | "rsd" | "rso" | "rtp"
+        | "rtp_mpegts" | "s337m" | "sap" | "sbg" | "scc" | "scd" | "sdns" | "sdp" | "sdr2"
+        | "sds" | "sdx" | "segment" | "ser" | "sga" | "shn" | "siff" | "simbiosis_imx" | "sln"
+        | "smjpeg" | "smk" | "smoothstreaming" | "smush" | "sol" | "sox" | "spdif" | "ssegment"
+        | "stream_segment" | "svag" | "svcd" | "svs" | "tak" | "tedcaptions" | "tee" | "thp"
+        | "tiertexseq" | "tmv" | "truehd" | "tty" | "txd" | "ty" | "usm" | "v210" | "v210x"
+        | "vag" | "vc1" | "vc1test" | "vcd" | "vividas" | "vivo" | "vmd" | "vob" | "vpk"
+        | "vqf" | "vvc" | "w64" | "wady" | "wavarc" | "wc3movie" | "webm" | "webm_chunk"
+        | "webp_anim" | "wmv" | "wsaud" | "wsd" | "wsvqa" | "wtv" | "wve" | "xa" | "xbin"
+        | "xmd" | "xmv" | "xvag" | "xwma" | "yop" | "yuv4mpegpipe" => CAT_VIDEO,
+        "667" | "669" | "aac" | "ac3" | "ac4" | "ace" | "adp" | "aiff" | "alaw" | "alp" | "amf"
+        | "amr" | "ams" | "aptx" | "aptx_hd" | "au" | "binka" | "bit" | "brstm" | "c67" | "caf"
+        | "cba" | "codec2" | "codec2raw" | "dbm" | "dfpwm" | "digi" | "dmf" | "dsm" | "dsym"
+        | "dtm" | "dts" | "dtshd" | "eac3" | "etx" | "f32be" | "f32le" | "f64be" | "f64le"
+        | "far" | "fc" | "fc13" | "fc14" | "flac" | "flo" | "fmt" | "fst" | "ftm" | "g722"
+        | "g723_1" | "gdm" | "gmc" | "gsm" | "gt2" | "gtk" | "ice" | "ilbc" | "imf" | "ims"
+        | "it" | "j2b" | "latm" | "m15" | "m4a" | "mdl" | "med" | "mid" | "mka" | "mmcmp"
+        | "mms" | "mo3" | "mod" | "mp2" | "mp3" | "mptm" | "mt2" | "mtm" | "mulaw" | "mus"
+        | "nst" | "oga" | "ogg" | "okt" | "oma" | "opus" | "oxm" | "plm" | "psm" | "pt36"
+        | "ptm" | "puma" | "qoa" | "qta" | "rtm" | "s16be" | "s16le" | "s24be" | "s24le"
+        | "s32be" | "s32le" | "s3m" | "s8" | "sbc" | "sfx" | "sfx2" | "smod" | "spx" | "st26"
+        | "stk" | "stm" | "stp" | "stx" | "symmod" | "tcb" | "tta" | "u16be" | "u16le"
+        | "u24be" | "u24le" | "u32be" | "u32le" | "u8" | "ult" | "umx" | "unic" | "vidc"
+        | "voc" | "wav" | "wow" | "wv" | "xm" | "xmf" | "xpk" => CAT_AUDIO,
+        "ppm" => CAT_IMAGE_AUDIO,
+        "UTF-16 BE" | "UTF-16 LE" | "UTF-32 BE" | "UTF-32 LE" | "UTF-8 with BOM"
+        | "UTF-8 without BOM" | "batch" | "context" | "fen" | "grub" | "html5"
+        | "minecraft-lang" | "pgn" | "rst" | "rtf" | "rtttl" | "sh" | "text" | "textile"
+        | "vimdoc" => CAT_TEXT,
+        "bson" | "bsor" | "bunlevel" | "cgp" | "cmap" | "dem" | "ecmap" | "gdlvl" | "gmd"
+        | "ics" | "ini" | "json" | "json5" | "jsonc" | "jsonl" | "litematic" | "mcmap"
+        | "mcmap_grid" | "molecule" | "nbt" | "pbf" | "puzzle" | "schem" | "schematic" | "snbt"
+        | "toml" | "toon" | "wld" | "xml" | "yaml" => CAT_DATA,
+        "csv" => CAT_DATA_DOCUMENT,
+        "asm-arm-linux" | "asm-arm-windows" | "asm-arm64-linux" | "asm-arm64-windows"
+        | "asm-riscv64-linux" | "asm-wasm" | "asm-x86-64-linux" | "asm-x86-64-windows"
+        | "asm-x86-linux" | "asm-x86-windows" | "c" | "cpp" | "cs" | "css" | "elf" | "elf-arm"
+        | "elf-arm64" | "elf-riscv64" | "elf-x86" | "exe" | "exe-arm" | "exe-arm64" | "exe-x86"
+        | "go" | "js" | "less" | "py" | "rs" | "scss" | "wasm" | "wat" => CAT_CODE,
+        "ai"
+        | "ansi"
+        | "asciidoc"
+        | "asciidoc_legacy"
+        | "asciidoctor"
+        | "azw3"
+        | "bbcode"
+        | "bbcode_fluxbb"
+        | "bbcode_hubzilla"
+        | "bbcode_phpbb"
+        | "bbcode_steam"
+        | "bbcode_xenforo"
+        | "beamer"
+        | "biblatex"
+        | "bibtex"
+        | "bits"
+        | "chunkedhtml"
+        | "commonmark"
+        | "commonmark_x"
+        | "creole"
+        | "csljson"
+        | "djot"
+        | "docbook"
+        | "docbook4"
+        | "docbook5"
+        | "docx"
+        | "dokuwiki"
+        | "dzslides"
+        | "endnotexml"
+        | "epdf"
+        | "epub"
+        | "epub2"
+        | "epub3"
+        | "fb2"
+        | "fodt"
+        | "gfm"
+        | "haddock"
+        | "html4"
+        | "hwpx"
+        | "icml"
+        | "ipynb"
+        | "jats"
+        | "jats_archiving"
+        | "jats_articleauthoring"
+        | "jats_publishing"
+        | "jira"
+        | "latex"
+        | "man"
+        | "markdown_github"
+        | "markdown_mmd"
+        | "markdown_phpextra"
+        | "markdown_strict"
+        | "markua"
+        | "mathml"
+        | "mdoc"
+        | "mediawiki"
+        | "mobi"
+        | "ms"
+        | "muse"
+        | "musicxml"
+        | "mxl"
+        | "opendocument"
+        | "opml"
+        | "org"
+        | "pclm"
+        | "pdf"
+        | "pdfa"
+        | "pocketmod"
+        | "pod"
+        | "ris"
+        | "s5"
+        | "slideous"
+        | "slidy"
+        | "t2t"
+        | "tei"
+        | "texinfo"
+        | "tikiwiki"
+        | "tsv"
+        | "twiki"
+        | "vimwiki"
+        | "xwiki"
+        | "zimwiki" => CAT_DOCUMENT,
+        "pcl" | "ps" => CAT_IMAGE_DOCUMENT,
+        "svg" => CAT_IMAGE_VECTOR_DOCUMENT,
+        "html" | "markdown" | "odt" | "typst" | "xhtml" => CAT_TEXT_DOCUMENT,
+        "xls" | "xlsx" => CAT_DOCUMENT_SPREADSHEET,
+        "pptx" => CAT_DOCUMENT_PRESENTATION,
+        "ods" => CAT_SPREADSHEET,
+        "odp" => CAT_PRESENTATION,
+        "001" | "7z" | "apfs" | "ar" | "arj" | "b64" | "brarchive" | "cab" | "cb7" | "cbr"
+        | "cbt" | "cbz" | "chm" | "cpio" | "cramfs" | "dmg" | "ext" | "fat" | "gpt" | "har"
+        | "hfs" | "hxs" | "ic" | "ihex" | "iso" | "kra" | "krz" | "lpimg" | "lzh" | "lzma"
+        | "lzma86" | "mbr" | "mrpack" | "msi" | "mslz" | "mub" | "nsis" | "ntfs" | "pmd"
+        | "qcow" | "rar" | "rpm" | "sb3" | "scap" | "simg" | "squashfs" | "tar" | "tar.bz2"
+        | "tar.gz" | "tar.xz" | "tar.z" | "tar.zst" | "udf" | "vdi" | "vhd" | "vhdx" | "vmdk"
+        | "wad" | "wim" | "xar" | "zip" => CAT_ARCHIVE,
+        "flv" | "swf" => CAT_VIDEO_ARCHIVE,
+        "apm" => CAT_AUDIO_ARCHIVE,
+        "gmd2" => CAT_DATA_ARCHIVE,
+        "otf" | "ttc" | "ttf" | "woff" | "woff2" => CAT_FONT,
+        "3mf" | "bbmodel" | "dae" | "fbx" | "glb" | "gltf" | "obj" | "ply" | "stl" => CAT_MODEL,
+        "itdb" | "sqlite3" => CAT_DATABASE,
+        _ => &[],
+    }
+}
+
+fn format_categories(format: OutputFormat) -> &'static [FormatCategory] {
+    match format {
+        OutputFormat::Ani
+        | OutputFormat::Apf
         | OutputFormat::Apng
-        | OutputFormat::Jxl
-        | OutputFormat::Avif
-        | OutputFormat::Gif87
-        | OutputFormat::Jng
-        | OutputFormat::Dds
-        | OutputFormat::Psd
-        | OutputFormat::Icns
-        | OutputFormat::Cur
-        | OutputFormat::Svg
-        | OutputFormat::Svgz
-        | OutputFormat::Eps
-        | OutputFormat::Ps
-        | OutputFormat::Epi
-        | OutputFormat::Pcl
-        | OutputFormat::Mpc
-        | OutputFormat::Exr
-        | OutputFormat::Jp2
-        | OutputFormat::J2k
-        | OutputFormat::J2c
-        | OutputFormat::Jpc
-        | OutputFormat::Jpm
-        | OutputFormat::Jpt
-        | OutputFormat::Jps
-        | OutputFormat::Pcx
-        | OutputFormat::Xpm
-        | OutputFormat::Xbm
-        | OutputFormat::Wbmp
-        | OutputFormat::Vst
-        | OutputFormat::Sgi
-        | OutputFormat::Sf3
-        | OutputFormat::Rgb
-        | OutputFormat::Ras
-        | OutputFormat::Ptif
-        | OutputFormat::Psb
-        | OutputFormat::Pfm
-        | OutputFormat::Pdb
-        | OutputFormat::Pct
-        | OutputFormat::G3
-        | OutputFormat::Group4
-        | OutputFormat::Dpx
-        | OutputFormat::Aseprite
         | OutputFormat::Ase
+        | OutputFormat::Aseprite
+        | OutputFormat::Avif
+        | OutputFormat::Bmp
+        | OutputFormat::Cur
+        | OutputFormat::Dds
+        | OutputFormat::Dpx
+        | OutputFormat::Epi
+        | OutputFormat::Eps
+        | OutputFormat::Exr
+        | OutputFormat::Farbfeld
         | OutputFormat::Fits
-        | OutputFormat::Ani
-        | OutputFormat::Pnm
+        | OutputFormat::G3
+        | OutputFormat::Gif87
+        | OutputFormat::Group4
+        | OutputFormat::Hdr
+        | OutputFormat::Icns
+        | OutputFormat::Ico
+        | OutputFormat::J2c
+        | OutputFormat::J2k
+        | OutputFormat::Jng
+        | OutputFormat::Jp2
+        | OutputFormat::Jpc
+        | OutputFormat::Jpeg
+        | OutputFormat::Jpm
+        | OutputFormat::Jps
+        | OutputFormat::Jpt
+        | OutputFormat::Jxl
+        | OutputFormat::Otb
+        | OutputFormat::Pam
+        | OutputFormat::Pbm
+        | OutputFormat::Pct
+        | OutputFormat::Pcx
+        | OutputFormat::Pdb
+        | OutputFormat::Pfm
+        | OutputFormat::Pgm
         | OutputFormat::Pkm
-        | OutputFormat::Pwg => FormatCategory::Image,
-        OutputFormat::Pdf
-        | OutputFormat::Pclm
-        | OutputFormat::Ai
-        | OutputFormat::Latex
+        | OutputFormat::Png
+        | OutputFormat::Pnm
+        | OutputFormat::Psb
+        | OutputFormat::Psd
+        | OutputFormat::Ptif
+        | OutputFormat::Pwg
+        | OutputFormat::Qoi
+        | OutputFormat::Ras
+        | OutputFormat::Rgb
+        | OutputFormat::Rgba
+        | OutputFormat::Sf3
+        | OutputFormat::Sgi
+        | OutputFormat::Svgz
+        | OutputFormat::Tga
+        | OutputFormat::Tiff
+        | OutputFormat::Vst
+        | OutputFormat::Wbmp
+        | OutputFormat::Webp
+        | OutputFormat::Xbm
+        | OutputFormat::Xpm => CAT_IMAGE,
+        OutputFormat::Gif | OutputFormat::Mpc => CAT_IMAGE_VIDEO,
+        OutputFormat::Amv
+        | OutputFormat::Asf
+        | OutputFormat::Avi
+        | OutputFormat::Avs2
+        | OutputFormat::Avs3
+        | OutputFormat::CavsVideo
+        | OutputFormat::Dirac
+        | OutputFormat::Dnxhd
+        | OutputFormat::Dv
+        | OutputFormat::Evc
+        | OutputFormat::F4v
+        | OutputFormat::Gxf
+        | OutputFormat::H261
+        | OutputFormat::H263
+        | OutputFormat::H264
+        | OutputFormat::Hevc
+        | OutputFormat::M4v
+        | OutputFormat::Mjpg
+        | OutputFormat::Mkv
+        | OutputFormat::Mov
+        | OutputFormat::Mp4
+        | OutputFormat::Mpeg2Video
+        | OutputFormat::Mpg
+        | OutputFormat::Mxf
+        | OutputFormat::MxfD10
+        | OutputFormat::Nut
+        | OutputFormat::Ogv
+        | OutputFormat::Rm
+        | OutputFormat::Roq
+        | OutputFormat::ThreeG2
+        | OutputFormat::ThreeGp
+        | OutputFormat::Ts
+        | OutputFormat::Vc1
+        | OutputFormat::Vob
+        | OutputFormat::Vvc
+        | OutputFormat::Webm
+        | OutputFormat::Wmv
+        | OutputFormat::Wtv
+        | OutputFormat::Yuv4MpegPipe => CAT_VIDEO,
+        OutputFormat::Aac
+        | OutputFormat::Ac3
+        | OutputFormat::Aiff
+        | OutputFormat::Au
+        | OutputFormat::Flac
+        | OutputFormat::Flo
+        | OutputFormat::M4a
+        | OutputFormat::Mid
+        | OutputFormat::Mp3
+        | OutputFormat::Ogg
+        | OutputFormat::Opus
+        | OutputFormat::Qoa
+        | OutputFormat::Wav => CAT_AUDIO,
+        OutputFormat::Ppm => CAT_IMAGE_AUDIO,
+        OutputFormat::Bat
+        | OutputFormat::Fen
+        | OutputFormat::Grub
+        | OutputFormat::Lang
+        | OutputFormat::Pgn
+        | OutputFormat::Rst
         | OutputFormat::Rtf
-        | OutputFormat::Bbcode
-        | OutputFormat::Man
-        | OutputFormat::AsciiDoc
+        | OutputFormat::Rtttl
+        | OutputFormat::Sh
+        | OutputFormat::Text
+        | OutputFormat::TextUtf16Be
+        | OutputFormat::TextUtf16Le
+        | OutputFormat::TextUtf32Be
+        | OutputFormat::TextUtf32Le
+        | OutputFormat::TextUtf8Bom
+        | OutputFormat::TextUtf8NoBom
+        | OutputFormat::Textile => CAT_TEXT,
+        OutputFormat::Bson
+        | OutputFormat::Cgp
+        | OutputFormat::Ecmap
+        | OutputFormat::Gdlvl
+        | OutputFormat::Gmd
+        | OutputFormat::Ics
+        | OutputFormat::Ini
+        | OutputFormat::Json
+        | OutputFormat::Json5
+        | OutputFormat::Jsonc
+        | OutputFormat::Jsonl
+        | OutputFormat::Litematic
+        | OutputFormat::Mcmap
+        | OutputFormat::Molecule
+        | OutputFormat::Nbt
+        | OutputFormat::Pbf
+        | OutputFormat::Puzzle
+        | OutputFormat::Schem
+        | OutputFormat::Schematic
+        | OutputFormat::Snbt
+        | OutputFormat::Toml
+        | OutputFormat::Toon
+        | OutputFormat::Xml
+        | OutputFormat::Yaml => CAT_DATA,
+        OutputFormat::Csv => CAT_DATA_DOCUMENT,
+        OutputFormat::Asm
+        | OutputFormat::C
+        | OutputFormat::Cpp
+        | OutputFormat::Cs
+        | OutputFormat::Css
+        | OutputFormat::Elf
+        | OutputFormat::Exe
+        | OutputFormat::Go
+        | OutputFormat::Js
+        | OutputFormat::Py
+        | OutputFormat::Rs
+        | OutputFormat::Wasm
+        | OutputFormat::Wat => CAT_CODE,
+        OutputFormat::Ai
         | OutputFormat::Ansi
+        | OutputFormat::AsciiDoc
+        | OutputFormat::Azw3
+        | OutputFormat::Bbcode
         | OutputFormat::Bibtex
         | OutputFormat::Djot
+        | OutputFormat::Docx
         | OutputFormat::DokuWiki
+        | OutputFormat::Epub
         | OutputFormat::Fb2
         | OutputFormat::Fodt
         | OutputFormat::Haddock
         | OutputFormat::Icml
         | OutputFormat::Ipynb
         | OutputFormat::Jira
+        | OutputFormat::Latex
+        | OutputFormat::Man
         | OutputFormat::Markua
         | OutputFormat::Mathml
+        | OutputFormat::Mobi
         | OutputFormat::Ms
         | OutputFormat::Muse
-        | OutputFormat::Odt
         | OutputFormat::Opml
         | OutputFormat::Org
-        | OutputFormat::Rst
+        | OutputFormat::Pclm
+        | OutputFormat::Pdf
         | OutputFormat::T2t
         | OutputFormat::Texi
-        | OutputFormat::Textile
-        | OutputFormat::Typst
         | OutputFormat::Wiki
         | OutputFormat::Xwiki
-        | OutputFormat::Zimwiki => FormatCategory::Document,
-        OutputFormat::Text
-        | OutputFormat::TextUtf8NoBom
-        | OutputFormat::TextUtf8Bom
-        | OutputFormat::TextUtf16Le
-        | OutputFormat::TextUtf16Be
-        | OutputFormat::TextUtf32Le
-        | OutputFormat::TextUtf32Be => FormatCategory::Text,
-        OutputFormat::Csv
-        | OutputFormat::Json
-        | OutputFormat::Xml
-        | OutputFormat::Yaml
-        | OutputFormat::Toml
-        | OutputFormat::Json5
-        | OutputFormat::Jsonc
-        | OutputFormat::Ini
-        | OutputFormat::Jsonl
-        | OutputFormat::Bson
-        | OutputFormat::Toon
-        | OutputFormat::Pbf
-        | OutputFormat::Lang
-        | OutputFormat::Sqlite => FormatCategory::Data,
-        OutputFormat::Wav
-        | OutputFormat::Flac
-        | OutputFormat::Aiff
-        | OutputFormat::Au
-        | OutputFormat::Opus
-        | OutputFormat::Mp3
-        | OutputFormat::Ogg
-        | OutputFormat::M4a
-        | OutputFormat::Aac
-        | OutputFormat::Ac3 => FormatCategory::Audio,
-        OutputFormat::Mp4
-        | OutputFormat::Webm
-        | OutputFormat::Mov
-        | OutputFormat::Avi
-        | OutputFormat::Mkv
-        | OutputFormat::Wmv
-        | OutputFormat::Flv
-        | OutputFormat::Mpg
-        | OutputFormat::Ts
-        | OutputFormat::Ogv
-        | OutputFormat::ThreeGp
-        | OutputFormat::ThreeG2
-        | OutputFormat::Hevc
-        | OutputFormat::H264
-        | OutputFormat::M4v
-        | OutputFormat::Vob
-        | OutputFormat::Mxf
-        | OutputFormat::Asf
-        | OutputFormat::Wtv
-        | OutputFormat::F4v
-        | OutputFormat::Dv
-        | OutputFormat::Mjpg
-        | OutputFormat::Mpeg2Video
-        | OutputFormat::Vc1
-        | OutputFormat::Vvc
-        | OutputFormat::Avs2
-        | OutputFormat::Avs3
-        | OutputFormat::CavsVideo
-        | OutputFormat::Dirac
-        | OutputFormat::Dnxhd
-        | OutputFormat::Evc
-        | OutputFormat::H261
-        | OutputFormat::H263
-        | OutputFormat::Nut
-        | OutputFormat::Rm
-        | OutputFormat::Roq
-        | OutputFormat::Swf
-        | OutputFormat::Yuv4MpegPipe
-        | OutputFormat::Gxf
-        | OutputFormat::MxfD10
-        | OutputFormat::Amv => FormatCategory::Video,
-        OutputFormat::Zip
+        | OutputFormat::Zimwiki => CAT_DOCUMENT,
+        OutputFormat::Pcl | OutputFormat::Ps => CAT_IMAGE_DOCUMENT,
+        OutputFormat::Svg => CAT_IMAGE_VECTOR_DOCUMENT,
+        OutputFormat::Html | OutputFormat::Markdown | OutputFormat::Odt | OutputFormat::Typst => {
+            CAT_TEXT_DOCUMENT
+        }
+        OutputFormat::Xlsx => CAT_DOCUMENT_SPREADSHEET,
+        OutputFormat::Pptx => CAT_DOCUMENT_PRESENTATION,
+        OutputFormat::Brarchive
+        | OutputFormat::Bz2
+        | OutputFormat::Cb7
+        | OutputFormat::Cbt
+        | OutputFormat::Cbz
+        | OutputFormat::Dmg
+        | OutputFormat::Gpt
+        | OutputFormat::Gzip
+        | OutputFormat::Ic
+        | OutputFormat::Lzh
+        | OutputFormat::Mbr
+        | OutputFormat::Qcow
+        | OutputFormat::Sb3
+        | OutputFormat::SevenZip
         | OutputFormat::Tar
         | OutputFormat::TarGz
-        | OutputFormat::Gzip
-        | OutputFormat::Cbz
-        | OutputFormat::Brarchive
-        | OutputFormat::Cbt
-        | OutputFormat::Cb7
-        | OutputFormat::Wim
-        | OutputFormat::SevenZip
-        | OutputFormat::Bz2
-        | OutputFormat::Xz
-        | OutputFormat::Sb3
-        | OutputFormat::Lzh => FormatCategory::Archive,
-        OutputFormat::Ttf | OutputFormat::Otf | OutputFormat::Woff | OutputFormat::Woff2 => {
-            FormatCategory::Font
-        }
-        OutputFormat::Epub
-        | OutputFormat::Mobi
-        | OutputFormat::Azw3
-        | OutputFormat::Html
-        | OutputFormat::Docx
-        | OutputFormat::Pptx
-        | OutputFormat::Xlsx => FormatCategory::Document,
-        OutputFormat::Markdown
-        | OutputFormat::Css
-        | OutputFormat::Bat
-        | OutputFormat::C
-        | OutputFormat::Cpp
-        | OutputFormat::Cs
-        | OutputFormat::Go
-        | OutputFormat::Js
-        | OutputFormat::Py
-        | OutputFormat::Rs
-        | OutputFormat::Sh
-        | OutputFormat::Asm
-        | OutputFormat::Exe
-        | OutputFormat::Elf => FormatCategory::Text,
-        OutputFormat::Rgba | OutputFormat::Apf | OutputFormat::Otb => FormatCategory::Image,
-        OutputFormat::Mid | OutputFormat::Qoa | OutputFormat::Flo => FormatCategory::Audio,
-        OutputFormat::Rtttl
-        | OutputFormat::Grub
-        | OutputFormat::Pgn
-        | OutputFormat::Fen
-        | OutputFormat::Wasm
-        | OutputFormat::Wat => FormatCategory::Text,
-        OutputFormat::Nbt
-        | OutputFormat::Snbt
-        | OutputFormat::Schematic
-        | OutputFormat::Schem
-        | OutputFormat::Litematic
-        | OutputFormat::Mcmap
-        | OutputFormat::Gmd
-        | OutputFormat::Gdlvl
-        | OutputFormat::Cgp
-        | OutputFormat::Ics
-        | OutputFormat::Ecmap
-        | OutputFormat::Puzzle
-        | OutputFormat::Molecule => FormatCategory::Data,
-        OutputFormat::Wad | OutputFormat::Gmd2 | OutputFormat::Ic => FormatCategory::Archive,
-        OutputFormat::Stl | OutputFormat::Obj | OutputFormat::Glb | OutputFormat::Ply => {
-            FormatCategory::Model
-        }
-        OutputFormat::Mbr
-        | OutputFormat::Gpt
+        | OutputFormat::Vdi
         | OutputFormat::Vhd
         | OutputFormat::Vhdx
         | OutputFormat::Vmdk
-        | OutputFormat::Vdi
-        | OutputFormat::Qcow
-        | OutputFormat::Dmg => FormatCategory::Archive,
-        OutputFormat::Ffmpeg(format) => match format.spec().kind {
-            FfmpegKind::Image => FormatCategory::Image,
-            FfmpegKind::Audio => FormatCategory::Audio,
-            FfmpegKind::Video | FfmpegKind::Subtitle => FormatCategory::Video,
+        | OutputFormat::Wad
+        | OutputFormat::Wim
+        | OutputFormat::Xz
+        | OutputFormat::Zip => CAT_ARCHIVE,
+        OutputFormat::Flv | OutputFormat::Swf => CAT_VIDEO_ARCHIVE,
+        OutputFormat::Gmd2 => CAT_DATA_ARCHIVE,
+        OutputFormat::Otf | OutputFormat::Ttf | OutputFormat::Woff | OutputFormat::Woff2 => {
+            CAT_FONT
+        }
+        OutputFormat::Glb | OutputFormat::Obj | OutputFormat::Ply | OutputFormat::Stl => CAT_MODEL,
+        OutputFormat::Sqlite => CAT_DATABASE,
+        OutputFormat::Ffmpeg(format) => match format {
+            FfmpegFormat::Adx
+            | FfmpegFormat::Aea
+            | FfmpegFormat::ArgoAsf
+            | FfmpegFormat::ArgoCvg
+            | FfmpegFormat::Ast
+            | FfmpegFormat::Daud
+            | FfmpegFormat::Iamf
+            | FfmpegFormat::Ircam
+            | FfmpegFormat::Kvag
+            | FfmpegFormat::Lc3
+            | FfmpegFormat::Mlp
+            | FfmpegFormat::Mmf
+            | FfmpegFormat::Rso
+            | FfmpegFormat::Sox
+            | FfmpegFormat::Spdif
+            | FfmpegFormat::Truehd
+            | FfmpegFormat::W64
+            | FfmpegFormat::Wsaud => CAT_VIDEO,
+            FfmpegFormat::Apm => CAT_AUDIO_ARCHIVE,
+            _ => match format.spec().kind {
+                FfmpegKind::Image => CAT_IMAGE,
+                FfmpegKind::Audio => CAT_AUDIO,
+                FfmpegKind::Video | FfmpegKind::Subtitle => CAT_VIDEO,
+            },
         },
-    }
-}
-
-fn input_format_category(format: InputFormat) -> FormatCategory {
-    match format {
-        InputFormat::Png
-        | InputFormat::Jpeg
-        | InputFormat::Webp
-        | InputFormat::Gif
-        | InputFormat::Bmp
-        | InputFormat::Tiff
-        | InputFormat::Ico
-        | InputFormat::Pnm
-        | InputFormat::Tga
-        | InputFormat::Qoi
-        | InputFormat::Hdr
-        | InputFormat::Farbfeld
-        | InputFormat::Dds
-        | InputFormat::Svg
-        | InputFormat::Avif
-        | InputFormat::Heic
-        | InputFormat::Apng
-        | InputFormat::Jxl
-        | InputFormat::Jng
-        | InputFormat::Psd
-        | InputFormat::Rpgmvp
-        | InputFormat::Ase
-        | InputFormat::Aseprite
-        | InputFormat::Dcm
-        | InputFormat::Dcr
-        | InputFormat::Dng
-        | InputFormat::Dpx
-        | InputFormat::Exr
-        | InputFormat::Fits
-        | InputFormat::G3
-        | InputFormat::Group4
-        | InputFormat::J2c
-        | InputFormat::J2k
-        | InputFormat::Jp2
-        | InputFormat::Jpc
-        | InputFormat::Jpm
-        | InputFormat::Jps
-        | InputFormat::Jpt
-        | InputFormat::Mpo
-        | InputFormat::Pct
-        | InputFormat::Pcx
-        | InputFormat::Pdb
-        | InputFormat::Pfm
-        | InputFormat::Psb
-        | InputFormat::Ptif
-        | InputFormat::Ras
-        | InputFormat::Rgb
-        | InputFormat::Sf3
-        | InputFormat::Sgi
-        | InputFormat::Sti
-        | InputFormat::Vst
-        | InputFormat::Wbmp
-        | InputFormat::Xbm
-        | InputFormat::Xpm
-        | InputFormat::Ani
-        | InputFormat::Cur
-        | InputFormat::Icns
-        | InputFormat::Xcf
-        | InputFormat::Eps
-        | InputFormat::Ps
-        | InputFormat::Epi
-        | InputFormat::Ai
-        | InputFormat::Xps
-        | InputFormat::Pcl
-        | InputFormat::Pkm
-        | InputFormat::Piskel
-        | InputFormat::Jb2
-        | InputFormat::Vtf
-        | InputFormat::Rgba
-        | InputFormat::Apf
-        | InputFormat::Otb
-        | InputFormat::Jxr => FormatCategory::Image,
-        InputFormat::Pdf
-        | InputFormat::Docx
-        | InputFormat::Xlsx
-        | InputFormat::Xls
-        | InputFormat::Pptx
-        | InputFormat::Odt
-        | InputFormat::Ods
-        | InputFormat::Odp
-        | InputFormat::Epub
-        | InputFormat::Rtf
-        | InputFormat::Latex
-        | InputFormat::Html
-        | InputFormat::Bibtex
-        | InputFormat::Bits
-        | InputFormat::EndNoteXml
-        | InputFormat::Fb2
-        | InputFormat::Fodt
-        | InputFormat::Ipynb
-        | InputFormat::Opml
-        | InputFormat::Ris
-        | InputFormat::Mobi
-        | InputFormat::Azw3
-        | InputFormat::Musicxml
-        | InputFormat::Mxl
-        | InputFormat::Hwpx
-        | InputFormat::Typst => FormatCategory::Document,
-        InputFormat::Text
-        | InputFormat::Markdown
-        | InputFormat::Css
-        | InputFormat::Man
-        | InputFormat::AsciiDoc
-        | InputFormat::Creole
-        | InputFormat::Djot
-        | InputFormat::DokuWiki
-        | InputFormat::Haddock
-        | InputFormat::Jira
-        | InputFormat::Mdoc
-        | InputFormat::Muse
-        | InputFormat::Org
-        | InputFormat::Pod
-        | InputFormat::Rst
-        | InputFormat::T2t
-        | InputFormat::Textile
-        | InputFormat::TikiWiki
-        | InputFormat::Twiki
-        | InputFormat::Vimwiki
-        | InputFormat::Wiki
-        | InputFormat::Rtttl
-        | InputFormat::Grub
-        | InputFormat::Pgn
-        | InputFormat::Fen
-        | InputFormat::Wasm
-        | InputFormat::Wat
-        | InputFormat::Exe
-        | InputFormat::Bat
-        | InputFormat::Sh
-        | InputFormat::C
-        | InputFormat::Cpp
-        | InputFormat::Asm => FormatCategory::Text,
-        InputFormat::Csv
-        | InputFormat::Json
-        | InputFormat::Xml
-        | InputFormat::Yaml
-        | InputFormat::Toml
-        | InputFormat::Json5
-        | InputFormat::Jsonc
-        | InputFormat::Ini
-        | InputFormat::Jsonl
-        | InputFormat::Bson
-        | InputFormat::Toon
-        | InputFormat::Pbf
-        | InputFormat::Lang
-        | InputFormat::Har
-        | InputFormat::Sqlite
-        | InputFormat::Itdb
-        | InputFormat::Nbt
-        | InputFormat::Snbt
-        | InputFormat::Schematic
-        | InputFormat::Schem
-        | InputFormat::Litematic
-        | InputFormat::Mcmap
-        | InputFormat::Gmd
-        | InputFormat::Gdlvl
-        | InputFormat::Level
-        | InputFormat::Bbmodel
-        | InputFormat::Ecmap
-        | InputFormat::Cmap
-        | InputFormat::Puzzle
-        | InputFormat::Molecule
-        | InputFormat::Wld
-        | InputFormat::Bsor
-        | InputFormat::Dem => FormatCategory::Data,
-        InputFormat::Wav
-        | InputFormat::Mp3
-        | InputFormat::Flac
-        | InputFormat::Ogg
-        | InputFormat::Opus
-        | InputFormat::M4a
-        | InputFormat::Aac
-        | InputFormat::Aiff
-        | InputFormat::Ac3
-        | InputFormat::Audio
-        | InputFormat::Mid
-        | InputFormat::Qoa
-        | InputFormat::Flo => FormatCategory::Audio,
-        InputFormat::Video => FormatCategory::Video,
-        InputFormat::Archive
-        | InputFormat::Rar
-        | InputFormat::SevenZip
-        | InputFormat::Kra
-        | InputFormat::Krz
-        | InputFormat::Brarchive
-        | InputFormat::Gmd2
-        | InputFormat::Wad
-        | InputFormat::Sb3
-        | InputFormat::Any
-        | InputFormat::Mixed => FormatCategory::Archive,
-        InputFormat::Ttf
-        | InputFormat::Otf
-        | InputFormat::Woff
-        | InputFormat::Woff2
-        | InputFormat::Pfa
-        | InputFormat::Pfb => FormatCategory::Font,
-        InputFormat::ThreeMf
-        | InputFormat::Stl
-        | InputFormat::Glb
-        | InputFormat::Obj
-        | InputFormat::Fbx
-        | InputFormat::Gltf
-        | InputFormat::Dae
-        | InputFormat::Ply => FormatCategory::Model,
-        InputFormat::Mbr
-        | InputFormat::Gpt
-        | InputFormat::Vhd
-        | InputFormat::Vhdx
-        | InputFormat::Vmdk
-        | InputFormat::Vdi
-        | InputFormat::Qcow
-        | InputFormat::Dmg => FormatCategory::Archive,
     }
 }
 
 #[derive(Clone, Copy)]
 enum FormatCell {
-    Input(InputFormat),
+    Input(&'static InputFormatEntry),
     Output(OutputFormat),
 }
 
 impl FormatCell {
     fn icon(self) -> FormatIcon {
         match self {
-            Self::Input(format) => icons::for_input(format),
+            Self::Input(entry) => icons::for_input(entry.format),
             Self::Output(format) => icons::for_output(format),
         }
     }
 
     fn extension(self) -> &'static str {
         match self {
-            Self::Input(format) => format.extension_label(),
+            Self::Input(entry) => entry.extension,
             Self::Output(format) => format_extension(format),
         }
     }
 
     fn description(self) -> &'static str {
         match self {
-            Self::Input(format) => format.label(),
+            Self::Input(entry) => entry.description,
             Self::Output(format) => format_description(format),
         }
     }
@@ -1505,14 +5466,48 @@ fn checkbox(
     pointing(ui.checkbox(checked, text))
 }
 
-fn selectable_input_formats() -> impl Iterator<Item = InputFormat> {
-    InputFormat::SELECTABLE
-        .into_iter()
-        .filter(|format| !matches!(format, InputFormat::Any | InputFormat::Mixed))
+fn input_format_count() -> usize {
+    INPUT_FORMATS.len()
 }
 
-fn input_format_count() -> usize {
-    selectable_input_formats().count()
+fn canonical_input_entry(format: InputFormat) -> Option<&'static InputFormatEntry> {
+    INPUT_FORMATS.iter().find(|entry| entry.format == format)
+}
+
+fn input_format_cells(category: Option<FormatCategory>, search: &str) -> Vec<FormatCell> {
+    INPUT_FORMATS
+        .iter()
+        .filter(|entry| {
+            category
+                .map(|category| entry.categories().contains(&category))
+                .unwrap_or(true)
+                && entry.matches_search(search)
+        })
+        .map(FormatCell::Input)
+        .collect()
+}
+
+fn output_format_cells(
+    targets: Vec<OutputFormat>,
+    category: Option<FormatCategory>,
+    search: &str,
+) -> Vec<FormatCell> {
+    targets
+        .into_iter()
+        .filter(|format| {
+            category
+                .map(|category| format_categories(*format).contains(&category))
+                .unwrap_or(true)
+                && (search.is_empty()
+                    || format_extension(*format)
+                        .to_ascii_lowercase()
+                        .contains(search)
+                    || format_description(*format)
+                        .to_ascii_lowercase()
+                        .contains(search))
+        })
+        .map(FormatCell::Output)
+        .collect()
 }
 
 fn close_icon_button(ui: &mut egui::Ui) -> egui::Response {
@@ -1709,7 +5704,7 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
         OutputFormat::Svg | OutputFormat::Svgz => {
             options.trace_preset != TracePreset::Default || options.trace_colors.is_some()
         }
-        target if format_category(target) == FormatCategory::Image => {
+        target if format_categories(target).contains(&FormatCategory::Image) => {
             image_changed || options.video_frame_time_ms > 0 || options.video_thumbnail_width > 0
         }
         _ => false,
@@ -2911,7 +6906,7 @@ impl ConvertApp {
                         .color(MUTED),
                 );
             }
-            _ if format_category(target) == FormatCategory::Image => {
+            _ if format_categories(target).contains(&FormatCategory::Image) => {
                 if self.effective_input_format() == Some(InputFormat::Video) {
                     video_settings(ui, &mut self.conversion_options, target, false);
                     ui.add_space(18.0);
@@ -3062,7 +7057,9 @@ impl ConvertApp {
 
     fn effective_input_format(&self) -> Option<InputFormat> {
         if self.inputs.is_empty() {
-            return self.input_format_override;
+            return self
+                .input_format_override
+                .or(self.input_format_override_entry.map(|entry| entry.format));
         }
         Some(
             self.input_format_override
@@ -3078,35 +7075,98 @@ impl ConvertApp {
         (!matches!(detected, InputFormat::Any | InputFormat::Mixed)).then_some(detected)
     }
 
+    fn detected_input_entry(&self) -> Option<&'static InputFormatEntry> {
+        let format = self.detected_input_format()?;
+        let extension = self
+            .inputs
+            .first()
+            .and_then(|path| path.extension())
+            .and_then(|extension| extension.to_str())
+            .map(|extension| extension.to_ascii_uppercase());
+        extension
+            .and_then(|extension| {
+                INPUT_FORMATS
+                    .iter()
+                    .find(|entry| entry.format == format && entry.extension == extension)
+            })
+            .or_else(|| canonical_input_entry(format))
+    }
+
+    fn source_format_entry(&self) -> Option<&'static InputFormatEntry> {
+        if let Some(entry) = self.input_format_override_entry {
+            return Some(entry);
+        }
+        if self.input_format_override.is_none() {
+            if let Some(entry) = self.detected_input_entry() {
+                return Some(entry);
+            }
+        }
+        self.effective_input_format()
+            .and_then(canonical_input_entry)
+    }
+
     fn open_input_format_picker(&mut self) {
         self.input_format_search.clear();
         self.input_format_show_all = self.input_format_override.is_some();
         self.show_input_format_picker = true;
     }
 
-    fn input_format_choices(&self) -> Vec<InputFormat> {
+    fn input_format_choices(&self) -> Vec<&'static InputFormatEntry> {
         let detected = self.detected_input_format();
         if self.input_format_show_all || detected.is_none() {
-            InputFormat::SELECTABLE.to_vec()
+            INPUT_FORMATS.iter().collect()
         } else {
-            detected.into_iter().collect()
+            INPUT_FORMATS
+                .iter()
+                .filter(|entry| Some(entry.format) == detected)
+                .collect()
         }
     }
 
-    fn detected_input_label(&self) -> &'static str {
+    fn detected_input_label(&self) -> String {
         match common_format(&self.input_formats) {
-            InputFormat::Any => "Unknown format",
-            InputFormat::Mixed => InputFormat::Mixed.label(),
-            format => format.label(),
+            InputFormat::Any => "Unknown format".to_owned(),
+            InputFormat::Mixed => InputFormat::Mixed.label().to_owned(),
+            _ => self
+                .detected_input_entry()
+                .map(|entry| entry.description)
+                .unwrap_or_else(|| {
+                    self.effective_input_format()
+                        .unwrap_or(InputFormat::Any)
+                        .label()
+                })
+                .to_owned(),
         }
     }
 
+    fn choose_input_entry(&mut self, entry: &'static InputFormatEntry) {
+        let selected = self.input_format_override_entry == Some(entry)
+            || (self.input_format_override_entry.is_none()
+                && self.input_format_override.is_none()
+                && self.detected_input_entry() == Some(entry));
+        if selected {
+            self.input_format_override = None;
+            self.input_format_override_entry = None;
+        } else {
+            self.input_format_override = Some(entry.format);
+            self.input_format_override_entry = Some(entry);
+        }
+        self.target = None;
+        self.show_input_format_picker = false;
+    }
+
+    #[cfg(test)]
     fn choose_input_format(&mut self, format: InputFormat) {
+        if let Some(entry) = canonical_input_entry(format) {
+            self.choose_input_entry(entry);
+            return;
+        }
         self.input_format_override = if self.effective_input_format() == Some(format) {
             None
         } else {
             Some(format)
         };
+        self.input_format_override_entry = None;
         self.target = None;
         self.show_input_format_picker = false;
     }
@@ -3118,12 +7178,27 @@ impl ConvertApp {
 
         let detected = self.detected_input_format();
         let detected_label = self.detected_input_label();
+        let detected_entry = self.detected_input_entry();
         let effective = self.effective_input_format();
         let current_override = self.input_format_override;
-        let using = current_override.or(match effective {
-            Some(InputFormat::Any | InputFormat::Mixed) => effective,
-            _ => None,
-        });
+        let current_override_entry = self.input_format_override_entry;
+        let using = if let Some(entry) = current_override_entry {
+            Some(entry.description.to_owned())
+        } else if let Some(format) = current_override {
+            Some(
+                canonical_input_entry(format)
+                    .map(|entry| entry.description)
+                    .unwrap_or_else(|| format.label())
+                    .to_owned(),
+            )
+        } else {
+            match effective {
+                Some(InputFormat::Any | InputFormat::Mixed) => {
+                    effective.map(|format| format.label().to_owned())
+                }
+                _ => None,
+            }
+        };
         let mut close = false;
         let mut selected = None;
 
@@ -3140,8 +7215,8 @@ impl ConvertApp {
                         }
                     });
                 });
-                if let Some(format) = using {
-                    ui.label(format!("Using: {}", format.label()));
+                if let Some(using) = using {
+                    ui.label(format!("Using: {using}"));
                 }
                 ui.horizontal(|ui| {
                     if current_override.is_none() && detected.is_some() {
@@ -3155,6 +7230,7 @@ impl ConvertApp {
                     }
                     if current_override.is_some() && ui.button("Auto-detect").clicked() {
                         self.input_format_override = None;
+                        self.input_format_override_entry = None;
                         self.target = None;
                     }
                 });
@@ -3169,7 +7245,7 @@ impl ConvertApp {
                 let formats: Vec<_> = self
                     .input_format_choices()
                     .into_iter()
-                    .filter(|format| format.matches_search(&term))
+                    .filter(|entry| entry.matches_search(&term))
                     .collect();
 
                 if formats.is_empty() {
@@ -3182,22 +7258,24 @@ impl ConvertApp {
                                 .num_columns(2)
                                 .spacing([12.0, 6.0])
                                 .show(ui, |ui| {
-                                    for format in formats {
-                                        let selected_format = self.input_format_override
-                                            == Some(format)
-                                            || (self.input_format_override.is_none()
-                                                && effective == Some(format));
+                                    for entry in formats {
+                                        let selected_format = current_override_entry == Some(entry)
+                                            || (current_override_entry.is_none()
+                                                && (detected_entry == Some(entry)
+                                                    || (current_override == Some(entry.format)
+                                                        && canonical_input_entry(entry.format)
+                                                            == Some(entry))));
                                         if selectable_label(
                                             ui,
                                             selected_format,
-                                            format!(".{}", format.extension_label()),
+                                            format!(".{}", entry.extension),
                                         )
                                         .clicked()
                                         {
-                                            selected = Some(format);
+                                            selected = Some(entry);
                                         }
                                         ui.label(
-                                            RichText::new(format.description())
+                                            RichText::new(entry.description)
                                                 .size(11.0)
                                                 .color(FOOTER_TEXT),
                                         );
@@ -3212,8 +7290,8 @@ impl ConvertApp {
             close = true;
         }
         self.show_input_format_picker = !close;
-        if let Some(format) = selected {
-            self.choose_input_format(format);
+        if let Some(entry) = selected {
+            self.choose_input_entry(entry);
         }
     }
 
@@ -3483,8 +7561,11 @@ impl ConvertApp {
                 let choosing_input = any_file && self.input_format_override.is_none();
                 ui.add_space(20.0);
 
+                let source_entry = self.source_format_entry();
                 let source_format = input_format.unwrap_or(InputFormat::Any);
-                let source_label = source_format.extension_label().to_owned();
+                let source_label = source_entry
+                    .map(|entry| entry.extension.to_owned())
+                    .unwrap_or_else(|| source_format.extension_label().to_owned());
                 let row_height = 51.0;
                 let source_width = 190.0;
                 let output_width = 190.0;
@@ -3542,9 +7623,13 @@ impl ConvertApp {
                         egui::pos2(source.left() + 28.0, source.center().y),
                         Vec2::splat(18.0),
                     );
-                    let source_icon_kind = match input_format {
-                        Some(format) => icons::for_input(format),
-                        None => FormatIcon::File,
+                    let source_icon_kind = match source_entry {
+                        Some(entry) => icons::for_extension(entry.extension)
+                            .unwrap_or_else(|| icons::for_input(entry.format)),
+                        None => match input_format {
+                            Some(format) => icons::for_input(format),
+                            None => FormatIcon::File,
+                        },
                     };
                     self.format_icons
                         .paint(ui.ctx(), painter, source_icon, source_icon_kind);
@@ -3576,6 +7661,7 @@ impl ConvertApp {
                         if source_response.clicked() {
                             if self.inputs.is_empty() {
                                 self.input_format_override = None;
+                                self.input_format_override_entry = None;
                                 self.target = None;
                             } else {
                                 self.open_input_format_picker();
@@ -3762,33 +7848,9 @@ impl ConvertApp {
 
                 let search = self.search_filter.trim().to_ascii_lowercase();
                 let cells: Vec<FormatCell> = if choosing_input {
-                    selectable_input_formats()
-                        .filter(|format| {
-                            self.selected_category
-                                .map(|category| input_format_category(*format) == category)
-                                .unwrap_or(true)
-                                && format.matches_search(&search)
-                        })
-                        .map(FormatCell::Input)
-                        .collect()
+                    input_format_cells(self.selected_category, &search)
                 } else {
-                    targets
-                        .into_iter()
-                        .filter(|format| {
-                            self.selected_category
-                                .map(|category| format_category(*format) == category)
-                                .unwrap_or(true)
-                                && (search.is_empty()
-                                    || format_extension(*format)
-                                        .to_ascii_lowercase()
-                                        .contains(&search)
-                                    || format.label().to_ascii_lowercase().contains(&search)
-                                    || format_description(*format)
-                                        .to_ascii_lowercase()
-                                        .contains(&search))
-                        })
-                        .map(FormatCell::Output)
-                        .collect()
+                    output_format_cells(targets, self.selected_category, &search)
                 };
                 if let Some((message, is_error)) = &self.status {
                     let color = if *is_error { RED } else { GREEN };
@@ -3851,8 +7913,11 @@ impl ConvertApp {
                                         let response =
                                             pointing(response).on_hover_text(cell.description());
                                         let selected = match cell {
-                                            FormatCell::Input(format) => {
-                                                self.input_format_override == Some(*format)
+                                            FormatCell::Input(entry) => {
+                                                self.input_format_override_entry == Some(*entry)
+                                                    || (self.input_format_override_entry.is_none()
+                                                        && self.input_format_override
+                                                            == Some(entry.format))
                                             }
                                             FormatCell::Output(format) => {
                                                 self.target == Some(*format)
@@ -3872,8 +7937,9 @@ impl ConvertApp {
                                         );
                                         if response.clicked() {
                                             match cell {
-                                                FormatCell::Input(format) => {
-                                                    self.input_format_override = Some(*format);
+                                                FormatCell::Input(entry) => {
+                                                    self.input_format_override = Some(entry.format);
+                                                    self.input_format_override_entry = Some(*entry);
                                                     self.target = None;
                                                 }
                                                 FormatCell::Output(format) => {
@@ -4194,6 +8260,7 @@ impl ConvertApp {
             self.inputs.remove(index);
             self.input_formats.remove(index);
             self.input_format_override = None;
+            self.input_format_override_entry = None;
             self.input_format_search.clear();
             self.input_format_show_all = false;
             self.show_input_format_picker = false;
@@ -4218,6 +8285,7 @@ impl ConvertApp {
         self.audio_track_request = None;
         self.audio_tracks_loading = false;
         self.input_format_override = None;
+        self.input_format_override_entry = None;
         self.input_format_search.clear();
         self.input_format_show_all = false;
         self.show_input_format_picker = false;
@@ -4321,6 +8389,7 @@ impl ConvertApp {
             self.page = AppPage::Conversion;
             self.target = None;
             self.input_format_override = None;
+            self.input_format_override_entry = None;
             self.input_format_search.clear();
             self.input_format_show_all = false;
             self.show_input_format_picker = false;
@@ -4411,10 +8480,14 @@ impl ConvertApp {
         };
         let options = self.conversion_options;
         let source_label = self
-            .effective_input_format()
-            .unwrap_or(InputFormat::Any)
-            .extension_label()
-            .to_owned();
+            .source_format_entry()
+            .map(|entry| entry.extension.to_owned())
+            .unwrap_or_else(|| {
+                self.effective_input_format()
+                    .unwrap_or(InputFormat::Any)
+                    .extension_label()
+                    .to_owned()
+            });
         let target_label = format!(".{}", format_extension(target));
         let cancel = Arc::new(AtomicBool::new(false));
         let worker_cancel = Arc::clone(&cancel);
@@ -4926,15 +8999,171 @@ fn paint_category_icon(
 ) {
     match category {
         FormatCategory::Image => paint_image_icon(painter, rect, color),
-        FormatCategory::Document => paint_file_icon(painter, rect, color),
+        FormatCategory::Vector => paint_vector_icon(painter, rect, color),
+        FormatCategory::Video => paint_image_icon(painter, rect, color),
+        FormatCategory::Audio => paint_audio_icon(painter, rect, color),
         FormatCategory::Text => paint_text_category_icon(painter, rect, color),
         FormatCategory::Data => paint_braces_icon(painter, rect, color),
-        FormatCategory::Audio => paint_audio_icon(painter, rect, color),
-        FormatCategory::Video => paint_image_icon(painter, rect, color),
+        FormatCategory::Code => paint_code_icon(painter, rect, color),
+        FormatCategory::Document => paint_file_icon(painter, rect, color),
+        FormatCategory::Spreadsheet => paint_spreadsheet_icon(painter, rect, color),
+        FormatCategory::Presentation => paint_presentation_icon(painter, rect, color),
         FormatCategory::Archive => paint_archive_icon(painter, rect, color),
         FormatCategory::Font => paint_text_category_icon(painter, rect, color),
         FormatCategory::Model => paint_model_icon(painter, rect, color),
+        FormatCategory::Database => paint_database_icon(painter, rect, color),
     }
+}
+
+fn paint_vector_icon(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
+    let scale = rect.width() / 24.0;
+    let point = |x: f32, y: f32| egui::pos2(rect.left() + x * scale, rect.top() + y * scale);
+    let stroke = Stroke::new(1.6 * scale, color);
+    let segments = [
+        (4.0, 18.0, 8.0, 7.0),
+        (8.0, 7.0, 16.0, 4.0),
+        (16.0, 4.0, 20.0, 13.0),
+        (20.0, 13.0, 12.0, 20.0),
+        (12.0, 20.0, 4.0, 18.0),
+    ];
+    for (x1, y1, x2, y2) in segments {
+        painter.line_segment([point(x1, y1), point(x2, y2)], stroke);
+    }
+    for (x, y) in [
+        (4.0, 18.0),
+        (8.0, 7.0),
+        (16.0, 4.0),
+        (20.0, 13.0),
+        (12.0, 20.0),
+    ] {
+        painter.circle_stroke(point(x, y), 1.7 * scale, stroke);
+    }
+}
+
+fn paint_code_icon(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
+    let scale = rect.width() / 24.0;
+    let point = |x: f32, y: f32| egui::pos2(rect.left() + x * scale, rect.top() + y * scale);
+    let stroke = Stroke::new(1.8 * scale, color);
+    let segments = [
+        (9.0, 6.0, 4.0, 12.0),
+        (4.0, 12.0, 9.0, 18.0),
+        (15.0, 6.0, 20.0, 12.0),
+        (20.0, 12.0, 15.0, 18.0),
+    ];
+    for (x1, y1, x2, y2) in segments {
+        painter.line_segment([point(x1, y1), point(x2, y2)], stroke);
+    }
+}
+
+fn paint_spreadsheet_icon(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
+    let stroke = Stroke::new(1.3_f32, color);
+    let table = egui::Rect::from_min_max(
+        egui::pos2(
+            rect.left() + rect.width() * 0.12,
+            rect.top() + rect.height() * 0.15,
+        ),
+        egui::pos2(
+            rect.right() - rect.width() * 0.12,
+            rect.bottom() - rect.height() * 0.15,
+        ),
+    );
+    painter.rect_stroke(
+        table,
+        egui::CornerRadius::same(2),
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+    for fraction in [1.0 / 3.0, 2.0 / 3.0] {
+        let y = table.top() + table.height() * fraction;
+        painter.line_segment(
+            [egui::pos2(table.left(), y), egui::pos2(table.right(), y)],
+            stroke,
+        );
+        let x = table.left() + table.width() * fraction;
+        painter.line_segment(
+            [egui::pos2(x, table.top()), egui::pos2(x, table.bottom())],
+            stroke,
+        );
+    }
+}
+
+fn paint_presentation_icon(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
+    let stroke = Stroke::new(1.4_f32, color);
+    let screen = egui::Rect::from_min_max(
+        egui::pos2(
+            rect.left() + rect.width() * 0.1,
+            rect.top() + rect.height() * 0.14,
+        ),
+        egui::pos2(
+            rect.right() - rect.width() * 0.1,
+            rect.bottom() - rect.height() * 0.3,
+        ),
+    );
+    painter.rect_stroke(
+        screen,
+        egui::CornerRadius::same(2),
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+    let center = screen.center().x;
+    painter.line_segment(
+        [
+            egui::pos2(center, screen.bottom()),
+            egui::pos2(center, rect.bottom() - rect.height() * 0.1),
+        ],
+        stroke,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(
+                center - rect.width() * 0.16,
+                rect.bottom() - rect.height() * 0.1,
+            ),
+            egui::pos2(
+                center + rect.width() * 0.16,
+                rect.bottom() - rect.height() * 0.1,
+            ),
+        ],
+        stroke,
+    );
+}
+
+fn paint_database_icon(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
+    let stroke = Stroke::new(1.4_f32, color);
+    let left = rect.left() + rect.width() * 0.18;
+    let right = rect.right() - rect.width() * 0.18;
+    let top = rect.top() + rect.height() * 0.12;
+    let bottom = rect.bottom() - rect.height() * 0.12;
+    let radius = Vec2::new((right - left) * 0.5, rect.height() * 0.14);
+    painter.circle_stroke(
+        egui::pos2((left + right) * 0.5, top + radius.y),
+        radius.y,
+        stroke,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(left, top + radius.y),
+            egui::pos2(left, bottom - radius.y),
+        ],
+        stroke,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(right, top + radius.y),
+            egui::pos2(right, bottom - radius.y),
+        ],
+        stroke,
+    );
+    let middle = (top + bottom) * 0.5;
+    painter.line_segment(
+        [egui::pos2(left, middle), egui::pos2(right, middle)],
+        stroke,
+    );
+    painter.circle_stroke(
+        egui::pos2((left + right) * 0.5, bottom - radius.y),
+        radius.y,
+        stroke,
+    );
 }
 
 fn paint_model_icon(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
@@ -5058,7 +9287,7 @@ fn planned_step_total(inputs: &[PathBuf], target: OutputFormat) -> usize {
     ) {
         return inputs.len().saturating_add(2);
     }
-    if format_category(target) == FormatCategory::Audio {
+    if format_categories(target).contains(&FormatCategory::Audio) {
         return inputs.len().saturating_mul(2);
     }
     inputs
@@ -5150,7 +9379,7 @@ fn convert_to_directory(
             remove_written(&written);
             return Err(ConversionFailure::Cancelled);
         }
-        if format_category(target) == FormatCategory::Audio {
+        if format_categories(target).contains(&FormatCategory::Audio) {
             report(
                 completed,
                 format!(
@@ -5817,12 +10046,8 @@ mod tests {
             ],
         );
         let output = render(&mut app, Vec::new());
-        let last_format = InputFormat::SELECTABLE
-            .iter()
-            .rev()
-            .find(|format| !matches!(format, InputFormat::Any | InputFormat::Mixed))
-            .expect("a selectable input format");
-        let last_label = format!(".{}", last_format.extension_label());
+        let last_format = INPUT_FORMATS.last().expect("a selectable input format");
+        let last_label = format!(".{}", last_format.extension);
         let (last_pos, last_size, last_clip) =
             dialog_item(&output, &last_label).expect("the last input format should be reachable");
         assert!(
@@ -5834,16 +10059,13 @@ mod tests {
 
     #[test]
     fn input_format_count_comes_from_the_registry() {
-        assert_eq!(
-            input_format_count(),
-            InputFormat::SELECTABLE
-                .iter()
-                .filter(|format| !matches!(format, InputFormat::Any | InputFormat::Mixed))
-                .count()
-        );
-        assert_eq!(input_format_count(), InputFormat::SELECTABLE.len());
+        assert_eq!(input_format_count(), INPUT_FORMATS.len());
+        assert!(input_format_count() > InputFormat::SELECTABLE.len());
         assert!(!InputFormat::SELECTABLE.contains(&InputFormat::Any));
         assert!(!InputFormat::SELECTABLE.contains(&InputFormat::Mixed));
+        assert!(INPUT_FORMATS
+            .iter()
+            .all(|entry| !matches!(entry.format, InputFormat::Any | InputFormat::Mixed)));
     }
 
     #[test]
@@ -5897,7 +10119,7 @@ mod tests {
             "an input-only extension should be listed: {texts:?}"
         );
         assert!(
-            !texts.iter().any(|text| text == ".PPM"),
+            !texts.iter().any(|text| text == ".PWG"),
             "an output-only extension should not be listed as an input: {texts:?}"
         );
 
@@ -5963,43 +10185,224 @@ mod tests {
 
     #[test]
     fn input_format_categories_cover_the_selectable_formats() {
+        let categories_for = |format_name: &str| {
+            INPUT_FORMATS
+                .iter()
+                .find(|entry| entry.format_name == format_name)
+                .map(|entry| entry.categories())
+                .unwrap_or_else(|| panic!("missing input entry for {format_name}"))
+        };
+        assert_eq!(categories_for("png"), CAT_IMAGE);
+        assert_eq!(categories_for("mp3"), CAT_AUDIO);
+        assert_eq!(categories_for("pdf"), CAT_DOCUMENT);
+        assert_eq!(categories_for("json"), CAT_DATA);
+        assert_eq!(categories_for("zip"), CAT_ARCHIVE);
+        assert_eq!(categories_for("ttf"), CAT_FONT);
+        assert_eq!(categories_for("mp4"), CAT_VIDEO);
+        assert_eq!(categories_for("text"), CAT_TEXT);
+        assert_eq!(categories_for("stl"), CAT_MODEL);
+        assert_eq!(categories_for("css"), CAT_CODE);
+        assert_eq!(categories_for("sqlite3"), CAT_DATABASE);
+        assert_eq!(categories_for("svg"), CAT_IMAGE_VECTOR_DOCUMENT);
+        assert_eq!(categories_for("html"), CAT_TEXT_DOCUMENT);
+        assert_eq!(categories_for("xlsx"), CAT_DOCUMENT_SPREADSHEET);
+        assert_eq!(categories_for("pptx"), CAT_DOCUMENT_PRESENTATION);
+        assert_eq!(categories_for("ods"), CAT_SPREADSHEET);
+        assert_eq!(categories_for("odp"), CAT_PRESENTATION);
+        assert_eq!(categories_for("har"), CAT_ARCHIVE);
+        assert_eq!(categories_for("rtf"), CAT_TEXT);
+        assert_eq!(categories_for("rst"), CAT_TEXT);
+        assert_eq!(categories_for("textile"), CAT_TEXT);
+        assert_eq!(categories_for("gif"), CAT_IMAGE_VIDEO);
+        assert_eq!(categories_for("flv"), CAT_VIDEO_ARCHIVE);
+        assert_eq!(categories_for("gmd2"), CAT_DATA_ARCHIVE);
+        assert_eq!(categories_for("csv"), CAT_DATA_DOCUMENT);
+        assert_eq!(format_categories(OutputFormat::Glb), CAT_MODEL);
+        assert_eq!(format_categories(OutputFormat::Css), CAT_CODE);
+        assert_eq!(format_categories(OutputFormat::Sqlite), CAT_DATABASE);
         assert_eq!(
-            input_format_category(InputFormat::Png),
-            FormatCategory::Image
+            format_categories(OutputFormat::Svg),
+            CAT_IMAGE_VECTOR_DOCUMENT
+        );
+        assert_eq!(format_categories(OutputFormat::Html), CAT_TEXT_DOCUMENT);
+        assert_eq!(
+            format_categories(OutputFormat::Xlsx),
+            CAT_DOCUMENT_SPREADSHEET
         );
         assert_eq!(
-            input_format_category(InputFormat::Mp3),
-            FormatCategory::Audio
+            format_categories(OutputFormat::Pptx),
+            CAT_DOCUMENT_PRESENTATION
         );
+        assert_eq!(format_categories(OutputFormat::Ppm), CAT_IMAGE_AUDIO);
+        assert_eq!(format_categories(OutputFormat::Gif), CAT_IMAGE_VIDEO);
+        assert_eq!(format_categories(OutputFormat::Flv), CAT_VIDEO_ARCHIVE);
+        assert_eq!(format_categories(OutputFormat::Gmd2), CAT_DATA_ARCHIVE);
+        for format in InputFormat::SELECTABLE {
+            if matches!(format, InputFormat::Any | InputFormat::Mixed) {
+                continue;
+            }
+            assert!(
+                INPUT_FORMATS.iter().any(|entry| entry.format == format),
+                "missing input table entries for {format:?}"
+            );
+        }
+        for format in OutputFormat::ALL {
+            assert!(
+                !format_categories(format).is_empty(),
+                "missing categories for {format:?}"
+            );
+        }
+        for entry in INPUT_FORMATS {
+            assert!(
+                !entry.categories().is_empty(),
+                "missing site categories for {entry:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn category_tabs_list_concrete_formats_without_group_rows() {
+        for category in FormatCategory::ALL {
+            let cells = input_format_cells(Some(category), "");
+            let expected = INPUT_FORMATS
+                .iter()
+                .filter(|entry| entry.categories().contains(&category))
+                .count();
+            assert_eq!(cells.len(), expected, "{category:?}");
+            assert!(expected > 0, "{category:?} should list formats");
+            for cell in cells {
+                let FormatCell::Input(entry) = cell else {
+                    panic!("input category should only list input cells");
+                };
+                assert!(
+                    !matches!(entry.format, InputFormat::Any | InputFormat::Mixed),
+                    "{entry:?}"
+                );
+                assert!(
+                    !["VIDEO", "AUDIO", "ARCHIVE", "ANY", "MIXED"].contains(&entry.extension),
+                    "grouped row leaked into {category:?}: {entry:?}"
+                );
+                assert!(
+                    ![
+                        "Video",
+                        "Audio file",
+                        "Archive file",
+                        "Any file",
+                        "Mixed formats"
+                    ]
+                    .contains(&entry.description),
+                    "grouped row leaked into {category:?}: {entry:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn clicking_each_category_chip_lists_concrete_formats_and_counts() {
+        for category in FormatCategory::ALL {
+            let context = egui::Context::default();
+            apply_theme(&context);
+            let mut app = ConvertApp {
+                page: AppPage::Conversion,
+                ..Default::default()
+            };
+            let first = conversion_frame(&mut app, &context, None);
+            let shapes = text_shapes(&first);
+            let (_, chip_position) = shapes
+                .iter()
+                .find(|(text, _)| text == category.label())
+                .unwrap_or_else(|| panic!("missing {:?} category chip", category.label()));
+            let clicked =
+                conversion_click_frame(&mut app, &context, *chip_position + Vec2::new(6.0, 4.0));
+            assert_eq!(
+                app.selected_category,
+                Some(category),
+                "clicking {:?} should select it",
+                category.label()
+            );
+            let texts: Vec<String> = text_shapes(&clicked)
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect();
+            let expected = INPUT_FORMATS
+                .iter()
+                .filter(|entry| entry.categories().contains(&category))
+                .count();
+            assert!(
+                texts.contains(&format!("{expected} INPUT FORMATS")),
+                "{:?} should list {expected} concrete input formats: {texts:?}",
+                category.label()
+            );
+            assert!(
+                !texts
+                    .iter()
+                    .any(|text| ["VIDEO", "AUDIO", "ARCHIVE", "ANY", "MIXED"]
+                        .contains(&text.trim_start_matches('.'))),
+                "{:?} should not show a grouped medium row: {texts:?}",
+                category.label()
+            );
+            assert!(
+                texts.iter().any(|text| text.starts_with('.')),
+                "{:?} should render concrete format cards",
+                category.label()
+            );
+        }
+    }
+
+    #[test]
+    fn video_category_lists_mp4_and_selecting_it_shows_mp4_in_the_source_pill() {
+        let context = egui::Context::default();
+        apply_theme(&context);
+        let mut app = ConvertApp {
+            page: AppPage::Conversion,
+            selected_category: Some(FormatCategory::Video),
+            search_filter: "mp4".to_owned(),
+            ..Default::default()
+        };
+        let first = conversion_frame(&mut app, &context, None);
+        let shapes = text_shapes(&first);
+        let texts: Vec<String> = shapes.iter().map(|(text, _)| text.clone()).collect();
+        assert!(
+            texts.iter().any(|text| text == ".MP4"),
+            "the Video category should list .MP4: {texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|text| text == ".VIDEO"),
+            "the Video category should not list a .VIDEO group row: {texts:?}"
+        );
+        let (_, mp4_position) = shapes
+            .iter()
+            .find(|(text, _)| text == ".MP4")
+            .expect("the MP4 input card should be visible");
+        let mp4_card = rect_shapes(&first)
+            .into_iter()
+            .find(|(rect, _, _)| (rect.height() - 54.0).abs() < 1.0 && rect.contains(*mp4_position))
+            .map(|(rect, _, _)| rect)
+            .expect("the MP4 card rect should be visible");
+        let clicked = conversion_click_frame(&mut app, &context, mp4_card.center());
+        assert_eq!(app.input_format_override, Some(InputFormat::Video));
         assert_eq!(
-            input_format_category(InputFormat::Pdf),
-            FormatCategory::Document
+            app.input_format_override_entry.map(|entry| entry.extension),
+            Some("MP4")
         );
-        assert_eq!(
-            input_format_category(InputFormat::Json),
-            FormatCategory::Data
+        let clicked_texts: Vec<String> = text_shapes(&clicked)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        assert!(
+            clicked_texts.iter().any(|text| text == "MP4"),
+            "the source pill should show MP4, not VIDEO: {clicked_texts:?}"
         );
-        assert_eq!(
-            input_format_category(InputFormat::Archive),
-            FormatCategory::Archive
+        assert!(
+            !clicked_texts.iter().any(|text| text == "VIDEO"),
+            "the source pill should not show the VIDEO group row: {clicked_texts:?}"
         );
-        assert_eq!(
-            input_format_category(InputFormat::Ttf),
-            FormatCategory::Font
+        assert!(
+            clicked_texts
+                .iter()
+                .any(|text| text.ends_with("OUTPUT FORMATS")),
+            "selecting MP4 should switch the explorer to its outputs: {clicked_texts:?}"
         );
-        assert_eq!(
-            input_format_category(InputFormat::Video),
-            FormatCategory::Video
-        );
-        assert_eq!(
-            input_format_category(InputFormat::Text),
-            FormatCategory::Text
-        );
-        assert_eq!(
-            input_format_category(InputFormat::Stl),
-            FormatCategory::Model
-        );
-        assert_eq!(format_category(OutputFormat::Glb), FormatCategory::Model);
     }
 
     #[test]
@@ -7641,9 +12044,9 @@ fn main() {
         for target in [OutputFormat::Mov, OutputFormat::Avi] {
             assert!(!target_has_applied_setting(target, &copied), "{target:?}");
         }
-        assert_eq!(format_category(OutputFormat::Ogg), FormatCategory::Audio);
-        assert_eq!(format_category(OutputFormat::Mov), FormatCategory::Video);
-        assert_eq!(format_category(OutputFormat::Avi), FormatCategory::Video);
+        assert_eq!(format_categories(OutputFormat::Ogg), CAT_AUDIO);
+        assert_eq!(format_categories(OutputFormat::Mov), CAT_VIDEO);
+        assert_eq!(format_categories(OutputFormat::Avi), CAT_VIDEO);
         assert_eq!(format_extension(OutputFormat::Ogg), "OGG");
         assert_eq!(format_extension(OutputFormat::Mov), "MOV");
         assert_eq!(format_extension(OutputFormat::Avi), "AVI");
@@ -8468,17 +12871,34 @@ fn main() {
             input_formats: vec![InputFormat::Png],
             ..Default::default()
         };
-        assert_eq!(app.input_format_choices(), vec![InputFormat::Png]);
+        let detected = app.input_format_choices();
+        assert!(!detected.is_empty());
+        assert!(detected
+            .iter()
+            .all(|entry| entry.format == InputFormat::Png));
+        assert!(detected
+            .iter()
+            .any(|entry| entry.extension == "PNG"
+                && entry.description == "Portable Network Graphics"));
 
         app.input_format_show_all = true;
         let choices = app.input_format_choices();
-        assert_eq!(choices.first(), Some(&InputFormat::Png));
+        assert_eq!(choices.first().map(|entry| entry.extension), Some("PNG"));
+        assert_eq!(
+            choices.first().map(|entry| entry.format),
+            Some(InputFormat::Png)
+        );
         assert!(choices.len() > 1);
-        assert!(choices.contains(&InputFormat::Mp3));
-        assert!(choices.contains(&InputFormat::Aiff));
-        assert!(choices.contains(&InputFormat::Video));
-        assert!(!choices.contains(&InputFormat::Any));
-        assert!(!choices.contains(&InputFormat::Mixed));
+        assert!(choices.iter().any(|entry| entry.format == InputFormat::Mp3));
+        assert!(choices
+            .iter()
+            .any(|entry| entry.format == InputFormat::Aiff));
+        assert!(choices
+            .iter()
+            .any(|entry| entry.format == InputFormat::Video && entry.extension == "MP4"));
+        assert!(choices
+            .iter()
+            .all(|entry| !matches!(entry.format, InputFormat::Any | InputFormat::Mixed)));
     }
 
     #[test]
