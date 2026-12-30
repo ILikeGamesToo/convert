@@ -37,6 +37,7 @@ mod latex_write;
 mod markup;
 mod markup_pdf;
 mod mobi;
+mod mobi_write;
 mod models;
 mod niche;
 mod office;

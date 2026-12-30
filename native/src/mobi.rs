@@ -406,7 +406,7 @@ fn read32_bits(bytes: &[u8], from: usize) -> u32 {
     ((bits >> shift) & 0xFFFF_FFFF) as u32
 }
 
-fn decompress_palmdoc(input: &[u8]) -> Result<Vec<u8>, ConvertError> {
+pub(crate) fn decompress_palmdoc(input: &[u8]) -> Result<Vec<u8>, ConvertError> {
     let mut output = Vec::with_capacity(input.len().saturating_mul(2));
     let mut index = 0usize;
     while index < input.len() {

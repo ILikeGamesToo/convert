@@ -127,6 +127,11 @@ pub fn convert_bytes_with_video_control(
         }
         return crate::mobi::convert_mobi(input_name, input, target, options, video, control);
     }
+    if matches!(target, OutputFormat::Mobi | OutputFormat::Azw3) {
+        return crate::mobi_write::convert(
+            input_name, input, &extension, target, options, video, control,
+        );
+    }
     if extension == "rpgmvp" {
         let decrypted = crate::rpgmvp::decrypt(input)?;
         let stem = Path::new(input_name)

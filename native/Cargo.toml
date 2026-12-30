@@ -95,6 +95,11 @@ heifer = { version = "0.5.1", default-features = false }
 # features because neither is used here, and with `write` because building an
 # EPUB needs the writer.
 rbook = { version = "0.7.13", default-features = false, features = ["write"] }
+# EPUB to KF8 (AZW3) writing. `epub3-kindle` is a pure-Rust MIT-licensed EPUB 3
+# to AZW3 converter: it builds the KF8 skeleton/fragment indexes, PalmDOC text
+# records, navigation and image resources. Its CLI feature is off because only
+# the in-memory library API is used.
+epub3-kindle = { version = "0.5.5", default-features = false }
 # Zstandard decoding for `.zst`/`.tar.zst` input, pure Rust (MIT).
 ruzstd = "0.9"
 # HTML and XHTML parsing for the text, Markdown and EPUB paths. `html5ever` is
