@@ -629,6 +629,8 @@ fn format_category(format: OutputFormat) -> FormatCategory {
             FormatCategory::Font
         }
         OutputFormat::Epub
+        | OutputFormat::Mobi
+        | OutputFormat::Azw3
         | OutputFormat::Html
         | OutputFormat::Docx
         | OutputFormat::Pptx
@@ -1107,6 +1109,8 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Pcl => "PCL",
         OutputFormat::Mpc => "MPC",
         OutputFormat::Epub => "EPUB",
+        OutputFormat::Mobi => "MOBI",
+        OutputFormat::Azw3 => "AZW3",
         OutputFormat::Html => "HTML",
         OutputFormat::Markdown => "MD",
         OutputFormat::Docx => "DOCX",
@@ -1358,6 +1362,8 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Pcl => "Printer Control Language",
         OutputFormat::Mpc => "Magick Pixel Cache image format",
         OutputFormat::Epub => "Electronic Publication",
+        OutputFormat::Mobi => "Mobipocket e-book",
+        OutputFormat::Azw3 => "Amazon Kindle Format 8",
         OutputFormat::Html => "Hypertext Markup Language",
         OutputFormat::Markdown => "Markdown Document",
         OutputFormat::Docx => "WordprocessingML Document",
@@ -1698,7 +1704,7 @@ fn target_has_applied_setting(target: OutputFormat, options: &ConversionOptions)
                 || options.pdf_margin != ConversionOptions::DEFAULT_PDF_MARGIN
                 || image_changed
         }
-        OutputFormat::Epub => options.epub_toc,
+        OutputFormat::Epub | OutputFormat::Mobi | OutputFormat::Azw3 => options.epub_toc,
         OutputFormat::Svg | OutputFormat::Svgz => {
             options.trace_preset != TracePreset::Default || options.trace_colors.is_some()
         }
@@ -2890,7 +2896,7 @@ impl ConvertApp {
                     image_settings(ui, &mut self.conversion_options, true);
                 }
             }
-            OutputFormat::Epub => {
+            OutputFormat::Epub | OutputFormat::Mobi | OutputFormat::Azw3 => {
                 settings_section_heading(ui, "Ebook", None);
                 ui.add_space(10.0);
                 checkbox(
@@ -6878,6 +6884,8 @@ fn main() {
             OutputFormat::Svg,
             OutputFormat::Svgz,
             OutputFormat::Epub,
+            OutputFormat::Mobi,
+            OutputFormat::Azw3,
             OutputFormat::Html,
             OutputFormat::Apng,
             OutputFormat::Jxl,
@@ -6992,6 +7000,8 @@ fn main() {
                 OutputFormat::Svg,
                 OutputFormat::Svgz,
                 OutputFormat::Epub,
+                OutputFormat::Mobi,
+                OutputFormat::Azw3,
                 OutputFormat::Html,
                 OutputFormat::Markdown,
                 OutputFormat::Apng,
@@ -7146,6 +7156,8 @@ fn main() {
                 OutputFormat::SevenZip,
                 OutputFormat::Bz2,
                 OutputFormat::Xz,
+                OutputFormat::Mobi,
+                OutputFormat::Azw3,
                 OutputFormat::Html,
                 OutputFormat::Markdown,
                 OutputFormat::Docx,
@@ -7237,6 +7249,8 @@ fn main() {
                 OutputFormat::Svg,
                 OutputFormat::Svgz,
                 OutputFormat::Epub,
+                OutputFormat::Mobi,
+                OutputFormat::Azw3,
                 OutputFormat::Html,
                 OutputFormat::Markdown,
                 OutputFormat::Apng,
@@ -7376,6 +7390,8 @@ fn main() {
             OutputFormat::Svg,
             OutputFormat::Svgz,
             OutputFormat::Epub,
+            OutputFormat::Mobi,
+            OutputFormat::Azw3,
             OutputFormat::Html,
             OutputFormat::Apng,
             OutputFormat::Jxl,

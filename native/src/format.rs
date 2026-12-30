@@ -101,6 +101,11 @@ pub enum OutputFormat {
     /// Write the document as an EPUB 3 ebook, one content document per chapter,
     /// with a navigation document and an NCX.
     Epub,
+    /// Write the document as a classic MOBI 6 ebook (PalmDOC-compressed HTML
+    /// with embedded image records and EXTH metadata).
+    Mobi,
+    /// Write the document as a Kindle Format 8 (AZW3) ebook.
+    Azw3,
     /// Write the document as one self-contained HTML file.
     Html,
     /// Write the document as CommonMark.
@@ -447,7 +452,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 331] = [
+    pub const ALL: [Self; 333] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -508,6 +513,8 @@ impl OutputFormat {
         Self::Svg,
         Self::Svgz,
         Self::Epub,
+        Self::Mobi,
+        Self::Azw3,
         Self::Html,
         Self::Markdown,
         Self::Apng,
@@ -840,6 +847,8 @@ impl OutputFormat {
             Self::Svg => "Scalable Vector Graphics",
             Self::Svgz => "Compressed Scalable Vector Graphics",
             Self::Epub => "Electronic Publication",
+            Self::Mobi => "Mobipocket e-book",
+            Self::Azw3 => "Amazon Kindle Format 8",
             Self::Html => "Hypertext Markup Language",
             Self::Markdown => "Markdown Document",
             Self::Apng => "Animated Portable Network Graphics",
@@ -1433,6 +1442,8 @@ impl OutputFormat {
             Self::Qcow => "qcow",
             Self::Dmg => "dmg",
             Self::Epub => "epub",
+            Self::Mobi => "mobi",
+            Self::Azw3 => "azw3",
             Self::Html => "html",
             Self::Markdown => "md",
             Self::Wmv => "wmv",
@@ -1985,6 +1996,18 @@ impl OutputFormat {
                     || is_latex_extension(&extension)
                     || is_image_input_extension(&extension)
             }
+            Self::Mobi | Self::Azw3 => {
+                is_epub_extension(&extension)
+                    || extension == "txt"
+                    || is_mobi_extension(&extension)
+                    || is_markdown_extension(&extension)
+                    || is_html_extension(&extension)
+                    || is_pdf_extension(&extension)
+                    || is_office_extension(&extension)
+                    || is_rtf_extension(&extension)
+                    || is_latex_extension(&extension)
+                    || is_image_input_extension(&extension)
+            }
             Self::Html => {
                 is_epub_extension(&extension)
                     || is_mobi_extension(&extension)
@@ -2125,6 +2148,8 @@ impl OutputFormat {
                     | Self::Svg
                     | Self::Svgz
                     | Self::Epub
+                    | Self::Mobi
+                    | Self::Azw3
                     | Self::Html
                     | Self::Markdown
                     | Self::Docx
@@ -2383,6 +2408,28 @@ mod tests {
         assert!(OutputFormat::Epub.supports_input("book.md"));
         assert!(OutputFormat::Epub.supports_input("book.pdf"));
         assert!(OutputFormat::Epub.supports_input("photo.png"));
+        for target in [OutputFormat::Mobi, OutputFormat::Azw3] {
+            assert_eq!(
+                target.extension(),
+                match target {
+                    OutputFormat::Mobi => "mobi",
+                    OutputFormat::Azw3 => "azw3",
+                    _ => unreachable!(),
+                }
+            );
+            assert_eq!(
+                OutputFormat::from_extension(target.extension()),
+                Some(target)
+            );
+            assert!(target.supports_input("book.epub"));
+            assert!(target.supports_input("book.mobi"));
+            assert!(target.supports_input("notes.txt"));
+            assert!(target.supports_input("page.html"));
+            assert!(target.supports_input("book.md"));
+            assert!(target.supports_input("book.pdf"));
+            assert!(target.supports_input("photo.png"));
+            assert!(!target.supports_input("song.mp3"));
+        }
         assert!(OutputFormat::Pdf.supports_input("book.epub"));
         assert!(OutputFormat::Html.supports_input("book.epub"));
         assert!(OutputFormat::Html.supports_input("page.md"));
@@ -2415,6 +2462,8 @@ mod tests {
         assert!(epub.outputs.contains(&OutputFormat::Markdown));
         assert!(epub.outputs.contains(&OutputFormat::Html));
         assert!(epub.outputs.contains(&OutputFormat::Pdf));
+        assert!(epub.outputs.contains(&OutputFormat::Mobi));
+        assert!(epub.outputs.contains(&OutputFormat::Azw3));
         assert!(!epub.outputs.contains(&OutputFormat::Epub));
         assert!(!epub.outputs.contains(&OutputFormat::Csv));
 
@@ -3111,7 +3160,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 331);
+        assert_eq!(OutputFormat::ALL.len(), 333);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

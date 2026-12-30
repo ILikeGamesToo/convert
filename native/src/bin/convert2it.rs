@@ -224,9 +224,11 @@ fn print_format_registry() {
         "Ebooks: EPUB 2 and 3, MOBI and AZW3 become text, Markdown, HTML, PDF, PCLM or DOCX; \
          MOBI and AZW3 are read in pure Rust (PalmDOC, HUFF/CDIC, MOBI 6 and KF8) and DRM is \
          refused; PDF becomes an EPUB with reflowed text and embedded images; any image input \
-         becomes a one-page EPUB with the image embedded as a PNG resource. --epub-toc adds a \
-         contents page to EPUB output. A PDF page with no text or extractable image falls back \
-         to a page image."
+         becomes a one-page EPUB with the image embedded as a PNG resource. Documents and \
+         images also become a classic MOBI 6 book (PalmDOC-compressed HTML, image resources \
+         and EXTH metadata) or a KF8 AZW3 book. --epub-toc adds a contents page to EPUB, MOBI \
+         and AZW3 output. A PDF page with no text or extractable image falls back to a page \
+         image."
     );
     println!();
     println!(
