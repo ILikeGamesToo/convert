@@ -198,6 +198,10 @@ jxl-oxide = { version = "0.12", default-features = false }
 jxlite = "0.4"
 # JSON5 parsing and writing (MIT, pure Rust).
 json5 = "1.3"
+# Android Logical Partition super images (`.lpimg` input), read in pure Rust
+# (Apache-2.0). The default `serde` feature is off because only the metadata
+# parser and extent tables are used.
+liblp-rs = { version = "0.2", default-features = false }
 # WordprocessingML, PresentationML and OpenDocument text are read directly on
 # `quick-xml` (MIT, pure Rust) over the ZIP package the archive path already
 # opens. The parts this app needs are a handful of elements each, so a format
@@ -229,6 +233,10 @@ rav1d = { version = "1.1.0", default-features = false, features = [
 # backend, and `zstd` is left out because that one binds the C library.
 rars = { version = "0.13", default-features = false, features = ["encryption"] }
 rfd = "0.15"
+# NSIS installer archives (`.nsis` input), pure Rust (Apache-2.0): decompresses
+# the header and embedded file payloads (deflate, bzip2, LZMA, solid or not)
+# and resolves each file's install path.
+nsis = "0.6"
 resvg = "0.50"
 sevenz-rust2 = { version = "0.25", default-features = false, features = [
     "aes256",

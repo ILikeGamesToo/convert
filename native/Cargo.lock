@@ -1097,9 +1097,9 @@ dependencies = [
 
 [[package]]
 name = "bytes"
-version = "1.12.1"
+version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
+checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "bzip2"
@@ -1540,12 +1540,14 @@ dependencies = [
  "jxl-oxide",
  "jxlite",
  "libflo-audio",
+ "liblp-rs",
  "lzma-rust2 0.25.0",
  "markup5ever",
  "markup5ever_rcdom",
  "midly",
  "mp3lame-encoder",
  "newtua-lzw-z",
+ "nsis",
  "ntfs",
  "opus-pure",
  "orgize-ng",
@@ -3169,6 +3171,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3531d702d6c1a3ba92a5fb55a404c7b8c476c8e7ca249951077afcbe4bc807f"
 
 [[package]]
+name = "goblin"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17582616a7718cca54cec18e534a76c7c4aec11a8b9a85695712f262fd15a4c8"
+dependencies = [
+ "log",
+ "plain",
+ "scroll",
+]
+
+[[package]]
 name = "gpu-alloc"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4265,6 +4278,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "liblp-rs"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b2eec7236b6a328849853447ffdaee0166c87dfc36404f3d87275a8cd566c087"
+dependencies = [
+ "lp-sparse-rs",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "zerocopy 0.8.63",
+]
+
+[[package]]
 name = "libm"
 version = "0.2.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4390,6 +4415,17 @@ dependencies = [
  "stringprep",
  "thiserror 2.0.21",
  "weezl 0.2.1",
+]
+
+[[package]]
+name = "lp-sparse-rs"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d52a6bb23e7087c51b435a73874c10ef3647377bda9c1bd7273f5375c1132164"
+dependencies = [
+ "crc32fast",
+ "thiserror 2.0.21",
+ "zerocopy 0.8.63",
 ]
 
 [[package]]
@@ -4817,6 +4853,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "nsis"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b5b0f0e25bec7faad950a78dfd706a767e081885aec6d9d8519eb8ff5e63f1d5"
+dependencies = [
+ "bytes",
+ "flate2",
+ "goblin",
+ "lzma-rust2 0.26.1",
 ]
 
 [[package]]
@@ -6496,6 +6544,26 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "scroll"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1257cd4248b4132760d6524d6dda4e053bc648c9070b960929bf50cfb1e7add"
+dependencies = [
+ "scroll_derive",
+]
+
+[[package]]
+name = "scroll_derive"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1a36a382ed65dbcc0ab47fd5e9a94112417ccd34560a392ef3b7b0f0ec39148"
+dependencies = [
+ "proc-macro2",
+ "quote 1.0.47",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "semver"

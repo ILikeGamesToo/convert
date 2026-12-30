@@ -256,10 +256,15 @@ document Chrome wrote, and RAR and 7z reading for the comic re-pack path.
   binaries with x86 and arm slices.
 - `sample.simg` — an Android sparse image with raw, fill, don't-care, and
   CRC32 chunks.
+- `sample.nsis` and `sample-nsis.exe` — the raw NSIS archive (830 bytes) and
+  the PE-stub installer (39 KB) of the `deflate_single_file.exe` fixture from
+  the `nsis` crate (Apache-2.0), each packing one `payload.txt`.
 - `sample-abc.txt.zst` — `test_fixtures/abc.txt.zst` from ruzstd (MIT),
   decompressing to `abcdefghijklmnopqrstuvwxyz`.
 - CAB, MSI, and PPMd fixtures are built in memory by the unit tests in
   `src/archive_formats.rs` with the `cab`, `cfb`, and `ppmd-rust` encoders.
+- WIM and Android Logical Partition (`.lpimg`) fixtures are built in memory
+  by the unit tests in `src/wim.rs` and `src/lpimg.rs`.
 
 
 ## Metadata fixtures

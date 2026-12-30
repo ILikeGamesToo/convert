@@ -1721,8 +1721,8 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "zip" | "tar" | "gz" | "tgz" | "cbz" | "cbt" | "bz2" | "tbz2" | "xz" | "txz" | "zst"
         | "tzst" | "z" | "taz" | "ar" | "arj" | "b64" | "cab" | "chm" | "cpio" | "hex" | "ihex"
         | "iso" | "lha" | "lzh" | "lzma" | "lzma86" | "msi" | "mslz" | "mub" | "pmd" | "rpm"
-        | "simg" | "xar" | "apfs" | "cramfs" | "ext" | "fat" | "hfs" | "ntfs" | "squashfs"
-        | "udf" => InputFormat::Archive,
+        | "simg" | "xar" | "wim" | "lpimg" | "nsis" | "apfs" | "cramfs" | "ext" | "fat" | "hfs"
+        | "ntfs" | "squashfs" | "udf" => InputFormat::Archive,
         "rar" | "cbr" => InputFormat::Rar,
         "7z" | "cb7" => InputFormat::SevenZip,
         "ttf" => InputFormat::Ttf,
