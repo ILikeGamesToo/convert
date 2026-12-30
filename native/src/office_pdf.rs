@@ -58,15 +58,18 @@ img { max-width: 100%; }
 .page-break { break-before: page; }
 "#;
 
-/// Whether this office kind has a PDF renderer. ODT, ODS and the legacy XLS
+/// Whether this office kind has a PDF renderer. ODS and the legacy XLS
 /// stay on the text/data path.
 pub(crate) fn supports_kind(kind: OfficeKind) -> bool {
-    matches!(kind, OfficeKind::Docx | OfficeKind::Pptx | OfficeKind::Xlsx)
+    matches!(
+        kind,
+        OfficeKind::Docx | OfficeKind::Pptx | OfficeKind::Xlsx | OfficeKind::Odt | OfficeKind::Odp
+    )
 }
 
 /// Whether a bare extension names an office format this module renders to PDF.
 pub(crate) fn supports_extension(extension: &str) -> bool {
-    matches!(extension, "docx" | "pptx" | "xlsx")
+    matches!(extension, "docx" | "pptx" | "xlsx" | "odt" | "odp")
 }
 
 struct Rendered {
@@ -97,6 +100,8 @@ fn rendered_document(
         OfficeKind::Docx => docx_document(input, options)?,
         OfficeKind::Pptx => pptx_document(input)?,
         OfficeKind::Xlsx => xlsx_document(input, options)?,
+        OfficeKind::Odt => odt_document(input, options)?,
+        OfficeKind::Odp => odp_document(input, options)?,
         _ => unreachable!("checked by supports_kind"),
     };
     let title = Path::new(input_name)
@@ -1445,6 +1450,89 @@ impl GroupTransform {
     }
 }
 
+fn odt_document(input: &[u8], options: &ConversionOptions) -> Result<Rendered, ConvertError> {
+    let blocks = office::odt_blocks_of(input)?;
+    let mut body = String::new();
+    let mut lists = ListState::default();
+    render_office_blocks(&blocks, &mut body, &mut lists);
+    lists.close(&mut body);
+    if body.trim().is_empty() {
+        return Err(ConvertError::OfficeEmptyBody { format: "ODT" });
+    }
+    Ok(Rendered {
+        body,
+        images: BTreeMap::new(),
+        setup: page_setup(options),
+    })
+}
+
+fn odp_document(input: &[u8], options: &ConversionOptions) -> Result<Rendered, ConvertError> {
+    let pages = office::odp_pages_of(input)?;
+    let mut body = String::new();
+    let mut rendered_pages = 0_usize;
+    for blocks in &pages {
+        if blocks.is_empty() {
+            continue;
+        }
+        if rendered_pages > 0 {
+            body.push_str(PAGE_BREAK);
+        }
+        let mut lists = ListState::default();
+        render_office_blocks(blocks, &mut body, &mut lists);
+        lists.close(&mut body);
+        rendered_pages += 1;
+    }
+    if rendered_pages == 0 {
+        return Err(ConvertError::OfficeEmptyBody { format: "ODP" });
+    }
+    Ok(Rendered {
+        body,
+        images: BTreeMap::new(),
+        setup: page_setup(options),
+    })
+}
+
+fn render_office_blocks(blocks: &[office::Block], out: &mut String, lists: &mut ListState) {
+    for block in blocks {
+        match block {
+            office::Block::Heading { level, text } => {
+                lists.close(out);
+                let level = (*level).clamp(1, 6);
+                out.push_str(&format!("<h{level}>{}</h{level}>", escape_xml(text)));
+            }
+            office::Block::Paragraph(text) => {
+                lists.close(out);
+                out.push_str(&format!("<p>{}</p>", escape_xml(text)));
+            }
+            office::Block::ListItem { level, text } => {
+                lists.item(out, *level, &escape_xml(text));
+            }
+            office::Block::Table(rows) => {
+                lists.close(out);
+                out.push_str(&office_table_html(rows));
+            }
+        }
+    }
+}
+
+fn office_table_html(rows: &[Vec<String>]) -> String {
+    let mut html = String::from("<table>");
+    for (index, row) in rows.iter().enumerate() {
+        html.push_str("<tr>");
+        for cell in row {
+            let tag = if index == 0 && rows.len() > 1 {
+                "th"
+            } else {
+                "td"
+            };
+            html.push_str(&format!("<{tag}>{}</{tag}>", escape_xml(cell)));
+        }
+        html.push_str("</tr>");
+    }
+    html.push_str("</table>");
+    html
+}
+
 fn pptx_document(input: &[u8]) -> Result<Rendered, ConvertError> {
     let mut archive = office::package_of(input, "PPTX")?;
     let presentation = office::read_required_part(&mut archive, "ppt/presentation.xml", "PPTX")?;
@@ -2513,11 +2601,52 @@ mod tests {
     }
 
     #[test]
-    fn only_docx_pptx_and_xlsx_claim_the_pdf_target() {
+    fn renders_odt_and_odp_to_pdf() {
+        let pdf = convert_to_pdf("sample-office.odt", &fixture("sample-office.odt"));
+        assert_eq!(page_count(&pdf).unwrap(), 1);
+        let text = extract_pdf_text(&pdf).unwrap();
+        assert!(text.contains("OpenDocument heading"), "{text}");
+        assert!(text.contains("Alpha"), "{text}");
+        assert!(text.contains("one"), "{text}");
+
+        let content = r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0">
+  <office:body>
+    <office:presentation>
+      <draw:page draw:name="page1">
+        <draw:frame><draw:text-box><text:p>First slide</text:p></draw:text-box></draw:frame>
+      </draw:page>
+      <draw:page draw:name="page2">
+        <draw:frame><draw:text-box><text:p>Second slide</text:p></draw:text-box></draw:frame>
+      </draw:page>
+    </office:presentation>
+  </office:body>
+</office:document-content>"#;
+        let odp = crate::test_support::zip_with_entries(&[
+            (
+                "mimetype".to_owned(),
+                b"application/vnd.oasis.opendocument.presentation".to_vec(),
+            ),
+            ("content.xml".to_owned(), content.as_bytes().to_vec()),
+        ]);
+        let deck = convert_to_pdf("deck.odp", &odp);
+        assert_eq!(page_count(&deck).unwrap(), 2);
+        let text = extract_pdf_text(&deck).unwrap();
+        assert!(text.contains("First slide"), "{text}");
+        assert!(text.contains("Second slide"), "{text}");
+
+        let slide = convert_bytes("deck.odp", &odp, OutputFormat::Pptx).unwrap();
+        assert_eq!(slide[0].name, Path::new("deck.pptx"));
+        assert!(slide[0].bytes.starts_with(b"PK"));
+    }
+
+    #[test]
+    fn only_rendered_office_formats_claim_the_pdf_target() {
         assert!(supports_extension("docx"));
         assert!(supports_extension("pptx"));
         assert!(supports_extension("xlsx"));
-        assert!(!supports_extension("odt"));
+        assert!(supports_extension("odt"));
+        assert!(supports_extension("odp"));
         assert!(!supports_extension("ods"));
         assert!(!supports_extension("xls"));
     }

@@ -153,6 +153,8 @@ pub enum InputFormat {
     Eps,
     Ps,
     Epi,
+    /// Adobe Illustrator artwork, PDF-compatible or PostScript.
+    Ai,
     Xps,
     Pcl,
     Pfa,
@@ -276,7 +278,7 @@ pub enum InputFormat {
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 209] = [
+    pub const SELECTABLE: [Self; 210] = [
         Self::Any,
         Self::Png,
         Self::Jpeg,
@@ -390,6 +392,7 @@ impl InputFormat {
         Self::Eps,
         Self::Ps,
         Self::Epi,
+        Self::Ai,
         Self::Xps,
         Self::Pcl,
         Self::Pfa,
@@ -602,6 +605,7 @@ impl InputFormat {
             Self::Eps => "Encapsulated PostScript",
             Self::Ps => "PostScript",
             Self::Epi => "Encapsulated PostScript Interchange format",
+            Self::Ai => "Adobe Illustrator CS2",
             Self::Xps => "Microsoft XML Paper Specification",
             Self::Pcl => "Printer Control Language",
             Self::Pfa => "Postscript Type 1 font (ASCII)",
@@ -823,6 +827,7 @@ impl InputFormat {
             Self::Eps => "Encapsulated PostScript",
             Self::Ps => "PostScript",
             Self::Epi => "Encapsulated PostScript Interchange format",
+            Self::Ai => "Adobe Illustrator CS2",
             Self::Xps => "Microsoft XML Paper Specification",
             Self::Pcl => "Printer Control Language",
             Self::Pfa => "Postscript Type 1 font (ASCII)",
@@ -1037,6 +1042,7 @@ impl InputFormat {
             Self::Eps => "EPS",
             Self::Ps => "PS",
             Self::Epi => "EPI",
+            Self::Ai => "AI",
             Self::Xps => "XPS",
             Self::Pcl => "PCL",
             Self::Pfa => "PFA",
@@ -1252,6 +1258,7 @@ impl InputFormat {
             Self::Eps => "eps",
             Self::Ps => "ps",
             Self::Epi => "epi",
+            Self::Ai => "ai",
             Self::Xps => "xps",
             Self::Pcl => "pcl",
             Self::Pfa => "pfa",
@@ -1417,6 +1424,7 @@ impl InputFormat {
                 | Self::Eps
                 | Self::Ps
                 | Self::Epi
+                | Self::Ai
                 | Self::Xps
                 | Self::Pcl
                 | Self::Pfa
@@ -1568,6 +1576,9 @@ fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
             InputFormat::Ps
         };
     }
+    if lower_name.ends_with(".ai") && crate::shared::ai_input_kind(bytes).is_some() {
+        return InputFormat::Ai;
+    }
     if lower_name.ends_with(".pfa") && crate::extra_images::is_type1(bytes) {
         return InputFormat::Pfa;
     }
@@ -1718,11 +1729,11 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         | "mjpg" | "mj2" | "vc1" | "vvc" | "avs2" | "avs3" | "cavsvideo" | "dirac" | "dnxhd"
         | "evc" | "h261" | "h263" | "nut" | "nsv" | "rm" | "roq" | "rpl" | "swf"
         | "yuv4mpegpipe" | "gxf" | "mpegvideo" | "mpegtsraw" => InputFormat::Video,
-        "zip" | "tar" | "gz" | "tgz" | "cbz" | "cbt" | "bz2" | "tbz2" | "xz" | "txz" | "zst"
-        | "tzst" | "z" | "taz" | "ar" | "arj" | "b64" | "cab" | "chm" | "cpio" | "hex" | "ihex"
-        | "iso" | "lha" | "lzh" | "lzma" | "lzma86" | "msi" | "mslz" | "mub" | "pmd" | "rpm"
-        | "simg" | "xar" | "wim" | "lpimg" | "nsis" | "apfs" | "cramfs" | "ext" | "fat" | "hfs"
-        | "ntfs" | "squashfs" | "udf" => InputFormat::Archive,
+        "zip" | "mrpack" | "tar" | "gz" | "tgz" | "cbz" | "cbt" | "bz2" | "tbz2" | "xz" | "txz"
+        | "zst" | "tzst" | "z" | "taz" | "ar" | "arj" | "b64" | "cab" | "chm" | "cpio" | "hex"
+        | "ihex" | "iso" | "lha" | "lzh" | "lzma" | "lzma86" | "msi" | "mslz" | "mub" | "pmd"
+        | "rpm" | "simg" | "xar" | "wim" | "lpimg" | "nsis" | "apfs" | "cramfs" | "ext" | "fat"
+        | "hfs" | "ntfs" | "squashfs" | "udf" => InputFormat::Archive,
         "rar" | "cbr" => InputFormat::Rar,
         "7z" | "cb7" => InputFormat::SevenZip,
         "ttf" => InputFormat::Ttf,
@@ -1796,6 +1807,7 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "eps" => InputFormat::Eps,
         "ps" => InputFormat::Ps,
         "epi" => InputFormat::Epi,
+        "ai" => InputFormat::Ai,
         "xps" => InputFormat::Xps,
         "pcl" => InputFormat::Pcl,
         "pfa" => InputFormat::Pfa,
@@ -2244,6 +2256,20 @@ mod tests {
             assert_ne!(format, InputFormat::Any, ".{extension} was not mapped");
             assert_ne!(format, InputFormat::Mixed, ".{extension} mapped to mixed");
         }
+    }
+
+    #[test]
+    fn detects_illustrator_content_and_mrpack_archive() {
+        assert_eq!(from_extension("art.ai"), Some(InputFormat::Ai));
+        assert_eq!(from_extension("pack.mrpack"), Some(InputFormat::Archive));
+        assert_eq!(detect_from_bytes("art.ai", b"%PDF-1.5\n"), InputFormat::Ai);
+        assert_eq!(
+            detect_from_bytes("art.ai", b"%!PS-Adobe-3.0\n"),
+            InputFormat::Ai
+        );
+        assert_eq!(detect_from_bytes("art.ai", b""), InputFormat::Ai);
+        let zip = crate::test_support::zip_with_entries(&[("a.txt".to_owned(), b"a".to_vec())]);
+        assert_eq!(detect_from_bytes("pack.mrpack", &zip), InputFormat::Archive);
     }
 
     #[test]

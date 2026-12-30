@@ -112,6 +112,19 @@ pub(crate) fn is_office_extension(extension: &str) -> bool {
     input_extensions::OFFICE_INPUT_EXTENSIONS.contains(&extension)
 }
 
+/// The file kind an Adobe Illustrator document's bytes hold: PDF-compatible
+/// AI files are PDFs, while legacy AI files are PostScript/EPS.
+pub(crate) fn ai_input_kind(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"%PDF-") {
+        return Some("pdf");
+    }
+    let start = bytes.iter().position(|byte| !byte.is_ascii_whitespace())?;
+    if bytes[start..].starts_with(b"%!") {
+        return Some("eps");
+    }
+    None
+}
+
 pub(crate) fn is_epub_extension(extension: &str) -> bool {
     input_extensions::EPUB_INPUT_EXTENSIONS.contains(&extension)
 }
