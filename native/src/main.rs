@@ -5841,7 +5841,9 @@ mod tests {
                 .filter(|format| !matches!(format, InputFormat::Any | InputFormat::Mixed))
                 .count()
         );
-        assert_eq!(input_format_count(), InputFormat::SELECTABLE.len() - 1);
+        assert_eq!(input_format_count(), InputFormat::SELECTABLE.len());
+        assert!(!InputFormat::SELECTABLE.contains(&InputFormat::Any));
+        assert!(!InputFormat::SELECTABLE.contains(&InputFormat::Mixed));
     }
 
     #[test]
@@ -8470,11 +8472,12 @@ fn main() {
 
         app.input_format_show_all = true;
         let choices = app.input_format_choices();
-        assert_eq!(choices.first(), Some(&InputFormat::Any));
+        assert_eq!(choices.first(), Some(&InputFormat::Png));
         assert!(choices.len() > 1);
         assert!(choices.contains(&InputFormat::Mp3));
         assert!(choices.contains(&InputFormat::Aiff));
         assert!(choices.contains(&InputFormat::Video));
+        assert!(!choices.contains(&InputFormat::Any));
         assert!(!choices.contains(&InputFormat::Mixed));
     }
 

@@ -2200,39 +2200,22 @@ pub struct FormatHandler {
 
 /// Returns every selectable native input format and the outputs it accepts.
 ///
-/// `Any` and `Mixed` are bulk-archive modes, so they report the archive targets
-/// directly instead of pretending to have one canonical extension.
+/// `Any` and `Mixed` are internal states (unknown and mixed inputs), not
+/// selectable formats, so every handler here has a real canonical extension.
 pub fn native_format_registry() -> Vec<FormatHandler> {
     input_format::InputFormat::SELECTABLE
         .iter()
         .copied()
         .map(|input| {
             let canonical_extension = input.canonical_extension();
-            let outputs = if matches!(
-                input,
-                input_format::InputFormat::Any | input_format::InputFormat::Mixed
-            ) {
-                vec![
-                    OutputFormat::Zip,
-                    OutputFormat::Tar,
-                    OutputFormat::TarGz,
-                    OutputFormat::Gzip,
-                    OutputFormat::SevenZip,
-                    OutputFormat::Bz2,
-                    OutputFormat::Xz,
-                    OutputFormat::Lzh,
-                    OutputFormat::Wim,
-                ]
-            } else {
-                let sample = canonical_extension
-                    .map(|extension| format!("sample.{extension}"))
-                    .unwrap_or_else(|| "sample.bin".to_owned());
-                OutputFormat::ALL
-                    .iter()
-                    .copied()
-                    .filter(|target| target.supports_input(&sample))
-                    .collect()
-            };
+            let sample = canonical_extension
+                .map(|extension| format!("sample.{extension}"))
+                .unwrap_or_else(|| "sample.bin".to_owned());
+            let outputs = OutputFormat::ALL
+                .iter()
+                .copied()
+                .filter(|target| target.supports_input(&sample))
+                .collect();
             let video_routes = if input == input_format::InputFormat::Video {
                 native_video_routes()
             } else {
@@ -2319,11 +2302,13 @@ mod tests {
         assert!(video.outputs.contains(&OutputFormat::Webm));
         assert!(video.outputs.contains(&OutputFormat::Gif));
 
-        let any = registry
+        assert!(registry.iter().all(|handler| !matches!(
+            handler.input,
+            input_format::InputFormat::Any | input_format::InputFormat::Mixed
+        )));
+        assert!(registry
             .iter()
-            .find(|handler| handler.input == input_format::InputFormat::Any)
-            .unwrap();
-        assert_eq!(any.outputs.first(), Some(&OutputFormat::Zip));
+            .all(|handler| handler.canonical_extension.is_some()));
     }
     #[test]
     fn registers_postscript_pcl_and_mpc_formats() {
@@ -2641,10 +2626,28 @@ mod tests {
             OutputFormat::from_extension("svgz"),
             Some(OutputFormat::Svgz)
         );
-        // The invented pseudo-formats are gone.
+        // The invented pseudo-formats are gone, and the GUI output list has
+        // one real SVG and one real SVGZ entry.
         assert_eq!(OutputFormat::from_extension("svg-trace"), None);
         assert_eq!(OutputFormat::from_extension("svg-page"), None);
         assert_eq!(OutputFormat::from_extension("files"), None);
+        assert_eq!(
+            OutputFormat::ALL
+                .iter()
+                .filter(|format| format.extension() == "svg")
+                .count(),
+            1
+        );
+        assert_eq!(
+            OutputFormat::ALL
+                .iter()
+                .filter(|format| format.extension() == "svgz")
+                .count(),
+            1
+        );
+        assert!(!OutputFormat::ALL
+            .iter()
+            .any(|format| matches!(format.label(), "SVG Trace" | "SVG Page")));
 
         for extension in [
             "png", "jpg", "webp", "gif", "bmp", "tiff", "ico", "tga", "qoi", "hdr", "ff", "dds",

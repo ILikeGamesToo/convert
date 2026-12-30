@@ -109,7 +109,9 @@ pub enum InputFormat {
     Sqlite,
     /// iTunes library database (SQLite).
     Itdb,
+    /// Unknown file kind. Internal-only: never selectable, and not a file type.
     Any,
+    /// Inputs that mix several formats. Internal-only: never selectable.
     Mixed,
     Ase,
     Aseprite,
@@ -278,8 +280,7 @@ pub enum InputFormat {
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 210] = [
-        Self::Any,
+    pub const SELECTABLE: [Self; 209] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -2529,5 +2530,12 @@ mod tests {
             InputFormat::Rar.description(),
             "RAR version 4 or 5; extraction and re-packing only"
         );
+    }
+
+    #[test]
+    fn selectable_formats_exclude_internal_states() {
+        assert!(!InputFormat::SELECTABLE.contains(&InputFormat::Any));
+        assert!(!InputFormat::SELECTABLE.contains(&InputFormat::Mixed));
+        assert_eq!(InputFormat::SELECTABLE.len(), 209);
     }
 }

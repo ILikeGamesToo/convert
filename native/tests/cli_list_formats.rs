@@ -235,6 +235,16 @@ fn list_formats_reports_the_metadata_carried_by_each_target() {
     assert!(!stdout.contains("svg-trace"), "{stdout}");
     assert!(!stdout.contains("svg-page"), "{stdout}");
     assert!(!stdout.contains("Extract archive into files"), "{stdout}");
+    assert!(
+        !stdout.lines().any(|line| line.starts_with("Any file\t")),
+        "the internal ANY state must not be listed as an input format: {stdout}"
+    );
+    assert!(
+        !stdout
+            .lines()
+            .any(|line| line.split('\t').nth(1) == Some("*")),
+        "every input format row must have a real extension: {stdout}"
+    );
     for line in stdout.lines() {
         if let Some(outputs) = line.split('\t').nth(2) {
             assert!(
