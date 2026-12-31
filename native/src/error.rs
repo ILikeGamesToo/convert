@@ -13,6 +13,8 @@ pub enum ConvertError {
     },
     #[error("the input is not valid UTF-8 text")]
     InvalidUtf8(#[from] std::string::FromUtf8Error),
+    #[error("could not decode the text encoding: {0}")]
+    TextEncoding(String),
     #[error("UTF-32 input contains an invalid Unicode code point: {0:#x}")]
     InvalidUnicodeCodePoint(u32),
     #[error("JSON-to-CSV requires an array of objects with at least one column")]

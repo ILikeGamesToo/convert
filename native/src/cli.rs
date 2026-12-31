@@ -925,7 +925,8 @@ fn main() {
         run(cli).unwrap();
         let specimen = std::fs::read_to_string(output.join("font.svg")).unwrap();
         assert!(specimen.contains("<glyph "), "{specimen}");
-        assert!(!specimen.contains("<path"), "{specimen}");
+        assert!(specimen.contains("<path d=\""), "{specimen}");
+        assert!(!specimen.contains("<text"), "{specimen}");
 
         let cli = parse(&[
             "--format",

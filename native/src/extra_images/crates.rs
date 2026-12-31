@@ -162,6 +162,11 @@ fn decode_jxr(input: &[u8]) -> Result<DynamicImage, ConvertError> {
             }
         }
     }
+    if !data.is_empty() && data.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
+        for pixel in data.as_chunks_mut::<4>().0 {
+            pixel[3] = 255;
+        }
+    }
     let (data, width, height) =
         apply_jxr_orientation(data, image.width, image.height, image.orientation);
     rgba_image("jxr", width, height, data)

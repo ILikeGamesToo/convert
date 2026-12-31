@@ -169,6 +169,21 @@ pub fn convert_bytes_with_video_control(
             input_name, input, &extension, target, options, video, control,
         );
     }
+    if extension == "lrc" && target == OutputFormat::Text {
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes: input.to_vec(),
+        }]);
+    }
+    if target == OutputFormat::Jspf {
+        if extension != "xspf" {
+            return Err(unsupported(&extension, target));
+        }
+        return Ok(vec![ConvertedFile {
+            name: output_name(input_name, target.extension()),
+            bytes: crate::xspf::xspf_to_jspf(input)?,
+        }]);
+    }
     if extension == "rpgmvp" {
         let decrypted = crate::rpgmvp::decrypt(input)?;
         let stem = Path::new(input_name)
@@ -1223,7 +1238,7 @@ fn media_mime(extension: &str) -> &'static str {
         "wav" => "audio/wav",
         "flac" => "audio/flac",
         "ogg" | "oga" | "opus" => "audio/ogg",
-        "m4a" | "aac" | "alac" => "audio/mp4",
+        "m4a" | "m4b" | "aac" | "alac" => "audio/mp4",
         "aiff" | "aif" => "audio/aiff",
         "ac3" | "eac3" | "ec3" => "audio/ac3",
         "amr" | "amrnb" | "amrwb" => "audio/amr",

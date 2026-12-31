@@ -66,6 +66,7 @@ mod trace;
 mod video;
 mod wim;
 mod xlsx_write;
+mod xspf;
 
 pub use archive::extract_archive;
 pub use audio::{

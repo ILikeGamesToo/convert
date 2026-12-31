@@ -17,8 +17,10 @@ use crate::input_format::InputFormat;
 use crate::options::ConversionOptions;
 use image::DynamicImage;
 
+mod bruh;
 mod containers;
 mod crates;
+mod goldsrc;
 mod jbig2;
 mod mpc;
 mod pcl;
@@ -38,6 +40,9 @@ pub(crate) fn decode(
 ) -> Result<Option<DynamicImage>, ConvertError> {
     if extension == Some("piskel") || crate::piskel::is_piskel(input) {
         return crate::piskel::decode(input).map(Some);
+    }
+    if extension == Some("bruh") {
+        return bruh::decode(input).map(Some);
     }
     if let Some(image) = jbig2::decode(input, extension)? {
         return Ok(Some(image));
@@ -102,6 +107,12 @@ pub(crate) fn encode(
     if target == OutputFormat::Pcl {
         return Ok(Some(pcl::encode(&image)));
     }
+    if target == OutputFormat::Bruh {
+        return Ok(Some(bruh::encode(&image)));
+    }
+    if target == OutputFormat::GoldSrcBmp {
+        return goldsrc::encode(&image).map(Some);
+    }
     Ok(None)
 }
 
@@ -143,6 +154,8 @@ pub(crate) fn is_extra_output(target: OutputFormat) -> bool {
             | OutputFormat::Rgba
             | OutputFormat::Apf
             | OutputFormat::Otb
+            | OutputFormat::Bruh
+            | OutputFormat::GoldSrcBmp
     )
 }
 

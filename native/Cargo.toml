@@ -93,6 +93,10 @@ hayro-jbig2 = { version = "0.4.0", default-features = false, features = ["std"] 
 # so a page that embeds nothing still outlines real glyphs.
 hayro-svg = "0.9.0"
 heifer = { version = "0.5.1", default-features = false }
+# HMAC-SHA256 for the PuTTY private key MAC. Both crates are already in the
+# lock through other dependencies, so this adds no crate.
+hmac = "0.13"
+sha2 = "0.11"
 # EPUB reading and writing. `rbook` parses the container, the OPF package and
 # the spine for EPUB 2 and 3, and writes the same structure back; every byte of
 # it is pure Rust. It is built without its default `threadsafe` and `prelude`
