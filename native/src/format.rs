@@ -43,6 +43,10 @@ pub enum OutputFormat {
     TextUtf16Be,
     TextUtf32Le,
     TextUtf32Be,
+    TextUtf1,
+    TextUtf7,
+    TextUtf8Mod,
+    TextUtfEBCDIC,
     Csv,
     Json,
     Xml,
@@ -449,10 +453,18 @@ pub enum OutputFormat {
     Qcow,
     /// Apple Disk Image (UDIF).
     Dmg,
+    /// BRUH image.
+    Bruh,
+    /// GoldSrc texture (Half-Life, Counter-Strike 1.6).
+    GoldSrcBmp,
+    /// JSON Shareable Playlist Format.
+    Jspf,
+    /// PuTTY private key.
+    Ppk,
 }
 
 impl OutputFormat {
-    pub const ALL: [Self; 333] = [
+    pub const ALL: [Self; 341] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -478,6 +490,10 @@ impl OutputFormat {
         Self::TextUtf16Be,
         Self::TextUtf32Le,
         Self::TextUtf32Be,
+        Self::TextUtf1,
+        Self::TextUtf7,
+        Self::TextUtf8Mod,
+        Self::TextUtfEBCDIC,
         Self::Csv,
         Self::Json,
         Self::Xml,
@@ -786,6 +802,10 @@ impl OutputFormat {
         Self::Vdi,
         Self::Qcow,
         Self::Dmg,
+        Self::Bruh,
+        Self::GoldSrcBmp,
+        Self::Jspf,
+        Self::Ppk,
     ];
 
     pub fn label(self) -> &'static str {
@@ -815,6 +835,10 @@ impl OutputFormat {
             Self::TextUtf16Be => "Plain Text (UTF-16 BE)",
             Self::TextUtf32Le => "Plain Text (UTF-32 LE)",
             Self::TextUtf32Be => "Plain Text (UTF-32 BE)",
+            Self::TextUtf1 => "Plain Text (UTF-1)",
+            Self::TextUtf7 => "Plain Text (UTF-7)",
+            Self::TextUtf8Mod => "Plain Text (UTF-8-Mod)",
+            Self::TextUtfEBCDIC => "Plain Text (UTF-EBCDIC)",
             Self::Csv => "Comma Separated Values",
             Self::Json => "JavaScript Object Notation",
             Self::Xml => "Extensible Markup Language",
@@ -1038,6 +1062,10 @@ impl OutputFormat {
             Self::Vdi => "VirtualBox Virtual Disk Image",
             Self::Qcow => "QEMU QCOW2 Disk Image",
             Self::Dmg => "Apple Disk Image",
+            Self::Bruh => "BRUH Image",
+            Self::GoldSrcBmp => "GoldSrc texture (Half-Life, Counter-Strike 1.6)",
+            Self::Jspf => "JSON Shareable Playlist Format",
+            Self::Ppk => "PuTTY private key",
         }
     }
 
@@ -1095,6 +1123,8 @@ impl OutputFormat {
                     | Self::Rgba
                     | Self::Apf
                     | Self::Otb
+                    | Self::Bruh
+                    | Self::GoldSrcBmp
             )
             || matches!(self, Self::Ffmpeg(format) if format.spec().kind == FfmpegKind::Image)
     }
@@ -1259,7 +1289,11 @@ impl OutputFormat {
             | Self::TextUtf16Le
             | Self::TextUtf16Be
             | Self::TextUtf32Le
-            | Self::TextUtf32Be => "txt",
+            | Self::TextUtf32Be
+            | Self::TextUtf1
+            | Self::TextUtf7
+            | Self::TextUtf8Mod
+            | Self::TextUtfEBCDIC => "txt",
             Self::Csv => "csv",
             Self::Json => "json",
             Self::Xml => "xml",
@@ -1441,6 +1475,10 @@ impl OutputFormat {
             Self::Vdi => "vdi",
             Self::Qcow => "qcow",
             Self::Dmg => "dmg",
+            Self::Bruh => "bruh",
+            Self::GoldSrcBmp => "bmp",
+            Self::Jspf => "jspf",
+            Self::Ppk => "ppk",
             Self::Epub => "epub",
             Self::Mobi => "mobi",
             Self::Azw3 => "azw3",
@@ -1494,6 +1532,14 @@ impl OutputFormat {
             .trim()
             .trim_start_matches('.')
             .to_ascii_lowercase();
+        match extension.as_str() {
+            "utf1" | "utf-1" => return Some(Self::TextUtf1),
+            "utf7" | "utf-7" => return Some(Self::TextUtf7),
+            "utf8mod" | "utf-8-mod" => return Some(Self::TextUtf8Mod),
+            "utfebcdic" | "utf-ebcdic" => return Some(Self::TextUtfEBCDIC),
+            "goldsrc-bmp" => return Some(Self::GoldSrcBmp),
+            _ => {}
+        }
         let normalized = match extension.as_str() {
             "jpeg" => "jpg",
             "tif" => "tiff",
@@ -1736,6 +1782,7 @@ impl OutputFormat {
             }
             Self::Text => {
                 is_data_extension(&extension)
+                    || extension == "lrc"
                     || extension == "pdf"
                     || is_office_extension(&extension)
                     || is_ebook_extension(&extension)
@@ -1808,6 +1855,9 @@ impl OutputFormat {
                     || is_ebook_extension(&extension)
                     || is_rtf_extension(&extension)
                     || is_latex_extension(&extension)
+            }
+            Self::TextUtf1 | Self::TextUtf7 | Self::TextUtf8Mod | Self::TextUtfEBCDIC => {
+                extension == "txt"
             }
             Self::Wav
             | Self::Flac
@@ -2115,10 +2165,13 @@ impl OutputFormat {
             Self::Sb3 => {
                 is_html_extension(&extension) || matches!(extension.as_str(), "sb3" | "zip")
             }
-            Self::Exe => extension == "bat",
+            Self::Exe => extension == "bat" || is_html_extension(&extension),
             Self::Elf => extension == "sh",
             Self::Lzh => true,
             Self::Mbr | Self::Gpt => matches!(extension.as_str(), "mbr" | "gpt"),
+            Self::Bruh | Self::GoldSrcBmp => extension == "png",
+            Self::Jspf => extension == "xspf",
+            Self::Ppk => extension == "key",
             Self::Vhd | Self::Vhdx | Self::Vmdk | Self::Vdi | Self::Qcow | Self::Dmg => {
                 crate::disks::is_disk_container_extension(&extension)
             }
@@ -3203,7 +3256,7 @@ mod tests {
             (OutputFormat::MxfD10, "mxf_d10"),
             (OutputFormat::Amv, "amv"),
         ];
-        assert_eq!(OutputFormat::ALL.len(), 333);
+        assert_eq!(OutputFormat::ALL.len(), 341);
         for (format, extension) in outputs {
             assert_eq!(format.extension(), extension, "{format:?}");
             assert_eq!(OutputFormat::from_extension(extension), Some(format));

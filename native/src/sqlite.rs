@@ -193,14 +193,47 @@ fn js_number(text: &str) -> Option<f64> {
     trimmed.parse::<f64>().ok()
 }
 
-fn infer_type(value: Option<&str>) -> &'static str {
-    let Some(value) = value else {
-        return "TEXT";
+/// Whether a cell is still the same after being stored as a number, unlike
+/// "007", "+1" or "1E5".
+fn is_plain_number(value: &str) -> bool {
+    let Some(number) = js_number(value) else {
+        return false;
     };
-    match js_number(value) {
-        Some(number) if number.is_finite() && number.fract() == 0.0 => "INTEGER",
-        Some(_) => "REAL",
-        None => "TEXT",
+    if !number.is_finite() {
+        return false;
+    }
+    if !value.contains('.') {
+        return number.fract() == 0.0
+            && number.abs() <= 9_007_199_254_740_991.0
+            && format!("{}", number as i64) == value;
+    }
+    if number != 0.0 && (number.abs() < 1e-6 || number.abs() >= 1e21) {
+        return false;
+    }
+    let trimmed = if value.ends_with('0') {
+        let trimmed = value.trim_end_matches('0');
+        trimmed.strip_suffix('.').unwrap_or(trimmed)
+    } else {
+        value
+    };
+    let formatted = if number == 0.0 {
+        "0".to_owned()
+    } else {
+        format!("{number}")
+    };
+    formatted == trimmed
+}
+
+/// Picks the type of a column from all of its cells, ignoring empty ones.
+fn infer_type<'a>(cells: impl Iterator<Item = Option<&'a str>>) -> &'static str {
+    let values: Vec<&str> = cells.flatten().filter(|cell| !cell.is_empty()).collect();
+    if values.is_empty() || !values.iter().all(|value| is_plain_number(value)) {
+        return "TEXT";
+    }
+    if values.iter().any(|value| value.contains('.')) {
+        "REAL"
+    } else {
+        "INTEGER"
     }
 }
 
@@ -211,18 +244,17 @@ fn to_sql_value(value: Option<&str>, sql_type: &str) -> SqlValue {
     if value.is_empty() {
         return SqlValue::Null;
     }
-    if sql_type != "TEXT" {
-        if let Some(number) = js_number(value) {
-            if number.is_finite()
-                && number.fract() == 0.0
-                && (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&number)
-            {
-                return SqlValue::Integer(number as i64);
-            }
-            return SqlValue::Real(number);
-        }
+    if sql_type == "TEXT" {
+        return SqlValue::Text(value.to_owned());
     }
-    SqlValue::Text(value.to_owned())
+    let number = js_number(value).unwrap_or(0.0);
+    if number.fract() == 0.0
+        && (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&number)
+    {
+        SqlValue::Integer(number as i64)
+    } else {
+        SqlValue::Real(number)
+    }
 }
 
 fn csv_to_database(
@@ -256,9 +288,8 @@ fn csv_to_database(
             )));
         }
     }
-    let first_row = records.get(1);
     let types: Vec<&'static str> = (0..columns.len())
-        .map(|index| infer_type(first_row.and_then(|row| row.get(index))))
+        .map(|index| infer_type(records.iter().skip(1).map(|record| record.get(index))))
         .collect();
     let mut rows = Vec::with_capacity(records.len().saturating_sub(1));
     for record in records.iter().skip(1) {
@@ -821,7 +852,7 @@ mod tests {
     }
 
     #[test]
-    fn infers_types_from_the_first_data_row() {
+    fn infers_types_from_every_row() {
         let csv = "a,b,c,d\n1,2.5,text,\n2,3.5,more,4\n";
         let db = csv_to_db("types.csv", csv);
         let parsed = Database::open(&db).unwrap();
@@ -833,6 +864,34 @@ mod tests {
         assert_eq!(types, ["INTEGER", "REAL", "TEXT", "INTEGER"]);
         let tables = db_to_csv("types.db", &db);
         assert_eq!(tables[0].1, "a,b,c,d\n1,2.5,text,\n2,3.5,more,4\n");
+
+        let mixed = "a,b\n1,2\nx,3\n";
+        let db = csv_to_db("mixed.csv", mixed);
+        let parsed = Database::open(&db).unwrap();
+        let types: Vec<&str> = parsed.tables[0]
+            .columns
+            .iter()
+            .map(|column| column.declared_type.as_str())
+            .collect();
+        assert_eq!(types, ["TEXT", "INTEGER"]);
+    }
+
+    #[test]
+    fn keeps_csv_values_that_would_change_when_stored_as_numbers() {
+        let csv = "zip,phone,code,price\n02134,+14155550100,1E5,1.50\n90210,+15550199,2E3,2.50\n";
+        let db = csv_to_db("values.csv", csv);
+        let parsed = Database::open(&db).unwrap();
+        let types: Vec<&str> = parsed.tables[0]
+            .columns
+            .iter()
+            .map(|column| column.declared_type.as_str())
+            .collect();
+        assert_eq!(types, ["TEXT", "TEXT", "TEXT", "REAL"]);
+        let tables = db_to_csv("values.db", &db);
+        assert_eq!(
+            tables[0].1,
+            "zip,phone,code,price\n02134,+14155550100,1E5,1.5\n90210,+15550199,2E3,2.5\n"
+        );
     }
 
     #[test]

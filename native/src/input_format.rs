@@ -277,10 +277,18 @@ pub enum InputFormat {
     Qcow,
     /// Apple Disk Image (UDIF).
     Dmg,
+    /// BRUH image.
+    Bruh,
+    /// LRC lyrics.
+    Lrc,
+    /// XML Shareable Playlist Format.
+    Xspf,
+    /// OpenSSH private key.
+    OpenSshKey,
 }
 
 impl InputFormat {
-    pub const SELECTABLE: [Self; 209] = [
+    pub const SELECTABLE: [Self; 213] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -490,6 +498,10 @@ impl InputFormat {
         Self::Vdi,
         Self::Qcow,
         Self::Dmg,
+        Self::Bruh,
+        Self::Lrc,
+        Self::Xspf,
+        Self::OpenSshKey,
     ];
 
     pub fn label(self) -> &'static str {
@@ -703,6 +715,10 @@ impl InputFormat {
             Self::Vdi => "VirtualBox Virtual Disk Image",
             Self::Qcow => "QEMU QCOW2 Disk Image",
             Self::Dmg => "Apple Disk Image",
+            Self::Bruh => "BRUH Image",
+            Self::Lrc => "LRC lyrics",
+            Self::Xspf => "XML Shareable Playlist Format",
+            Self::OpenSshKey => "OpenSSH private key",
             Self::Any => "Any file",
             Self::Mixed => "Mixed formats",
         }
@@ -925,6 +941,10 @@ impl InputFormat {
             Self::Vdi => "VirtualBox Virtual Disk Image",
             Self::Qcow => "QEMU QCOW2 disk image",
             Self::Dmg => "Apple Disk Image (UDIF)",
+            Self::Bruh => "BRUH Image",
+            Self::Lrc => "LRC lyrics",
+            Self::Xspf => "XML Shareable Playlist Format",
+            Self::OpenSshKey => "OpenSSH private key",
             Self::Any | Self::Mixed => "Archive creation only",
         }
     }
@@ -1140,6 +1160,10 @@ impl InputFormat {
             Self::Vdi => "VDI",
             Self::Qcow => "QCOW",
             Self::Dmg => "DMG",
+            Self::Bruh => "BRUH",
+            Self::Lrc => "LRC",
+            Self::Xspf => "XSPF",
+            Self::OpenSshKey => "KEY",
             Self::Any => "ANY",
             Self::Mixed => "MIXED",
         }
@@ -1356,6 +1380,10 @@ impl InputFormat {
             Self::Vdi => "vdi",
             Self::Qcow => "qcow",
             Self::Dmg => "dmg",
+            Self::Bruh => "bruh",
+            Self::Lrc => "lrc",
+            Self::Xspf => "xspf",
+            Self::OpenSshKey => "key",
             Self::Any | Self::Mixed => return None,
         })
     }
@@ -1438,6 +1466,7 @@ impl InputFormat {
                 | Self::Apf
                 | Self::Otb
                 | Self::Jxr
+                | Self::Bruh
         )
     }
 
@@ -1478,6 +1507,10 @@ pub fn detect(path: &Path) -> InputFormat {
 fn detect_from_bytes(name: &str, bytes: &[u8]) -> InputFormat {
     let lower_name = name.to_ascii_lowercase();
     for (suffix, format) in [
+        (".bruh", InputFormat::Bruh),
+        (".lrc", InputFormat::Lrc),
+        (".xspf", InputFormat::Xspf),
+        (".key", InputFormat::OpenSshKey),
         (".3mf", InputFormat::ThreeMf),
         (".stl", InputFormat::Stl),
         (".glb", InputFormat::Glb),
@@ -1718,7 +1751,7 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "flac" => InputFormat::Flac,
         "ogg" | "oga" => InputFormat::Ogg,
         "opus" => InputFormat::Opus,
-        "m4a" | "alac" => InputFormat::M4a,
+        "m4a" | "m4b" | "alac" => InputFormat::M4a,
         "aac" => InputFormat::Aac,
         "aiff" | "aif" => InputFormat::Aiff,
         "ac3" | "eac3" | "ec3" => InputFormat::Ac3,
@@ -1905,6 +1938,10 @@ fn from_extension(name: &str) -> Option<InputFormat> {
         "vdi" => InputFormat::Vdi,
         "qcow" | "qcow2" => InputFormat::Qcow,
         "dmg" => InputFormat::Dmg,
+        "bruh" => InputFormat::Bruh,
+        "lrc" => InputFormat::Lrc,
+        "xspf" => InputFormat::Xspf,
+        "key" => InputFormat::OpenSshKey,
         "webp_anim" => InputFormat::Webp,
         _ if crate::shared::is_video_input_extension(&extension) => InputFormat::Video,
         _ if crate::shared::is_audio_extension(&extension) => InputFormat::Audio,
@@ -1917,6 +1954,14 @@ fn is_ogg_opus(bytes: &[u8]) -> bool {
 }
 
 fn sniff(bytes: &[u8]) -> Option<InputFormat> {
+    let trimmed = bytes
+        .iter()
+        .position(|byte| !byte.is_ascii_whitespace())
+        .map(|position| &bytes[position..])
+        .unwrap_or(bytes);
+    if trimmed.starts_with(b"-----BEGIN OPENSSH PRIVATE KEY-----") {
+        return Some(InputFormat::OpenSshKey);
+    }
     if bytes.starts_with(b"glTF") {
         return Some(InputFormat::Glb);
     }
@@ -2536,6 +2581,6 @@ mod tests {
     fn selectable_formats_exclude_internal_states() {
         assert!(!InputFormat::SELECTABLE.contains(&InputFormat::Any));
         assert!(!InputFormat::SELECTABLE.contains(&InputFormat::Mixed));
-        assert_eq!(InputFormat::SELECTABLE.len(), 209);
+        assert_eq!(InputFormat::SELECTABLE.len(), 213);
     }
 }

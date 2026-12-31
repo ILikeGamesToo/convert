@@ -460,27 +460,98 @@ fn svg_specimen(font: &Sfnt) -> Result<String, ConvertError> {
     ));
     svg.push_str(&glyphs);
     svg.push_str("    </font>\n  </defs>\n\n");
-    svg.push_str(&format!(
-        "  <style>\n    text {{\n      font-family: \"{}\";\n      font-size: 2em;\n      \
-         fill: black;\n    }}\n  </style>\n\n",
-        escape(&family)
-    ));
-    svg.push_str(SPECIMEN_TEXT);
-    svg.push_str("</svg>\n");
+    svg.push_str("  ");
+    svg.push_str(&specimen_paths(&face));
+    svg.push_str("\n</svg>\n");
     Ok(svg)
 }
 
-/// The three sample lines the web handler draws with the generated font.
-const SPECIMEN_TEXT: &str = r#"  <text x="1em" y="1em">
-    The quick brown fox jumps over the lazy dog.
-  </text>
-  <text x="1em" y="3em">
-    ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz
-  </text>
-  <text x="1em" y="4.5em">
-    0123456789 !@#$%^&amp;*() -=_+[]{};&apos;:&quot;,./&lt;&gt;?\|\`~
-  </text>
-"#;
+const DEMO_FONT_SIZE: f32 = 32.0;
+
+const DEMO_LINES: [(&str, f32); 3] = [
+    ("The quick brown fox jumps over the lazy dog.", 32.0),
+    (
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz",
+        96.0,
+    ),
+    (r#"0123456789 !@#$%^&*() -=_+[]{};':",./<>?\|\`~"#, 144.0),
+];
+
+struct SpecimenPath {
+    d: String,
+    origin_x: f32,
+    baseline_y: f32,
+    scale: f32,
+}
+
+impl SpecimenPath {
+    fn point(&mut self, x: f32, y: f32) {
+        self.d
+            .push_str(&format_coordinate(self.origin_x + x * self.scale));
+        self.d.push(' ');
+        self.d
+            .push_str(&format_coordinate(self.baseline_y - y * self.scale));
+        self.d.push(' ');
+    }
+}
+
+impl ttf_parser::OutlineBuilder for SpecimenPath {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.d.push('M');
+        self.point(x, y);
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.d.push('L');
+        self.point(x, y);
+    }
+
+    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+        self.d.push('Q');
+        self.point(x1, y1);
+        self.point(x, y);
+    }
+
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        self.d.push('C');
+        self.point(x1, y1);
+        self.point(x2, y2);
+        self.point(x, y);
+    }
+
+    fn close(&mut self) {
+        self.d.push('Z');
+    }
+}
+
+fn specimen_paths(face: &ttf_parser::Face<'_>) -> String {
+    let scale = DEMO_FONT_SIZE / f32::from(face.units_per_em());
+    let mut paths = String::new();
+    for (index, (text, baseline)) in DEMO_LINES.iter().enumerate() {
+        if index > 0 {
+            paths.push_str("\n  ");
+        }
+        let mut x = DEMO_FONT_SIZE;
+        let mut d = String::new();
+        for character in text.chars() {
+            let glyph = face
+                .glyph_index(character)
+                .unwrap_or(ttf_parser::GlyphId(0));
+            let mut path = SpecimenPath {
+                d: String::new(),
+                origin_x: x,
+                baseline_y: *baseline,
+                scale,
+            };
+            let _ = face.outline_glyph(glyph, &mut path);
+            d.push_str(&path.d);
+            let advance = face.glyph_hor_advance(glyph).unwrap_or(face.units_per_em());
+            x += f32::from(advance) * scale;
+        }
+        paths.push_str(&format!("<path d=\"{}\" fill=\"black\"/>", d.trim_end()));
+    }
+    paths
+}
 
 /// Every codepoint the font maps, in ascending order, with the glyph it
 /// selects. A codepoint mapped by more than one cmap subtable keeps the first
@@ -747,6 +818,18 @@ mod tests {
         assert_eq!(svg.matches("<glyph ").count(), mapped_glyphs(&face).len());
         assert!(svg.contains("font-family=\"Abel\""));
         assert!(svg.contains(&format!("units-per-em=\"{}\"", face.units_per_em())));
+        assert!(
+            !svg.contains("<text"),
+            "the specimen draws outlines, not text"
+        );
+        assert_eq!(svg.matches("<path d=\"").count(), 3);
+        let image = crate::images::rasterize_svg(svg.as_bytes())
+            .unwrap()
+            .to_rgba8();
+        assert!(
+            ink_pixels(&image) > 200,
+            "the specimen outlines render no ink"
+        );
 
         let path = glyph_path_data(&svg, "A");
         assert!(!path.is_empty(), "the 'A' glyph has no path data");

@@ -3,7 +3,7 @@
 //! MP4 box and Matroska EBML primitives shared by the audio and video paths.
 
 pub(crate) fn is_mp4_extension(extension: &str) -> bool {
-    matches!(extension, "mp4" | "m4a" | "m4v" | "mov")
+    matches!(extension, "mp4" | "m4a" | "m4b" | "m4v" | "mov")
 }
 
 /// Reads an EBML variable-length integer, leaving `pos` after it. IDs keep

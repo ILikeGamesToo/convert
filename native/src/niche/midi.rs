@@ -703,6 +703,14 @@ fn png_to_midi(input: &[u8]) -> Result<Vec<Event>, ConvertError> {
     let rows = note_rows(height);
     let mut active: Vec<(usize, u8, i32)> = Vec::new();
     let mut events = Vec::new();
+    let mut peak = 0.0f64;
+    for pixel in pixels.as_chunks::<4>().0 {
+        let amplitude = (f64::from(pixel[0]) + f64::from(pixel[1]) * 256.0) / 65535.0;
+        peak = peak.max(amplitude);
+    }
+    let peak = if peak == 0.0 { 1.0 } else { peak };
+    let to_velocity =
+        |amplitude: f64| -> u8 { ((amplitude / peak) * 127.0).round().clamp(1.0, 127.0) as u8 };
     let mut tick_float = 0.0f64;
     let chunks = width.div_ceil(CHUNK_COLS);
     for chunk in 0..chunks {
@@ -711,26 +719,29 @@ fn png_to_midi(input: &[u8]) -> Result<Vec<Event>, ConvertError> {
         let cols = (x_end - x_start) as f64;
         let tick = tick_float.round() as u64;
         let mut row_amps = vec![0.0f64; height];
+        let mut row_peaks = vec![0.0f64; height];
         for x in x_start..x_end {
             for (row, amp) in row_amps.iter_mut().enumerate() {
                 let index = (row * width + x) * 4;
                 let magnitude = f64::from(pixels[index]) + (f64::from(pixels[index + 1]) * 256.0);
-                *amp += magnitude / 65535.0;
+                let amplitude = magnitude / 65535.0;
+                *amp += amplitude;
+                if amplitude > row_peaks[row] {
+                    row_peaks[row] = amplitude;
+                }
             }
         }
         for value in &mut row_amps {
             *value /= cols;
         }
         let mut note_amps = [0.0f64; 128];
+        let mut note_peaks = [0.0f64; 128];
         for note in 21..=108usize {
             if let Some((low, high)) = rows[note] {
-                let mut max_amp = 0.0f64;
-                for amp in &row_amps[low..=high] {
-                    if *amp > max_amp {
-                        max_amp = *amp;
-                    }
+                for row in low..=high {
+                    note_amps[note] = note_amps[note].max(row_amps[row]);
+                    note_peaks[note] = note_peaks[note].max(row_peaks[row]);
                 }
-                note_amps[note] = max_amp;
             }
         }
         let mut candidates: Vec<usize> = (21..=108)
@@ -746,8 +757,7 @@ fn png_to_midi(input: &[u8]) -> Result<Vec<Event>, ConvertError> {
         while index < active.len() {
             let (note, velocity, hold) = active[index];
             if active_set.contains(&note) && note_amps[note] >= OFFSET_THRESH {
-                let new_velocity =
-                    (note_amps[note] * 100.0 * 127.0).round().clamp(1.0, 127.0) as u8;
+                let new_velocity = to_velocity(note_peaks[note]);
                 if f64::from(new_velocity) <= f64::from(velocity) * DECAY_RATIO {
                     events.push(Event {
                         tick,
@@ -791,7 +801,7 @@ fn png_to_midi(input: &[u8]) -> Result<Vec<Event>, ConvertError> {
                 .iter()
                 .any(|(active_note, _, _)| *active_note == note)
             {
-                let velocity = (note_amps[note] * 1000.0 * 127.0).round().clamp(1.0, 127.0) as u8;
+                let velocity = to_velocity(note_peaks[note]);
                 events.push(Event {
                     tick,
                     kind: EventKind::NoteOn {

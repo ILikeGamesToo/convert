@@ -128,7 +128,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         | "m15" | "mdl" | "med" | "mmcmp" | "mms" | "mo3" | "mptm" | "mt2" | "nst" | "okt"
         | "oxm" | "plm" | "psm" | "pt36" | "puma" | "rtm" | "s3m" | "sfx" | "sfx2" | "smod"
         | "st26" | "stk" | "stm" | "stx" | "symmod" | "tcb" | "ult" | "umx" | "unic" | "wow"
-        | "xm" | "xmf" | "xpk" => FormatIcon::Audio,
+        | "xm" | "xmf" | "xpk" | "m4b" => FormatIcon::Audio,
         // application/vnd.comicbook+zip
         "cbz" | "cbt" | "cb7" | "sb3" | "lzh" => FormatIcon::Zip,
         // image/x-brarchive: the site's MIME fallback maps image/* to the image icon
@@ -142,9 +142,8 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "bbcode" | "fb2" | "org" | "wiki" | "dj" | "textile" | "t2t" | "creole" | "dokuwiki"
         | "haddock" | "jira" | "muse" | "tikiwiki" | "twiki" | "vimwiki" | "1" | "ris" | "bits"
         | "endnotexml" | "fodt" | "mml" | "icml" | "ansi" | "markua" | "texi" | "xwiki"
-        | "zimwiki" | "mobi" | "azw3" | "pclm" | "grub" | "musicxml" | "hwpx" | "bat" | "sh" => {
-            FormatIcon::Document
-        }
+        | "zimwiki" | "mobi" | "azw3" | "pclm" | "grub" | "musicxml" | "hwpx" | "bat" | "sh"
+        | "lrc" => FormatIcon::Document,
         // image/x-jbig2: the site's MIME fallback maps image/* to the image icon
         "jb2" => FormatIcon::Image,
         // application/x-rpgmvp is not a MIME family the site maps, so its
@@ -161,9 +160,9 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         // extension table and fall through to the site's category default for
         // Category.DATA, which is the JSON icon.
         "bson" | "pbf" | "nbt" | "snbt" | "schematic" | "schem" | "litematic" | "cgp" | "level"
-        | "gmd" | "gdlvl" | "ecmap" | "cmap" | "puzzle" | "molecule" | "wld" | "bsor" | "dem" => {
-            FormatIcon::Json
-        }
+        | "gmd" | "gdlvl" | "ecmap" | "cmap" | "puzzle" | "molecule" | "wld" | "bsor" | "dem"
+        | "xspf" | "jspf" => FormatIcon::Json,
+        "ppk" => FormatIcon::Key,
         "bbmodel" | "obj" => FormatIcon::Icon3d,
         "exe" | "elf" => FormatIcon::Javascript,
         // application/vnd.sqlite3 is not in the theme's extension table; the
@@ -203,7 +202,7 @@ fn mime_fallback(extension: &str) -> Option<FormatIcon> {
         "jp2" | "j2k" | "j2c" | "jpc" | "jpm" | "jpt" | "jps" | "pcx" | "xpm" | "xbm" | "wbmp"
         | "vst" | "sgi" | "sf3" | "rgb" | "ras" | "ptif" | "pfm" | "pct" | "g3" | "group4"
         | "dpx" | "ani" | "dcm" | "sti" | "mpo" | "ps" | "epi" | "xps" | "pcl" | "pfa" | "pfb"
-        | "vtf" | "rgba" | "apf" | "otb" | "jxr" | "pwg" => FormatIcon::Image,
+        | "vtf" | "rgba" | "apf" | "otb" | "jxr" | "pwg" | "bruh" => FormatIcon::Image,
         "krz" | "wad" | "ic" | "gmd2" => FormatIcon::Zip,
         "mbr" | "gpt" => FormatIcon::Disc,
         _ => return None,

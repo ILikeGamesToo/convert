@@ -88,6 +88,7 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
     "otb",
     "jxr",
     "webp_anim",
+    "bruh",
 ];
 
 /// Niche formats handled by the dedicated parsers in `src/niche/`: Minecraft
@@ -132,6 +133,8 @@ pub const NICHE_INPUT_EXTENSIONS: &[&str] = &[
     "cpp",
     "s",
     "dem",
+    "xspf",
+    "key",
 ];
 
 /// Text and data extensions accepted by the conversion engine. HAR is a JSON
@@ -349,6 +352,7 @@ pub const AUDIO_INPUT_EXTENSIONS: &[&str] = &[
     "oga",
     "opus",
     "m4a",
+    "m4b",
     "aac",
     "mp4",
     "m4v",

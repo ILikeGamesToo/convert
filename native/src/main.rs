@@ -857,6 +857,12 @@ const INPUT_FORMATS: &[InputFormatEntry] = &[
         description: "MPEG-4 Audio",
     },
     InputFormatEntry {
+        format: InputFormat::M4a,
+        format_name: "m4b",
+        extension: "M4B",
+        description: "MPEG-4 Audiobook",
+    },
+    InputFormatEntry {
         format: InputFormat::Aac,
         format_name: "aac",
         extension: "AAC",
@@ -2471,7 +2477,7 @@ const INPUT_FORMATS: &[InputFormatEntry] = &[
         description: "raw lmlm4",
     },
     InputFormatEntry {
-        format: InputFormat::Video,
+        format: InputFormat::Lrc,
         format_name: "lrc",
         extension: "LRC",
         description: "LRC lyrics",
@@ -4432,6 +4438,24 @@ const INPUT_FORMATS: &[InputFormatEntry] = &[
         extension: "DMG",
         description: "Dmg archive",
     },
+    InputFormatEntry {
+        format: InputFormat::Bruh,
+        format_name: "bruh",
+        extension: "BRUH",
+        description: "BRUH Image",
+    },
+    InputFormatEntry {
+        format: InputFormat::Xspf,
+        format_name: "xspf",
+        extension: "XSPF",
+        description: "XML Shareable Playlist Format",
+    },
+    InputFormatEntry {
+        format: InputFormat::OpenSshKey,
+        format_name: "openssh-key",
+        extension: "KEY",
+        description: "OpenSSH private key",
+    },
 ];
 
 fn site_format_categories(format: &str) -> &'static [FormatCategory] {
@@ -4442,12 +4466,12 @@ fn site_format_categories(format: &str) -> &'static [FormatCategory] {
         | "eps3" | "epsf" | "epsi" | "exr" | "ff_unknown" | "fits" | "g3" | "gif87" | "group4"
         | "hdr_unknown" | "heic" | "heif" | "icns" | "ico" | "j2c" | "j2k" | "jbig2" | "jng"
         | "jp2" | "jpc" | "jpe" | "jpeg" | "jpm" | "jps" | "jpt" | "jxl" | "jxr" | "mpo"
-        | "msl" | "ota" | "pam" | "pbm" | "pct" | "pcx" | "pdb" | "pfa" | "pfb" | "pfm" | "pgm"
-        | "piskel" | "pjpeg" | "pkm" | "png" | "png00" | "png24" | "png32" | "png48" | "png64"
-        | "png8" | "pnm" | "ps2" | "ps3" | "psb" | "psd" | "ptif" | "pwg" | "qoi" | "ras"
-        | "rgb" | "rgba" | "rpgmvp" | "sf3" | "sgi" | "sti" | "svgz" | "tga" | "tiff"
-        | "tiff64" | "vst" | "vtf" | "wbinfo" | "wbmp" | "webp" | "xbm" | "xcf" | "xcur"
-        | "xpm" | "xps" => CAT_IMAGE,
+        | "bruh" | "msl" | "ota" | "pam" | "pbm" | "pct" | "pcx" | "pdb" | "pfa" | "pfb"
+        | "pfm" | "pgm" | "piskel" | "pjpeg" | "pkm" | "png" | "png00" | "png24" | "png32"
+        | "png48" | "png64" | "png8" | "pnm" | "ps2" | "ps3" | "psb" | "psd" | "ptif" | "pwg"
+        | "qoi" | "ras" | "rgb" | "rgba" | "rpgmvp" | "sf3" | "sgi" | "sti" | "svgz" | "tga"
+        | "tiff" | "tiff64" | "vst" | "vtf" | "wbinfo" | "wbmp" | "webp" | "xbm" | "xcf"
+        | "xcur" | "xpm" | "xps" => CAT_IMAGE,
         "vectordrawable" => CAT_IMAGE_VECTOR,
         "gif" | "mpc" => CAT_IMAGE_VIDEO,
         "3dostr" | "3g2" | "3gp" | "4xm" | "a64" | "aa" | "aax" | "acm" | "act" | "adf" | "ads"
@@ -4464,47 +4488,47 @@ fn site_format_categories(format: &str) -> &'static [FormatCategory] {
         | "hls" | "hnm" | "hxvs" | "iamf" | "idcin" | "idf" | "iff" | "ifv" | "image2"
         | "ingenient" | "ipmovie" | "ipod" | "ipu" | "ircam" | "ismv" | "iss" | "iv8" | "ivf"
         | "ivr" | "jpegxl_anim" | "jv" | "kux" | "kvag" | "laf" | "lavfi" | "lc3" | "live_flv"
-        | "lmlm4" | "loas" | "lrc" | "luodat" | "lvf" | "lxf" | "m2ts" | "m2v" | "m4v"
-        | "matroska" | "mca" | "mcc" | "mgsts" | "mj2" | "mjpeg" | "mjpeg_2000"
-        | "mkvtimestamp_v2" | "mlp" | "mlv" | "mm" | "mmf" | "mods" | "moflex" | "mov" | "mp4"
-        | "mpc8" | "mpeg" | "mpeg1video" | "mpeg2video" | "mpegts" | "mpegtsraw" | "mpegvideo"
-        | "mpjpeg" | "msf" | "msnwctcp" | "msp" | "mtaf" | "mts" | "mtv" | "musx" | "mv"
-        | "mvi" | "mxf" | "mxf_d10" | "mxf_opatom" | "mxg" | "nc" | "nistsphere" | "nsp"
-        | "nsv" | "null" | "nut" | "nuv" | "obu" | "ogv" | "osq" | "paf" | "pdv" | "pmp"
-        | "pp_bnk" | "psp" | "psxstr" | "pva" | "pvf" | "qcp" | "r3d" | "rawvideo" | "rcwt"
-        | "redspark" | "rka" | "rl2" | "rm" | "roq" | "rpl" | "rsd" | "rso" | "rtp"
-        | "rtp_mpegts" | "s337m" | "sap" | "sbg" | "scc" | "scd" | "sdns" | "sdp" | "sdr2"
-        | "sds" | "sdx" | "segment" | "ser" | "sga" | "shn" | "siff" | "simbiosis_imx" | "sln"
-        | "smjpeg" | "smk" | "smoothstreaming" | "smush" | "sol" | "sox" | "spdif" | "ssegment"
-        | "stream_segment" | "svag" | "svcd" | "svs" | "tak" | "tedcaptions" | "tee" | "thp"
-        | "tiertexseq" | "tmv" | "truehd" | "tty" | "txd" | "ty" | "usm" | "v210" | "v210x"
-        | "vag" | "vc1" | "vc1test" | "vcd" | "vividas" | "vivo" | "vmd" | "vob" | "vpk"
-        | "vqf" | "vvc" | "w64" | "wady" | "wavarc" | "wc3movie" | "webm" | "webm_chunk"
-        | "webp_anim" | "wmv" | "wsaud" | "wsd" | "wsvqa" | "wtv" | "wve" | "xa" | "xbin"
-        | "xmd" | "xmv" | "xvag" | "xwma" | "yop" | "yuv4mpegpipe" => CAT_VIDEO,
+        | "lmlm4" | "loas" | "luodat" | "lvf" | "lxf" | "m2ts" | "m2v" | "m4v" | "matroska"
+        | "mca" | "mcc" | "mgsts" | "mj2" | "mjpeg" | "mjpeg_2000" | "mkvtimestamp_v2" | "mlp"
+        | "mlv" | "mm" | "mmf" | "mods" | "moflex" | "mov" | "mp4" | "mpc8" | "mpeg"
+        | "mpeg1video" | "mpeg2video" | "mpegts" | "mpegtsraw" | "mpegvideo" | "mpjpeg" | "msf"
+        | "msnwctcp" | "msp" | "mtaf" | "mts" | "mtv" | "musx" | "mv" | "mvi" | "mxf"
+        | "mxf_d10" | "mxf_opatom" | "mxg" | "nc" | "nistsphere" | "nsp" | "nsv" | "null"
+        | "nut" | "nuv" | "obu" | "ogv" | "osq" | "paf" | "pdv" | "pmp" | "pp_bnk" | "psp"
+        | "psxstr" | "pva" | "pvf" | "qcp" | "r3d" | "rawvideo" | "rcwt" | "redspark" | "rka"
+        | "rl2" | "rm" | "roq" | "rpl" | "rsd" | "rso" | "rtp" | "rtp_mpegts" | "s337m" | "sap"
+        | "sbg" | "scc" | "scd" | "sdns" | "sdp" | "sdr2" | "sds" | "sdx" | "segment" | "ser"
+        | "sga" | "shn" | "siff" | "simbiosis_imx" | "sln" | "smjpeg" | "smk"
+        | "smoothstreaming" | "smush" | "sol" | "sox" | "spdif" | "ssegment" | "stream_segment"
+        | "svag" | "svcd" | "svs" | "tak" | "tedcaptions" | "tee" | "thp" | "tiertexseq"
+        | "tmv" | "truehd" | "tty" | "txd" | "ty" | "usm" | "v210" | "v210x" | "vag" | "vc1"
+        | "vc1test" | "vcd" | "vividas" | "vivo" | "vmd" | "vob" | "vpk" | "vqf" | "vvc"
+        | "w64" | "wady" | "wavarc" | "wc3movie" | "webm" | "webm_chunk" | "webp_anim" | "wmv"
+        | "wsaud" | "wsd" | "wsvqa" | "wtv" | "wve" | "xa" | "xbin" | "xmd" | "xmv" | "xvag"
+        | "xwma" | "yop" | "yuv4mpegpipe" => CAT_VIDEO,
         "667" | "669" | "aac" | "ac3" | "ac4" | "ace" | "adp" | "aiff" | "alaw" | "alp" | "amf"
         | "amr" | "ams" | "aptx" | "aptx_hd" | "au" | "binka" | "bit" | "brstm" | "c67" | "caf"
         | "cba" | "codec2" | "codec2raw" | "dbm" | "dfpwm" | "digi" | "dmf" | "dsm" | "dsym"
         | "dtm" | "dts" | "dtshd" | "eac3" | "etx" | "f32be" | "f32le" | "f64be" | "f64le"
         | "far" | "fc" | "fc13" | "fc14" | "flac" | "flo" | "fmt" | "fst" | "ftm" | "g722"
         | "g723_1" | "gdm" | "gmc" | "gsm" | "gt2" | "gtk" | "ice" | "ilbc" | "imf" | "ims"
-        | "it" | "j2b" | "latm" | "m15" | "m4a" | "mdl" | "med" | "mid" | "mka" | "mmcmp"
-        | "mms" | "mo3" | "mod" | "mp2" | "mp3" | "mptm" | "mt2" | "mtm" | "mulaw" | "mus"
-        | "nst" | "oga" | "ogg" | "okt" | "oma" | "opus" | "oxm" | "plm" | "psm" | "pt36"
-        | "ptm" | "puma" | "qoa" | "qta" | "rtm" | "s16be" | "s16le" | "s24be" | "s24le"
-        | "s32be" | "s32le" | "s3m" | "s8" | "sbc" | "sfx" | "sfx2" | "smod" | "spx" | "st26"
-        | "stk" | "stm" | "stp" | "stx" | "symmod" | "tcb" | "tta" | "u16be" | "u16le"
+        | "it" | "j2b" | "latm" | "m15" | "m4a" | "m4b" | "mdl" | "med" | "mid" | "mka"
+        | "mmcmp" | "mms" | "mo3" | "mod" | "mp2" | "mp3" | "mptm" | "mt2" | "mtm" | "mulaw"
+        | "mus" | "nst" | "oga" | "ogg" | "okt" | "oma" | "opus" | "oxm" | "plm" | "psm"
+        | "pt36" | "ptm" | "puma" | "qoa" | "qta" | "rtm" | "s16be" | "s16le" | "s24be"
+        | "s24le" | "s32be" | "s32le" | "s3m" | "s8" | "sbc" | "sfx" | "sfx2" | "smod" | "spx"
+        | "st26" | "stk" | "stm" | "stp" | "stx" | "symmod" | "tcb" | "tta" | "u16be" | "u16le"
         | "u24be" | "u24le" | "u32be" | "u32le" | "u8" | "ult" | "umx" | "unic" | "vidc"
         | "voc" | "wav" | "wow" | "wv" | "xm" | "xmf" | "xpk" => CAT_AUDIO,
         "ppm" => CAT_IMAGE_AUDIO,
         "UTF-16 BE" | "UTF-16 LE" | "UTF-32 BE" | "UTF-32 LE" | "UTF-8 with BOM"
-        | "UTF-8 without BOM" | "batch" | "context" | "fen" | "grub" | "html5"
+        | "UTF-8 without BOM" | "batch" | "context" | "fen" | "grub" | "html5" | "lrc"
         | "minecraft-lang" | "pgn" | "rst" | "rtf" | "rtttl" | "sh" | "text" | "textile"
         | "vimdoc" => CAT_TEXT,
         "bson" | "bsor" | "bunlevel" | "cgp" | "cmap" | "dem" | "ecmap" | "gdlvl" | "gmd"
         | "ics" | "ini" | "json" | "json5" | "jsonc" | "jsonl" | "litematic" | "mcmap"
         | "mcmap_grid" | "molecule" | "nbt" | "pbf" | "puzzle" | "schem" | "schematic" | "snbt"
-        | "toml" | "toon" | "wld" | "xml" | "yaml" => CAT_DATA,
+        | "openssh-key" | "toml" | "toon" | "wld" | "xml" | "xspf" | "yaml" => CAT_DATA,
         "csv" => CAT_DATA_DOCUMENT,
         "asm-arm-linux" | "asm-arm-windows" | "asm-arm64-linux" | "asm-arm64-windows"
         | "asm-riscv64-linux" | "asm-wasm" | "asm-x86-64-linux" | "asm-x86-64-windows"
@@ -4678,7 +4702,9 @@ fn format_categories(format: OutputFormat) -> &'static [FormatCategory] {
         | OutputFormat::Wbmp
         | OutputFormat::Webp
         | OutputFormat::Xbm
-        | OutputFormat::Xpm => CAT_IMAGE,
+        | OutputFormat::Xpm
+        | OutputFormat::Bruh
+        | OutputFormat::GoldSrcBmp => CAT_IMAGE,
         OutputFormat::Gif | OutputFormat::Mpc => CAT_IMAGE_VIDEO,
         OutputFormat::Amv
         | OutputFormat::Asf
@@ -4747,8 +4773,12 @@ fn format_categories(format: OutputFormat) -> &'static [FormatCategory] {
         | OutputFormat::TextUtf16Le
         | OutputFormat::TextUtf32Be
         | OutputFormat::TextUtf32Le
+        | OutputFormat::TextUtf1
+        | OutputFormat::TextUtf7
         | OutputFormat::TextUtf8Bom
+        | OutputFormat::TextUtf8Mod
         | OutputFormat::TextUtf8NoBom
+        | OutputFormat::TextUtfEBCDIC
         | OutputFormat::Textile => CAT_TEXT,
         OutputFormat::Bson
         | OutputFormat::Cgp
@@ -4761,11 +4791,13 @@ fn format_categories(format: OutputFormat) -> &'static [FormatCategory] {
         | OutputFormat::Json5
         | OutputFormat::Jsonc
         | OutputFormat::Jsonl
+        | OutputFormat::Jspf
         | OutputFormat::Litematic
         | OutputFormat::Mcmap
         | OutputFormat::Molecule
         | OutputFormat::Nbt
         | OutputFormat::Pbf
+        | OutputFormat::Ppk
         | OutputFormat::Puzzle
         | OutputFormat::Schem
         | OutputFormat::Schematic
@@ -4991,6 +5023,10 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::TextUtf16Be => "UTF16BE",
         OutputFormat::TextUtf32Le => "UTF32LE",
         OutputFormat::TextUtf32Be => "UTF32BE",
+        OutputFormat::TextUtf1 => "UTF-1",
+        OutputFormat::TextUtf7 => "UTF-7",
+        OutputFormat::TextUtf8Mod => "UTF8MOD",
+        OutputFormat::TextUtfEBCDIC => "UTFEBCDIC",
         OutputFormat::Csv => "CSV",
         OutputFormat::Json => "JSON",
         OutputFormat::Xml => "XML",
@@ -5169,6 +5205,10 @@ fn format_extension(format: OutputFormat) -> &'static str {
         OutputFormat::Vdi => "VDI",
         OutputFormat::Qcow => "QCOW",
         OutputFormat::Dmg => "DMG",
+        OutputFormat::Bruh => "BRUH",
+        OutputFormat::GoldSrcBmp => "BMP",
+        OutputFormat::Jspf => "JSPF",
+        OutputFormat::Ppk => "PPK",
         OutputFormat::Ffmpeg(format) => format.spec().extension_upper,
     }
 }
@@ -5244,6 +5284,10 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::TextUtf16Be => "Plain Text (UTF-16 BE)",
         OutputFormat::TextUtf32Le => "Plain Text (UTF-32 LE)",
         OutputFormat::TextUtf32Be => "Plain Text (UTF-32 BE)",
+        OutputFormat::TextUtf1 => "Plain Text (UTF-1)",
+        OutputFormat::TextUtf7 => "Plain Text (UTF-7)",
+        OutputFormat::TextUtf8Mod => "Plain Text (UTF-8-Mod)",
+        OutputFormat::TextUtfEBCDIC => "Plain Text (UTF-EBCDIC)",
         OutputFormat::Csv => "Comma Separated Values",
         OutputFormat::Json => "JavaScript Object Notation",
         OutputFormat::Xml => "Extensible Markup Language",
@@ -5422,6 +5466,10 @@ fn format_description(format: OutputFormat) -> &'static str {
         OutputFormat::Vdi => "VirtualBox Virtual Disk Image",
         OutputFormat::Qcow => "QEMU QCOW2 Disk Image",
         OutputFormat::Dmg => "Apple Disk Image",
+        OutputFormat::Bruh => "BRUH Image",
+        OutputFormat::GoldSrcBmp => "GoldSrc texture (Half-Life, Counter-Strike 1.6)",
+        OutputFormat::Jspf => "JSON Shareable Playlist Format",
+        OutputFormat::Ppk => "PuTTY private key",
         OutputFormat::Ffmpeg(format) => format.spec().label,
     }
 }
@@ -5492,6 +5540,14 @@ fn input_format_count() -> usize {
 
 fn canonical_input_entry(format: InputFormat) -> Option<&'static InputFormatEntry> {
     INPUT_FORMATS.iter().find(|entry| entry.format == format)
+}
+
+fn normalize_format_search(term: &str) -> String {
+    let trimmed = term.trim();
+    trimmed
+        .strip_prefix('.')
+        .unwrap_or(trimmed)
+        .to_ascii_lowercase()
 }
 
 fn input_format_cells(category: Option<FormatCategory>, search: &str) -> Vec<FormatCell> {
@@ -7261,7 +7317,7 @@ impl ConvertApp {
                 );
                 ui.add_space(6.0);
 
-                let term = self.input_format_search.trim().to_ascii_lowercase();
+                let term = normalize_format_search(&self.input_format_search);
                 let formats: Vec<_> = self
                     .input_format_choices()
                     .into_iter()
@@ -7866,7 +7922,7 @@ impl ConvertApp {
                 }
                 ui.add_space(20.0);
 
-                let search = self.search_filter.trim().to_ascii_lowercase();
+                let search = normalize_format_search(&self.search_filter);
                 let cells: Vec<FormatCell> = if choosing_input {
                     input_format_cells(self.selected_category, &search)
                 } else {
@@ -11416,6 +11472,10 @@ fn main() {
                 OutputFormat::TextUtf16Be,
                 OutputFormat::TextUtf32Le,
                 OutputFormat::TextUtf32Be,
+                OutputFormat::TextUtf1,
+                OutputFormat::TextUtf7,
+                OutputFormat::TextUtf8Mod,
+                OutputFormat::TextUtfEBCDIC,
                 OutputFormat::Csv,
                 OutputFormat::Json,
                 OutputFormat::Xml,

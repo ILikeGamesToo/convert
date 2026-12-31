@@ -19,6 +19,7 @@ mod opus_magnum;
 mod qoa;
 mod scratch;
 mod source_compile;
+mod ssh_key;
 mod terraria;
 mod terraria_tables;
 mod wasm;
@@ -81,6 +82,9 @@ pub(crate) fn try_convert(
         return Ok(Some(files));
     }
     if let Some(files) = hwpx::try_convert(input_name, input, &extension, target, options)? {
+        return Ok(Some(files));
+    }
+    if let Some(files) = ssh_key::try_convert(input_name, input, &extension, target, options)? {
         return Ok(Some(files));
     }
     if let Some(files) = scratch::try_convert(input_name, input, &extension, target, options)? {
