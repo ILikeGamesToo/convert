@@ -1134,9 +1134,9 @@ FFmpeg-only formats and video:
   MP3; **Copy** keeps the stream bit for bit, which is legal and lossless but
   plays less widely; **AAC** always encodes. An M4A already carries AAC, so it
   is copied under every value and the setting is not offered for it:
-  re-encoding audio the container plays everywhere would only lose quality. See `native/VIDEO_PLAN.md` for the
-  settled decisions and `cargo run --bin convert2it -- --list-video` for the
-  route table.
+  re-encoding audio the container plays everywhere would only lose quality.
+  These are the settled decisions; `cargo run --bin convert2it -- --list-video`
+  prints the route table.
 - - **HEIC/HEIF input:** blocked on a licensing decision rather than on missing
   code. Pure-Rust, permissively licensed HEIC decoders now exist
   (`heifer` MIT/Apache-2.0, `zune-heic` MIT/Apache-2.0/Zlib, plus `gamut-heic`
