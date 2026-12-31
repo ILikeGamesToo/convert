@@ -5,6 +5,10 @@ edition = "2021"
 license = "GPL-2.0-or-later"
 description = "Native Rust desktop app for Convert to it!"
 
+[[bin]]
+name = "convert2it"
+path = "src/main.rs"
+
 [dependencies]
 # Aseprite sprite files (`.ase`/`.aseprite`), read and written in pure Rust.
 aseprite-io = "0.2"
@@ -334,6 +338,13 @@ vmdk-core = "0.8"
 # Apple disk images (UDIF `.dmg`): zlib/bzip2/LZFSE/XZ/ADC runs and UDIF
 # creation, pure Rust (MIT).
 udif = "0.7"
+
+[build-dependencies]
+# Embeds the Windows application manifest (the detached console allocation
+# policy) in the single binary; build.rs only runs it for Windows targets. It
+# is already in the tree through `epub3-kindle`, so it adds no crate to the
+# lock.
+winresource = "0.1"
 
 [dev-dependencies]
 # Builds the AVIF container the EXIF-orientation test reads, so that test does

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+mod cli;
+#[cfg(windows)]
+mod windows_console;
 
 use std::{
     cell::RefCell,
@@ -71,7 +74,23 @@ struct PersistedSettings {
     conversion_options: ConversionOptions,
 }
 
-fn main() -> eframe::Result<()> {
+fn main() -> std::process::ExitCode {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if dispatch_is_cli(&args) {
+        return cli::main();
+    }
+    #[cfg(windows)]
+    if !windows_console::prepare_gui() {
+        return std::process::ExitCode::SUCCESS;
+    }
+    run_gui()
+}
+
+fn dispatch_is_cli(args: &[std::ffi::OsString]) -> bool {
+    !args.is_empty()
+}
+
+fn run_gui() -> std::process::ExitCode {
     let options = native_options(persistence_path());
     let result = eframe::run_native(
         APP_ID,
@@ -87,8 +106,9 @@ fn main() -> eframe::Result<()> {
             .set_description(error.to_string())
             .set_level(rfd::MessageLevel::Error)
             .show();
+        return std::process::ExitCode::FAILURE;
     }
-    result
+    std::process::ExitCode::SUCCESS
 }
 
 fn native_options(persistence_path: Option<PathBuf>) -> eframe::NativeOptions {
@@ -9638,6 +9658,17 @@ mod tests {
     use std::sync::{Mutex, OnceLock};
 
     static VIDEO_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn arguments_select_the_cli_and_no_arguments_the_gui() {
+        assert!(!dispatch_is_cli(&[]));
+        for argument in ["--help", "--version", "--list-formats", "file.png"] {
+            assert!(
+                dispatch_is_cli(&[std::ffi::OsString::from(argument)]),
+                "{argument} should run the CLI"
+            );
+        }
+    }
 
     #[test]
     fn format_icon_textures_upload_the_site_icon_at_the_row_size() {

@@ -9,6 +9,14 @@ Run this from `native/` to print the machine-readable native registry:
 cargo run --bin convert2it -- --list-formats
 ```
 
+`cargo build --release` produces one binary, `convert2it`, on every platform.
+With no arguments it opens the native GUI; with any argument it runs the CLI
+described below. On Windows it is a console-subsystem executable carrying a
+manifest whose `consoleAllocationPolicy` is `detached` (Windows 11 24H2 and
+later), so a double-click opens the GUI without a console window while
+cmd.exe, PowerShell and Windows Terminal inherit the console, wait for the
+process and receive its exit code.
+
 The same data is available from the library as `native_format_registry()`.
 `InputFormat::SELECTABLE` is the source of truth for the input side, and
 `OutputFormat::supports_input` is the source of truth for the output side.

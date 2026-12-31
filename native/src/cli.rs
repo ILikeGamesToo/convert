@@ -82,7 +82,9 @@ struct Cli {
     overwrite: bool,
 }
 
-fn main() -> ExitCode {
+pub(crate) fn main() -> ExitCode {
+    #[cfg(windows)]
+    crate::windows_console::attach_parent_console();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|argument| argument == "--list-formats") {
         print_format_registry();
